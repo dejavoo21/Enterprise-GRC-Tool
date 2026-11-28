@@ -27,6 +27,16 @@ The stakeholder reference set `Sample Risk Theme Setup.png` through `Sample Risk
 
 ## Approved UI/UX Modernisation Queue
 
+### Production Acceptance Corrections — 28 November 2026
+
+| Priority | Correction | Status | Local evidence | Remaining gate |
+| ---: | --- | --- | --- | --- |
+| 1 | Risk Operations KPI/domain reconciliation | Offline Validated | `9d2e0d4`; one distinct live-action population, terminal exclusion, uncategorised/Other conservation; 2/2 focused tests and both builds pass | Independent review, authorised push/deploy, authenticated production count comparison |
+| 1 | Supplier overdue-review calculation | Offline Validated | `45c8c55`; supplier `nextReviewDate`, UTC date-only boundary and terminal exclusions; 2/2 fixed-clock tests and both builds pass | Independent review, authorised push/deploy, authenticated production KPI comparison |
+| 1 | RACI/SoA canonical Controls and truthful empty state | Implemented; runtime verification pending | Existing baseline summary queries canonical workspace Controls and both RACI/SoA entries use canonical selectors; no fabricated assignment/version added | Authenticated PostgreSQL/RBAC and browser verification against the deployed candidate |
+| 2 | AI Governance progressive disclosure | Offline Validated | `717ccd8`; six keyboard-accessible operational sections retain existing lifecycle actions; AI suite 18/18, lint and both builds pass | Multi-viewport visual/accessibility review, authorised push/deploy, authenticated runtime acceptance |
+| 2 | Responsive global header | Offline Validated | `1b1c497`; bounded brand/center/action regions at 1540/1240/760 px; focused test, lint and both builds pass | Rendered checks at 1920x1080, 1440x900, 1366x768, tablet and mobile after authorised deployment |
+
 | Priority | Module | Current design state | Required acceptance |
 | ---: | --- | --- | --- |
 | 1 | Governance & Compliance: RACI, SoA, Frameworks, Control Register | Canonical RACI and SoA relationship entry offline validated through `03fb55e`; browser visual, database and runtime acceptance remain | RACI/SoA executive ownership, applicability, persisted approvals, comparison and controlled exports remain intact. RACI assignment and draft SoA control assessment now select Controls from the canonical current-workspace register; SoA also selects canonical Risks, Policies and Evidence metadata. Sources fail independently, stale workspace responses are rejected, existing array contracts and backend workspace validation remain authoritative, and Evidence metadata is not presented as a stored file or proof of effectiveness. Both production builds, full frontend ESLint, 16/16 focused Governance/workspace-link tests, whitespace and scoped credential checks pass. Next perform authorised authenticated cross-module/PostgreSQL/RBAC, browser-download, keyboard-focus and responsive form/drawer acceptance. |
