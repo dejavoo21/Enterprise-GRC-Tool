@@ -13,6 +13,7 @@ import './RiskOperations.css';
 import './RiskVisualSystem.css';
 import { ActivityIcon, RefreshIcon } from '../components/icons';
 import { RiskOperationsOverview, type OverviewNavigationIntent } from './RiskOperationsOverview';
+import { deriveRiskOperationsMetrics } from '../lib/riskOperationsMetrics';
 import { RiskOperationalQueue } from './RiskOperationalQueue';
 
 const API_BASE = '/api/v1';
@@ -205,8 +206,9 @@ function WorkspaceIssues() {
   const currentPage = Math.min(page, totalPages);
   const pagedIssues = filteredIssues.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const selectedIssue = issues.find((item) => item.id === selectedIssueId) ?? null;
-  const openIssues = useMemo(() => issues.filter((item) => !['Resolved','Completed','Cancelled'].includes(item.status)), [issues]);
-  const escalations = useMemo(() => issues.filter((item) => !['Resolved','Completed','Cancelled'].includes(item.status) && (item.priority === 'Critical' || item.priority === 'High')).sort((a, b) => Number(b.priority === 'Critical') - Number(a.priority === 'Critical') || Number(b.isOverdue) - Number(a.isOverdue)), [issues]);
+  const operationalMetrics = useMemo(() => deriveRiskOperationsMetrics(issues), [issues]);
+  const openIssues = operationalMetrics.liveIssues;
+  const escalations = useMemo(() => openIssues.filter((item) => item.priority === 'Critical' || item.priority === 'High').sort((a, b) => Number(b.priority === 'Critical') - Number(a.priority === 'Critical') || Number(b.isOverdue) - Number(a.isOverdue)), [openIssues]);
   const overdueIssues = useMemo(() => openIssues.filter((item) => item.isOverdue).sort((a, b) => new Date(a.dueDate || 0).getTime() - new Date(b.dueDate || 0).getTime()), [openIssues]);
   const dueThisWeek = useMemo(() => { const now = new Date(); const limit = new Date(now); limit.setDate(now.getDate() + 7); return issues.filter((item) => item.dueDate && !item.isOverdue && new Date(item.dueDate).getTime() <= limit.getTime()).length; }, [issues]);
 
@@ -214,18 +216,18 @@ function WorkspaceIssues() {
     { label: 'Open actions', value: openIssues.length, detail: 'Active action signals across linked sources', tone: openIssues.length > 0 ? 'danger' as const : 'success' as const },
     { label: 'Due this week', value: dueThisWeek, detail: 'Actions due within seven days', tone: dueThisWeek > 0 ? 'warning' as const : 'default' as const },
     { label: 'Overdue Items', value: overdueIssues.length, detail: 'Past due follow-up', tone: overdueIssues.length > 0 ? 'danger' as const : 'default' as const },
-    { label: 'Critical actions', value: openIssues.filter((item) => item.priority === 'Critical').length, detail: 'Immediate escalation items', tone: 'warning' as const },
-    { label: 'Blocked actions', value: issues.filter((item) => item.status === 'Blocked').length, detail: 'Actions unable to progress', tone: 'danger' as const },
-    { label: 'Outside appetite', value: issues.filter((item) => item.outsideAppetite).length, detail: 'Actions linked to methodology breaches', tone: 'danger' as const },
-    { label: 'Source Systems', value: new Set(issues.map((item) => item.sourceType)).size, detail: 'Live operational sources', tone: 'primary' as const },
-  ], [dueThisWeek, issues, openIssues, overdueIssues.length]);
+    { label: 'Critical actions', value: operationalMetrics.criticalCount, detail: 'Immediate escalation items', tone: 'warning' as const },
+    { label: 'Blocked actions', value: openIssues.filter((item) => item.status === 'Blocked').length, detail: 'Actions unable to progress', tone: 'danger' as const },
+    { label: 'Outside appetite', value: openIssues.filter((item) => item.outsideAppetite).length, detail: 'Actions linked to methodology breaches', tone: 'danger' as const },
+    { label: 'Source Systems', value: operationalMetrics.sourceCount, detail: 'Live operational sources', tone: 'primary' as const },
+  ], [dueThisWeek, openIssues, operationalMetrics, overdueIssues.length]);
   const overviewMetrics = useMemo(() => [summaryMetrics[0], summaryMetrics[3], summaryMetrics[2], summaryMetrics[6]], [summaryMetrics]);
-  const domainSummary = useMemo(() => Array.from(new Set(issues.map((item) => item.domain))).map((domain) => ({ label: domain, value: issues.filter((item) => item.domain === domain).length })).sort((a, b) => b.value - a.value).slice(0, 8), [issues]);
+  const domainSummary = operationalMetrics.domains;
   const sourceSummary = useMemo<SummaryItem[]>(() => sourceOptions.filter((item) => item !== 'ALL').map((source) => ({ label: source, value: issues.filter((item) => item.sourceType === source).length })), [issues, sourceOptions]);
   const ownerSummary = useMemo<SummaryItem[]>(() => Array.from(new Set(issues.map((item) => item.owner).filter(Boolean))).map((owner) => ({ label: owner, value: issues.filter((item) => item.owner === owner).length })).sort((a, b) => b.value - a.value), [issues]);
   const prioritySummary = useMemo<SummaryItem[]>(() => (['Critical', 'High', 'Medium', 'Low'] as IssuePriority[]).map((priority) => ({ label: priority, value: issues.filter((item) => item.priority === priority).length, tone: priorityVariant[priority] })), [issues]);
   const statusSummary = useMemo<SummaryItem[]>(() => ISSUE_STATUSES.map((status) => ({ label: status, value: issues.filter((item) => item.status === status).length, tone: statusVariant[status] })), [issues]);
-  const overviewStatuses = useMemo(() => ['Open', 'In Progress', 'Blocked', 'Awaiting Evidence', 'Completed'].map(status => ({ label: status, value: issues.filter(item => item.status === status).length })), [issues]);
+  const overviewStatuses = operationalMetrics.statuses;
   const overdueOwnerSummary = useMemo<SummaryItem[]>(() => Array.from(new Set(overdueIssues.map(item => item.owner))).map(owner => ({ label: owner, value: overdueIssues.filter(item => item.owner === owner).length })).sort((a,b)=>b.value-a.value), [overdueIssues]);
   const assuranceSummary = useMemo<SummaryItem[]>(() => [
     { label:'Awaiting evidence', value:issues.filter(item=>item.status==='Awaiting Evidence').length, tone:'warning' },
@@ -345,7 +347,7 @@ function WorkspaceIssues() {
     </div>
 
     <section id={`risk-operations-panel-${activeTab}`} role="tabpanel" aria-labelledby={`risk-operations-tab-${activeTab}`} className="riskOperationsPanel">
-      {activeTab === 'overview' ? <RiskOperationsOverview metrics={overviewMetrics} domains={domainSummary} statuses={overviewStatuses} total={issues.length} escalations={escalations} overdueCount={overdueIssues.length} openCount={openIssues.length} onTab={openOverviewTab} formatDate={formatDate} onIssue={(issue) => { resetFilters(); setSearch(issue.linkedRiskRef || issue.id); setSelectedIssueId(issue.id); setPage(1); openOverviewTab('tracker'); }} /> : null}
+      {activeTab === 'overview' ? <RiskOperationsOverview metrics={overviewMetrics} domains={domainSummary} statuses={overviewStatuses} total={openIssues.length} escalations={escalations} overdueCount={overdueIssues.length} openCount={openIssues.length} onTab={openOverviewTab} formatDate={formatDate} onIssue={(issue) => { resetFilters(); setSearch(issue.linkedRiskRef || issue.id); setSelectedIssueId(issue.id); setPage(1); openOverviewTab('tracker'); }} /> : null}
       {(['tracker','treatments','controls'] as OperationsTab[]).includes(activeTab) ? <><PageToolbar actions={<div className="riskOperationsToolbarActions"><Badge variant="default" size="sm">{filteredIssues.length} records</Badge><Button variant="ghost" onClick={resetFilters}>Reset filters</Button></div>}><div className="riskOperationsFilters">
         <input aria-label="Search actions" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search Action ID, Risk Ref ID, title, owner, or source" />
         <select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'ALL' | IssueStatus)}><option value="ALL">All statuses</option>{ISSUE_STATUSES.map((value) => <option key={value}>{value}</option>)}</select>
