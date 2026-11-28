@@ -56,6 +56,9 @@ import type {
   AiTrainingProgramRecord,
   AiVendorRecord,
 } from '../types/aiGovernance';
+import './AiGovernance.css';
+
+type AiWorkspaceSection = 'overview' | 'inventory' | 'assurance' | 'controls' | 'providers' | 'reports';
 
 const pageStyle = {
   maxWidth: '1400px',
@@ -160,6 +163,7 @@ export function AiGovernance() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<AiWorkspaceSection>('overview');
   const actionLock = useRef(false);
   const actionSequence = useRef(0);
   const stateRequestSequence = useRef(0);
@@ -446,6 +450,19 @@ export function AiGovernance() {
         <Button variant="outline" onClick={() => void handleAction('report-eu', async () => { await generateAiGovernanceReport('eu_ai_act_report'); })} disabled={Boolean(working)}>EU AI Act Report</Button>
       </PageToolbar>
 
+      <nav className="aiSectionNav" aria-label="AI governance sections">
+        {([
+          ['overview', 'Overview'],
+          ['inventory', `Inventory (${stateData.inventory.length})`],
+          ['assurance', `Models & assessments (${stateData.models.length + stateData.assessments.length})`],
+          ['controls', `Controls & incidents (${stateData.controls.length + stateData.incidents.length})`],
+          ['providers', `Providers & compliance (${stateData.vendors.length + stateData.compliancePrograms.length})`],
+          ['reports', `Reports (${stateData.reports.length})`],
+        ] as Array<[AiWorkspaceSection, string]>).map(([section, label]) => (
+          <button key={section} type="button" aria-current={activeSection === section ? 'page' : undefined} onClick={() => setActiveSection(section)}>{label}</button>
+        ))}
+      </nav>
+
       {error ? (
         <Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.warningLight, color: theme.colors.text.main }}>
           {error}
@@ -454,7 +471,7 @@ export function AiGovernance() {
 
       {stateData ? (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: theme.spacing[4] }}>
+          {activeSection === 'overview' ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: theme.spacing[4] }}>
             <PageSectionCard
               title="AI Governance Command Center"
               subtitle="Recorded inventory, assurance and model-risk context aligned to ISO/IEC 42001, EU AI Act, NIST AI RMF, and OECD AI Principles."
@@ -508,9 +525,9 @@ export function AiGovernance() {
                 </div> : <div style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>No dated model-risk trend has been recorded. Current assessments are not converted into synthetic history.</div>}
               </div>
             </PageSectionCard>
-          </div>
+          </div> : null}
 
-          <DataTableShell
+          {activeSection === 'inventory' ? <><DataTableShell
             title="Enterprise AI Inventory"
             subtitle="Inventory register for AI systems, ownership, classification, CIA impact, deployment, compliance posture, assurance state, and linkage readiness."
             action={<Badge variant="default" size="sm">{filteredInventory.length} of {stateData.inventory.length} systems</Badge>}
@@ -684,9 +701,9 @@ export function AiGovernance() {
                 <RelationshipExplorer entityType="ai_system" entityId={selectedSystem.id} onNavigate={(key) => navigate(`/${key}`)} />
               </div>
             </PageSectionCard>
-          ) : null}
+          ) : null}</> : null}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: theme.spacing[4] }}>
+          {activeSection === 'assurance' ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: theme.spacing[4] }}>
             <PageSectionCard
               title="Model Registry"
               subtitle="Model validation, approval, drift, bias, robustness, and explainability oversight."
@@ -760,9 +777,9 @@ export function AiGovernance() {
                 ))}
               </div>
             </PageSectionCard>
-          </div>
+          </div> : null}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: theme.spacing[4] }}>
+          {activeSection === 'controls' ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: theme.spacing[4] }}>
             <DataTableShell
               title="AI Control Framework"
               subtitle="Governance, data, privacy, security, transparency, oversight, and monitoring controls mapped to external frameworks."
@@ -841,9 +858,9 @@ export function AiGovernance() {
                 <Button variant="outline" onClick={() => setEntryKind('incident')} disabled={Boolean(working) || !stateData.inventory.length}>Raise Incident</Button>
               </div>
             </ActivityFeed>
-          </div>
+          </div> : null}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: theme.spacing[4] }}>
+          {activeSection === 'providers' ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: theme.spacing[4] }}>
             <PageSectionCard
               title="EU AI Act & ISO/IEC 42001"
               subtitle="Framework-specific readiness, score, target, documentation, and evidence coverage."
@@ -908,9 +925,9 @@ export function AiGovernance() {
                 </div>
               </div>
             </PageSectionCard>
-          </div>
+          </div> : null}
 
-          <PageSectionCard
+          {activeSection === 'reports' ? <PageSectionCard
             title="AI Reporting Center"
             subtitle="Generate governance, risk, compliance, model risk, EU AI Act, ISO/IEC 42001, and board-level AI reporting packs."
             action={<Badge variant="default" size="sm">{stateData.reports.length} reports</Badge>}
@@ -939,7 +956,7 @@ export function AiGovernance() {
                 </Card>
               ))}
             </div>
-          </PageSectionCard>
+          </PageSectionCard> : null}
         </>
       ) : (
         <EmptyStatePanel
