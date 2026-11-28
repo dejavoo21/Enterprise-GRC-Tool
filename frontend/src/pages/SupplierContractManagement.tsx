@@ -8,6 +8,7 @@ import type { ContractStatus, VendorContract, VendorRiskAssessment, VendorAssess
 import type { WorkspaceMember } from '../types/workspace';
 import { RelationshipExplorer } from '../components/RelationshipExplorer';
 import { Modal } from '../components/Modal';
+import { countOverdueSupplierReviews } from '../lib/supplierReviewMetrics';
 import './SupplierContractManagement.css';
 
 type Mode='suppliers'|'assessments'|'contracts';
@@ -35,7 +36,7 @@ export function SupplierContractManagement({initialMode='suppliers',onNavigate}:
  useEffect(()=>{lifecycleSequence.current+=1;lifecycleLock.current=false;setBusy(false);setError('');setSelected(null);setHistory([]);setForm(false);},[workspaceId]);
  const rows=mode==='suppliers'?vendors:mode==='assessments'?assessments:contracts;
  const filtered=useMemo(()=>rows.filter((row:any)=>{const text=JSON.stringify(row).toLowerCase();return(!search||text.includes(search.toLowerCase()))&&(!status||row.status===status);}),[rows,search,status]);
- const metrics=useMemo(()=>({suppliers:vendors.length,active:vendors.filter(v=>v.status==='active').length,critical:vendors.filter(v=>v.riskLevel==='critical').length,pending:vendors.filter(v=>v.status==='pending_approval').length,overdue:assessments.filter(a=>a.dueDate&&new Date(a.dueDate)<new Date()&&!['approved','rejected'].includes(a.status)).length,renewals:contracts.filter(c=>c.status==='renewal_due'||(c.expirationDate&&new Date(c.expirationDate).getTime()-Date.now()<60*86400000)).length}),[vendors,assessments,contracts]);
+ const metrics=useMemo(()=>({suppliers:vendors.length,active:vendors.filter(v=>v.status==='active').length,critical:vendors.filter(v=>v.riskLevel==='critical').length,pending:vendors.filter(v=>v.status==='pending_approval').length,overdue:countOverdueSupplierReviews(vendors),renewals:contracts.filter(c=>c.status==='renewal_due'||(c.expirationDate&&new Date(c.expirationDate).getTime()-Date.now()<60*86400000)).length}),[vendors,contracts]);
  const selectRecord=(record:Vendor|VendorRiskAssessment|VendorContract,target:HTMLElement)=>{if(lifecycleLock.current)return;selectedTriggerRef.current=target;setSelected(record);};
  const closeSelection=()=>{if(busy||lifecycleLock.current)return;setSelected(null);requestAnimationFrame(()=>selectedTriggerRef.current?.focus());};
  const transition=async(next:string)=>{if(!selected||lifecycleLock.current)return;const operation=++lifecycleSequence.current;const reviewedMode=mode;const reviewedId=selected.id;lifecycleLock.current=true;setBusy(true);setError('');try{const endpoint=reviewedMode==='suppliers'?`/api/v1/vendors/${reviewedId}/transition`:reviewedMode==='assessments'?`/api/v1/tprm/assessments/${reviewedId}/transition`:`/api/v1/tprm/contracts/${reviewedId}/transition`;await apiCall(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:next,reason:'Recorded through Supplier and Contract Management'})});if(operation!==lifecycleSequence.current)return;setSelected(null);requestAnimationFrame(()=>selectedTriggerRef.current?.focus());await load();}catch(e){if(operation===lifecycleSequence.current)setError(errorMessage(e));}finally{if(operation===lifecycleSequence.current){lifecycleLock.current=false;setBusy(false);}}};
