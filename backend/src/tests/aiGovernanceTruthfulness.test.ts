@@ -214,3 +214,20 @@ test('AI Governance layouts reflow and report actions expose their operation loc
   assert.match(page, /working === 'report-ai-governance' \? 'Generating\.\.\.'/);
   assert.match(page, /disabled=\{Boolean\(working\)\} onClick=\{\(\) => void handleAction\('report-model-risk'/);
 });
+
+test('AI governance progressively discloses compact operational sections', () => {
+  const page = read('../frontend/src/pages/AiGovernance.tsx');
+  const styles = read('../frontend/src/pages/AiGovernance.css');
+  assert.match(page, /type AiWorkspaceSection = 'overview' \| 'inventory' \| 'assurance' \| 'controls' \| 'providers' \| 'reports'/);
+  assert.match(page, /aria-label="AI governance sections"/);
+  for (const section of ['overview', 'inventory', 'assurance', 'controls', 'providers', 'reports']) {
+    assert.match(page, new RegExp(`activeSection === '${section}'`));
+  }
+  assert.match(page, /transitionModel/);
+  assert.match(page, /transitionAssessment/);
+  assert.match(page, /transitionControl/);
+  assert.match(page, /transitionIncident/);
+  assert.match(styles, /overflow-x: auto/);
+  assert.match(styles, /button:focus-visible/);
+  assert.match(styles, /@media \(max-width: 720px\)/);
+});
