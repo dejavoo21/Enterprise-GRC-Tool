@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { SHELL_THEME_OPTIONS, useShell } from '../context/ShellContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { getWorkspaceOrganizationName, getWorkspaceSelectorLabel } from '../lib/workspaceDisplay';
+import './TopBar.css';
 import { theme } from '../theme';
 import { Badge } from './Badge';
 import { Button } from './Button';
@@ -115,7 +116,7 @@ export function TopBar({
   const themeLabel = SHELL_THEME_OPTIONS.find((option) => option.value === themeMode)?.label || 'Auto';
 
   return (
-    <header
+    <header className="lafloTopBar"
       style={{
         position: 'sticky',
         top: 0,
@@ -126,14 +127,14 @@ export function TopBar({
         backdropFilter: 'blur(16px)',
       }}
     >
-      <div
+      <div className="lafloTopBarRow"
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: theme.spacing[2],
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '0 0 auto' }}>
+        <div className="lafloTopBarBrand" style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '0 0 auto' }}>
           {onToggleSidebar ? (
             <button
               type="button"
@@ -174,7 +175,7 @@ export function TopBar({
               minWidth: 0,
             }}
           >
-            <div
+            <div className="lafloTopBarLogo"
               style={{
                 width: 246,
                 minWidth: 246,
@@ -185,7 +186,7 @@ export function TopBar({
             >
               <img src={logoSrc} alt="Laflo logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
-            <div style={{ minWidth: 0, display: 'grid', gap: 1, width: 342 }}>
+            <div className="lafloTopBarTitle" style={{ minWidth: 0, display: 'grid', gap: 1, width: 342 }}>
               <strong style={{ fontSize: '1.25rem', lineHeight: 1.05, color: theme.colors.text.main, fontWeight: theme.typography.weights.semibold }}>{appName}</strong>
               {subtitle && !compact ? (
                 <span
@@ -203,7 +204,7 @@ export function TopBar({
           </button>
         </div>
 
-        <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end', minWidth: 0 }}>
+        <div className="lafloTopBarCenter" style={{ flex: 1, display: 'flex', justifyContent: 'flex-end', minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, width: '100%', maxWidth: compact ? '100%' : 780 }}>
           {compact ? (
             <>
@@ -315,7 +316,7 @@ export function TopBar({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '0 0 auto', marginLeft: 8 }}>
+        <div className="lafloTopBarActions" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '0 0 auto', marginLeft: 8 }}>
           <CircleButton label="Quick actions" onClick={() => togglePanel('quickActions')} active={activePanel === 'quickActions'}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <line x1="12" y1="5" x2="12" y2="19" />
