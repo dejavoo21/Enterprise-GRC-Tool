@@ -25,6 +25,17 @@ test('asset relationships derive target labels from workspace-scoped records', (
   assert.doesNotMatch(routes, /targetName\s*}\s*=\s*req\.body/);
 });
 
+test('asset reviews commit the review, posture date and lifecycle event atomically', () => {
+  const repository = read('src/repositories/assetsRepo.ts');
+  const review = repository.slice(repository.indexOf('export async function createAssetReview'), repository.indexOf('export async function getAssetReviews'));
+  assert.match(review, /SELECT id FROM assets WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(review, /INSERT INTO asset_reviews/);
+  assert.match(review, /UPDATE assets SET last_review_date/);
+  assert.match(review, /INSERT INTO asset_lifecycle_events/);
+  assert.match(review, /await client\.query\('COMMIT'\)/);
+  assert.match(review, /await client\.query\('ROLLBACK'\)/);
+});
+
 test('asset risk linking uses a reviewed accessible dialog', () => {
   const page = read('../frontend/src/pages/Assets.tsx');
   assert.doesNotMatch(page, /window\.(prompt|alert|confirm)/);

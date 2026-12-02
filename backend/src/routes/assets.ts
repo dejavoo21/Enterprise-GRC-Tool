@@ -548,11 +548,10 @@ router.post('/:id/reviews', requirePermission('Controls', 'approve'), async (req
       return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'reviewType and reviewer are required' } });
     }
 
-    const review = await assetsRepo.createAssetReview(workspaceId, asset.id, req.body);
-    await assetsRepo.createAssetEvent(workspaceId, asset.id, {
+    const review = await assetsRepo.createAssetReview(workspaceId, asset.id, req.body, {
       eventType: 'review_completed',
-      summary: `${req.authUser?.email || review.reviewer} completed ${review.reviewType} review for ${asset.assetTag}`,
-      notes: review.notes,
+      summary: `${req.authUser?.email || req.body.reviewer} completed ${req.body.reviewType} review for ${asset.assetTag}`,
+      notes: req.body.notes,
       actorUserId: req.authUser?.userId,
       actorEmail: req.authUser?.email,
       device: req.get('user-agent'),

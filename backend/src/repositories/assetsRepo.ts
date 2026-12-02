@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { v4 as uuidv4 } from 'uuid';
-import { query } from '../db.js';
+import { pool, query } from '../db.js';
 import type {
   Asset,
   AssetBarcodeType,
@@ -785,8 +785,13 @@ export async function getAssetRelationships(workspaceId: string, assetId: string
   return result.rows.map(rowToRelationship);
 }
 
-export async function createAssetReview(workspaceId: string, assetId: string, input: CreateAssetReviewInput): Promise<AssetReviewRecord> {
-  const result = await query<any>(
+export async function createAssetReview(workspaceId: string, assetId: string, input: CreateAssetReviewInput, event: CreateAssetEventInput): Promise<AssetReviewRecord> {
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const asset=(await client.query(`SELECT id FROM assets WHERE workspace_id=$1 AND id=$2 FOR UPDATE`,[workspaceId,assetId])).rows[0];
+    if(!asset)throw Object.assign(new Error('Asset not found in this workspace.'),{code:'ASSET_NOT_FOUND'});
+    const result = await client.query<any>(
     `INSERT INTO asset_reviews (
       id, workspace_id, asset_id, review_type, status, owner_confirmed, classification_validated, risk_validated, location_validated, reviewer, completed_at, due_at, notes
     ) VALUES (
@@ -809,11 +814,11 @@ export async function createAssetReview(workspaceId: string, assetId: string, in
     ],
   );
 
-  if (input.completedAt) {
-    await query(`UPDATE assets SET last_review_date = $3::timestamptz, updated_at = NOW() WHERE id = $1 AND workspace_id = $2`, [assetId, workspaceId, input.completedAt]);
-  }
-
-  return rowToReview(result.rows[0]);
+    if (input.completedAt) await client.query(`UPDATE assets SET last_review_date = $3::timestamptz, updated_at = NOW() WHERE id = $1 AND workspace_id = $2`, [assetId, workspaceId, input.completedAt]);
+    await client.query(`INSERT INTO asset_lifecycle_events (id,workspace_id,asset_id,event_type,summary,notes,actor_user_id,actor_email,device,ip_address,latitude,longitude,address,building,floor,room,rack,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::timestamptz)`,[uuidv4(),workspaceId,assetId,event.eventType,event.summary,event.notes||null,event.actorUserId||null,event.actorEmail||null,event.device||null,event.ipAddress||null,event.latitude??null,event.longitude??null,event.address||null,event.building||null,event.floor||null,event.room||null,event.rack||null,event.createdAt||new Date().toISOString()]);
+    await client.query('COMMIT');
+    return rowToReview(result.rows[0]);
+  } catch(error){await client.query('ROLLBACK');throw error;} finally{client.release();}
 }
 
 export async function getAssetReviews(workspaceId: string, assetId: string): Promise<AssetReviewRecord[]> {
