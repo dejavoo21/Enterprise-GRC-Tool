@@ -49,3 +49,31 @@ export function canTransitionAwarenessCampaign(from: AwarenessCampaignStatus, to
   if (from === 'active') return to === 'completed' || to === 'cancelled';
   return false;
 }
+
+export const TRAINING_ENGAGEMENT_STATUSES = [
+  'draft',
+  'proposed',
+  'signed',
+  'in_delivery',
+  'completed',
+  'archived',
+] as const;
+
+export type TrainingEngagementStatus = typeof TRAINING_ENGAGEMENT_STATUSES[number];
+
+const engagementTransitions: Record<TrainingEngagementStatus, readonly TrainingEngagementStatus[]> = {
+  draft: ['proposed', 'archived'],
+  proposed: ['draft', 'signed', 'archived'],
+  signed: ['in_delivery', 'archived'],
+  in_delivery: ['completed', 'archived'],
+  completed: ['archived'],
+  archived: [],
+};
+
+export function isTrainingEngagementStatus(value: unknown): value is TrainingEngagementStatus {
+  return typeof value === 'string' && TRAINING_ENGAGEMENT_STATUSES.includes(value as TrainingEngagementStatus);
+}
+
+export function canTransitionTrainingEngagement(from: TrainingEngagementStatus, to: TrainingEngagementStatus): boolean {
+  return engagementTransitions[from].includes(to);
+}

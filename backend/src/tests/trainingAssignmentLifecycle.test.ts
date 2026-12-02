@@ -6,6 +6,8 @@ import {
   canTransitionTrainingAssignment,
   canTransitionAwarenessCampaign,
   isTrainingAssignmentStatus,
+  canTransitionTrainingEngagement,
+  isTrainingEngagementStatus,
 } from '../lib/trainingAssignmentLifecycle.js';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
@@ -21,6 +23,17 @@ test('training assignment lifecycle allows governed progress and completion', ()
   assert.equal(canTransitionAwarenessCampaign('planned', 'active'), true);
   assert.equal(canTransitionAwarenessCampaign('active', 'completed'), true);
   assert.equal(canTransitionAwarenessCampaign('completed', 'active'), false);
+});
+
+test('training engagement lifecycle permits only reviewed transitions', () => {
+  assert.equal(canTransitionTrainingEngagement('draft', 'proposed'), true);
+  assert.equal(canTransitionTrainingEngagement('proposed', 'signed'), true);
+  assert.equal(canTransitionTrainingEngagement('signed', 'in_delivery'), true);
+  assert.equal(canTransitionTrainingEngagement('in_delivery', 'completed'), true);
+  assert.equal(canTransitionTrainingEngagement('completed', 'draft'), false);
+  assert.equal(canTransitionTrainingEngagement('archived', 'draft'), false);
+  assert.equal(isTrainingEngagementStatus('archived'), true);
+  assert.equal(isTrainingEngagementStatus('deleted'), false);
 });
 
 test('training assignment mutations enforce workspace membership, permissions and audit history', () => {

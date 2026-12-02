@@ -1,5 +1,6 @@
 import { TrainingEngagement, CreateTrainingEngagementInput, EngagementStatus } from '../types/models';
-import { query } from '../db';
+import { pool, query } from '../db';
+import { canTransitionTrainingEngagement, type TrainingEngagementStatus } from '../lib/trainingAssignmentLifecycle';
 
 export interface EngagementFilter {
   status?: EngagementStatus;
@@ -139,11 +140,6 @@ export async function updateTrainingEngagement(
       params.push(input.engagementType);
       paramIndex++;
     }
-    if (input.status !== undefined) {
-      updates.push(`status = $${paramIndex}`);
-      params.push(input.status);
-      paramIndex++;
-    }
     if (input.pricingModelId !== undefined) {
       updates.push(`pricing_model_id = $${paramIndex}`);
       params.push(input.pricingModelId || null);
@@ -193,6 +189,48 @@ export async function updateTrainingEngagement(
   } catch (error) {
     console.error('Error updating training engagement:', error);
     throw error;
+  }
+}
+
+export async function transitionTrainingEngagement(
+  workspaceId: string,
+  id: string,
+  nextStatus: TrainingEngagementStatus
+): Promise<TrainingEngagement | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<any>(
+      'SELECT * FROM training_engagements WHERE workspace_id = $1 AND id = $2 FOR UPDATE',
+      [workspaceId, id]
+    );
+    if (current.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const before = rowToEngagement(current.rows[0]);
+    if (!canTransitionTrainingEngagement(before.status, nextStatus)) {
+      throw Object.assign(
+        new Error(`Training engagement cannot move from ${before.status} to ${nextStatus}.`),
+        { code: 'INVALID_TRANSITION' }
+      );
+    }
+
+    const updated = await client.query<any>(
+      `UPDATE training_engagements
+       SET status = $3, updated_at = NOW()
+       WHERE workspace_id = $1 AND id = $2
+       RETURNING *`,
+      [workspaceId, id, nextStatus]
+    );
+    await client.query('COMMIT');
+    return rowToEngagement(updated.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
 }
 

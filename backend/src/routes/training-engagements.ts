@@ -3,6 +3,8 @@ import type { ApiResponse, TrainingEngagement } from '../types/models.js';
 import * as trainingEngagementsRepo from '../repositories/trainingEngagementsRepo.js';
 import { getWorkspaceId } from '../workspace.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
+import { isTrainingEngagementStatus } from '../lib/trainingAssignmentLifecycle.js';
+import { buildLogInputFromRequest, logActivity } from '../services/activityLogService.js';
 
 const router = Router();
 
@@ -201,12 +203,48 @@ router.post('/', requirePermission('Training', 'create'), async (req, res) => {
   }
 });
 
+// PATCH /api/v1/training-engagements/:id/status
+router.patch('/:id/status', requirePermission('Training', 'edit'), async (req, res) => {
+  try {
+    const workspaceId = getWorkspaceId(req);
+    const { id } = req.params;
+    const { status } = req.body;
+    if (!isTrainingEngagementStatus(status)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid engagement status is required.' } });
+    }
+
+    const updatedEngagement = await trainingEngagementsRepo.transitionTrainingEngagement(workspaceId, id, status);
+    if (!updatedEngagement) {
+      return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: `Training engagement with ID ${id} not found` } });
+    }
+    if (req.authUser) {
+      await logActivity(buildLogInputFromRequest(req, {
+        entityType: 'training_engagement',
+        entityId: updatedEngagement.id,
+        action: 'status_change',
+        summary: `Changed training engagement status to ${updatedEngagement.status}`,
+        details: { status: updatedEngagement.status },
+      }));
+    }
+    return res.json({ data: updatedEngagement, error: null });
+  } catch (error) {
+    if ((error as { code?: string }).code === 'INVALID_TRANSITION') {
+      return res.status(409).json({ data: null, error: { code: 'INVALID_TRANSITION', message: (error as Error).message } });
+    }
+    return res.status(500).json({ data: null, error: { code: 'UPDATE_ENGAGEMENT_STATUS_ERROR', message: error instanceof Error ? error.message : 'Failed to update training engagement status' } });
+  }
+});
+
 // PATCH /api/v1/training-engagements/:id
 router.patch('/:id', requirePermission('Training', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
     const updates = req.body;
+
+    if (updates.status !== undefined) {
+      return res.status(400).json({ data: null, error: { code: 'CONTROLLED_TRANSITION_REQUIRED', message: 'Use the engagement status transition action to change lifecycle state.' } });
+    }
 
     const updatedEngagement = await trainingEngagementsRepo.updateTrainingEngagement(workspaceId, id, updates);
 

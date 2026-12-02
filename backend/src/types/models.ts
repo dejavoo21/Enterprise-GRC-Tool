@@ -1119,6 +1119,7 @@ export type ActivityEntityType =
   | 'risk'
   | 'governance_document'
   | 'training_course'
+  | 'training_engagement'
   | 'evidence'
   | 'link'
   | 'asset'

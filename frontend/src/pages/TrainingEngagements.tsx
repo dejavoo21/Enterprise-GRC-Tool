@@ -24,6 +24,15 @@ import {
 
 const API_BASE = '/api/v1';
 
+const ENGAGEMENT_NEXT_STATUSES: Record<EngagementStatus, readonly EngagementStatus[]> = {
+  draft: ['proposed', 'archived'],
+  proposed: ['draft', 'signed', 'archived'],
+  signed: ['in_delivery', 'archived'],
+  in_delivery: ['completed', 'archived'],
+  completed: ['archived'],
+  archived: [],
+};
+
 interface ApiResponse<T> {
   data: T | null;
   error: { code: string; message: string } | null;
@@ -398,10 +407,16 @@ function EngagementDetailPanel({
   engagement,
   pricingModels,
   onClose,
+  onTransition,
+  transitioning,
+  transitionError,
 }: {
   engagement: TrainingEngagement;
   pricingModels: PricingModel[];
   onClose: () => void;
+  onTransition: (status: EngagementStatus) => Promise<void>;
+  transitioning: boolean;
+  transitionError: string | null;
 }) {
   const { currentWorkspace } = useWorkspace();
   const { getFrameworkName, getFrameworkColor } = useFrameworks();
@@ -414,8 +429,9 @@ function EngagementDetailPanel({
   const [error, setError] = useState<string | null>(null);
   const assistantLock = useRef(false);
   const assistantBusy = loadingProposal || loadingAnswer;
+  const detailBusy = assistantBusy || transitioning;
   const requestClose = () => {
-    if (!assistantLock.current) onClose();
+    if (!assistantLock.current && !transitioning) onClose();
   };
 
   const pricingModel = pricingModels.find((pm) => pm.id === engagement.pricingModelId);
@@ -511,10 +527,10 @@ function EngagementDetailPanel({
 
       {/* Tabs */}
       <div role="tablist" aria-label="Engagement detail sections" style={{ display: 'flex', borderBottom: `1px solid ${theme.colors.border}` }}>
-        <button role="tab" aria-selected={activeTab === 'details'} disabled={assistantBusy} style={tabStyle(activeTab === 'details')} onClick={() => setActiveTab('details')}>
+        <button role="tab" aria-selected={activeTab === 'details'} disabled={detailBusy} style={tabStyle(activeTab === 'details')} onClick={() => setActiveTab('details')}>
           Details
         </button>
-        <button role="tab" aria-selected={activeTab === 'ai'} disabled={assistantBusy} style={tabStyle(activeTab === 'ai')} onClick={() => setActiveTab('ai')}>
+        <button role="tab" aria-selected={activeTab === 'ai'} disabled={detailBusy} style={tabStyle(activeTab === 'ai')} onClick={() => setActiveTab('ai')}>
           AI Assistant
         </button>
       </div>
@@ -523,6 +539,11 @@ function EngagementDetailPanel({
       <div style={{ flex: 1, overflowY: 'auto', padding: theme.spacing[4] }}>
         {activeTab === 'details' && (
           <div>
+            {transitionError && (
+              <div role="alert" style={{ padding: theme.spacing[3], marginBottom: theme.spacing[4], backgroundColor: '#FEE2E2', border: '1px solid #FECACA', borderRadius: theme.borderRadius.md, color: theme.colors.semantic.danger, fontSize: theme.typography.sizes.sm }}>
+                {transitionError}
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: theme.spacing[4], marginBottom: theme.spacing[4] }}>
               <div>
                 <div style={labelStyle}>Status</div>
@@ -532,6 +553,21 @@ function EngagementDetailPanel({
                 <div style={labelStyle}>Engagement Type</div>
                 <div style={valueStyle}>{ENGAGEMENT_TYPE_LABELS[engagement.engagementType]}</div>
               </div>
+            </div>
+
+            <div style={{ marginBottom: theme.spacing[4] }}>
+              <div style={labelStyle}>Lifecycle actions</div>
+              {ENGAGEMENT_NEXT_STATUSES[engagement.status].length > 0 ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: theme.spacing[2] }} aria-busy={transitioning}>
+                  {ENGAGEMENT_NEXT_STATUSES[engagement.status].map((status) => (
+                    <Button key={status} variant={status === 'archived' ? 'outline' : 'primary'} disabled={transitioning} onClick={() => void onTransition(status)}>
+                      {transitioning ? 'Updating...' : `Move to ${ENGAGEMENT_STATUS_LABELS[status]}`}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <div style={valueStyle}>No further lifecycle actions are available.</div>
+              )}
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: theme.spacing[4], marginBottom: theme.spacing[4] }}>
@@ -735,6 +771,10 @@ export function TrainingEngagements() {
   currentWorkspaceIdRef.current = currentWorkspace.id;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEngagement, setSelectedEngagement] = useState<TrainingEngagement | null>(null);
+  const [transitioning, setTransitioning] = useState(false);
+  const [transitionError, setTransitionError] = useState<string | null>(null);
+  const transitionLock = useRef(false);
+  const transitionSequence = useRef(0);
 
   const fetchData = useCallback(async () => {
     const sequence = ++requestSequence.current;
@@ -780,6 +820,10 @@ export function TrainingEngagements() {
     setStateWorkspaceId('');
     setIsModalOpen(false);
     setSelectedEngagement(null);
+    setTransitioning(false);
+    setTransitionError(null);
+    transitionLock.current = false;
+    transitionSequence.current += 1;
     void fetchData();
     return () => { sequenceRef.current++; };
   }, [currentWorkspace.id, fetchData]);
@@ -801,6 +845,37 @@ export function TrainingEngagements() {
     }
 
     await fetchData();
+  };
+
+  const handleTransitionEngagement = async (status: EngagementStatus) => {
+    if (!selectedEngagement || transitionLock.current) return;
+    const sequence = ++transitionSequence.current;
+    const engagementId = selectedEngagement.id;
+    const requestedWorkspaceId = currentWorkspaceIdRef.current;
+    transitionLock.current = true;
+    setTransitioning(true);
+    setTransitionError(null);
+    try {
+      const result = await apiCall<ApiResponse<TrainingEngagement>>(`${API_BASE}/training-engagements/${engagementId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': requestedWorkspaceId },
+        body: JSON.stringify({ status }),
+      });
+      if (result.error || !result.data) throw new Error(result.error?.message || 'Failed to update engagement status');
+      if (sequence !== transitionSequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setSelectedEngagement(result.data);
+      setEngagements((current) => current.map((item) => item.id === engagementId ? result.data as TrainingEngagement : item));
+      await fetchData();
+    } catch (err) {
+      if (sequence === transitionSequence.current && requestedWorkspaceId === currentWorkspaceIdRef.current) {
+        setTransitionError(err instanceof Error ? err.message : 'Failed to update engagement status');
+      }
+    } finally {
+      if (sequence === transitionSequence.current) {
+        transitionLock.current = false;
+        if (requestedWorkspaceId === currentWorkspaceIdRef.current) setTransitioning(false);
+      }
+    }
   };
 
   const activeSignalCards = [
@@ -1030,7 +1105,14 @@ export function TrainingEngagements() {
         <EngagementDetailPanel
           engagement={selectedEngagement}
           pricingModels={pricingModels}
-          onClose={() => setSelectedEngagement(null)}
+          onClose={() => {
+            if (transitionLock.current) return;
+            setSelectedEngagement(null);
+            setTransitionError(null);
+          }}
+          onTransition={handleTransitionEngagement}
+          transitioning={transitioning}
+          transitionError={transitionError}
         />
       )}
     </div>
