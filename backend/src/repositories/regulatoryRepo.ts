@@ -1,4 +1,5 @@
-import { generateId, query } from '../db.js';
+import { generateId, pool, query } from '../db.js';
+import { assertChangeTransition, assertIndependentApproval, assertTaskTransition } from '../services/regulatoryLifecycleRules.js';
 import type {
   ChangeSeverity,
   ChangeType,
@@ -492,18 +493,39 @@ export async function createChangeLog(workspaceId: string, payload: Partial<Regu
 }
 
 export async function transitionChangeReview(workspaceId: string, id: string, expected: ReviewStatus, next: ReviewStatus, actorUserId: string, notes: string): Promise<RegulatoryChangeLogEntry | null> {
-  const result = await query<ChangeRow>(
-    `UPDATE regulatory_change_logs
-     SET approval_status = $4,
-         approved_by = CASE WHEN $4 IN ('approved','rejected') THEN $5 ELSE approved_by END,
-         approval_notes = CASE WHEN $4 IN ('approved','rejected') THEN $6 ELSE approval_notes END,
-         approved_at = CASE WHEN $4 IN ('approved','rejected') THEN NOW() ELSE approved_at END,
-         updated_at = NOW()
-     WHERE workspace_id = $1 AND id = $2 AND approval_status = $3
-     RETURNING *`,
-    [workspaceId, id, expected, next, actorUserId, notes],
-  );
-  return result.rows[0] ? mapChange(result.rows[0]) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<ChangeRow>(
+      'SELECT * FROM regulatory_change_logs WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, id],
+    );
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapChange(current.rows[0]);
+    if (locked.approvalStatus !== expected) throw new Error('Regulatory change review state changed before the operation completed');
+    assertChangeTransition(locked.approvalStatus, next);
+    if (next === 'approved' || next === 'rejected') assertIndependentApproval(locked.createdBy, actorUserId);
+    const changed = await client.query<ChangeRow>(
+      `UPDATE regulatory_change_logs
+       SET approval_status=$3,
+           approved_by=CASE WHEN $3 IN ('approved','rejected') THEN $4 ELSE approved_by END,
+           approval_notes=CASE WHEN $3 IN ('approved','rejected') THEN $5 ELSE approval_notes END,
+           approved_at=CASE WHEN $3 IN ('approved','rejected') THEN NOW() ELSE approved_at END,
+           updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, next, actorUserId, notes],
+    );
+    await client.query('COMMIT');
+    return mapChange(changed.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function updateChangeLog(workspaceId: string, id: string, payload: Partial<RegulatoryChangeLogEntry>): Promise<RegulatoryChangeLogEntry | null> {
@@ -535,12 +557,32 @@ export async function createTask(workspaceId: string, payload: Partial<Regulator
 }
 
 export async function updateTaskStatus(workspaceId: string, id: string, expected: TaskStatus, next: TaskStatus): Promise<RegulatoryTask | null> {
-  const result = await query<TaskRow>(
-    `UPDATE regulatory_tasks SET status = $4, updated_at = NOW()
-     WHERE workspace_id = $1 AND id = $2 AND status = $3 RETURNING *`,
-    [workspaceId, id, expected, next],
-  );
-  return result.rows[0] ? mapTask(result.rows[0]) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<TaskRow>(
+      'SELECT * FROM regulatory_tasks WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, id],
+    );
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapTask(current.rows[0]);
+    if (locked.status !== expected) throw new Error('Regulatory task state changed before the operation completed');
+    assertTaskTransition(locked.status, next);
+    const changed = await client.query<TaskRow>(
+      'UPDATE regulatory_tasks SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *',
+      [workspaceId, id, next],
+    );
+    await client.query('COMMIT');
+    return mapTask(changed.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function createAlert(workspaceId: string, payload: Partial<RegulatoryAlert>): Promise<RegulatoryAlert> {

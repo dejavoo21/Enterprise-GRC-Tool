@@ -61,6 +61,20 @@ test('regulatory approval and task status use dedicated controlled endpoints', (
   assert.match(routes, /requirementExists/);
 });
 
+test('regulatory review and task transitions revalidate locked state', () => {
+  const repository = read('src/repositories/regulatoryRepo.ts');
+  const review = repository.slice(repository.indexOf('export async function transitionChangeReview'), repository.indexOf('export async function updateChangeLog'));
+  const task = repository.slice(repository.indexOf('export async function updateTaskStatus'), repository.indexOf('export async function createAlert'));
+  assert.match(review, /regulatory_change_logs WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(review, /locked\.approvalStatus !== expected/);
+  assert.match(review, /assertChangeTransition\(locked\.approvalStatus, next\)/);
+  assert.match(review, /assertIndependentApproval\(locked\.createdBy, actorUserId\)/);
+  assert.match(task, /regulatory_tasks WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(task, /locked\.status !== expected/);
+  assert.match(task, /assertTaskTransition\(locked\.status, next\)/);
+  assert.equal((`${review}${task}`.match(/client\.query\('COMMIT'\)/g) || []).length, 2);
+});
+
 test('impact analysis preserves recorded actions without fabricating defaults', () => {
   const service = read('src/services/regulatoryChangeService.ts');
   const repository = read('src/repositories/regulatoryRepo.ts');
