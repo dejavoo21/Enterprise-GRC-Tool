@@ -115,7 +115,11 @@ test('BCM corrective actions are workspace scoped and migration governed', () =>
   const repository = read('src/repositories/bcmRepo.ts');
   const migration = read('sql/migrations/20261124-bcm-corrective-actions.sql');
   assert.match(repository, /bcm_corrective_actions WHERE workspace_id=\$1/);
-  assert.match(repository, /WHERE workspace_id=\$1 AND id=\$2 AND status='awaiting_review'/);
+  const lifecycle = repository.slice(repository.indexOf('export async function updateCorrectiveActionStatus'), repository.indexOf('export async function listCrisisEvents'));
+  assert.equal((lifecycle.match(/FOR UPDATE/g) || []).length, 2);
+  assert.match(lifecycle, /assertCorrectiveActionTransition\(locked\.status, status\)/);
+  assert.match(lifecycle, /assertIndependentCorrectiveClosure\(locked\.status, locked\.createdBy, closedBy, evidenceIds, closureNotes\)/);
+  assert.equal((lifecycle.match(/client\.query\('COMMIT'\)/g) || []).length, 2);
   assert.match(migration, /jsonb_array_length\(evidence_ids\) > 0/);
   assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
 });

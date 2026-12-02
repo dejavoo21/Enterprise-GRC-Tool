@@ -1,5 +1,10 @@
 import { generateId, pool, query } from '../db.js';
-import { assertIndependentRecoveryPlanApproval, assertRecoveryPlanSubmission } from '../services/bcmLifecycleRules.js';
+import {
+  assertCorrectiveActionTransition,
+  assertIndependentCorrectiveClosure,
+  assertIndependentRecoveryPlanApproval,
+  assertRecoveryPlanSubmission,
+} from '../services/bcmLifecycleRules.js';
 import type {
   BcmComplianceMappingRecord,
   BcmCorrectiveActionRecord,
@@ -552,17 +557,54 @@ export async function createCorrectiveAction(workspaceId: string, input: Partial
 }
 
 export async function updateCorrectiveActionStatus(workspaceId: string, id: string, status: BcmCorrectiveActionRecord['status']): Promise<BcmCorrectiveActionRecord | null> {
-  const result = await query(`UPDATE bcm_corrective_actions SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 AND status<>'closed' RETURNING *`, [workspaceId,id,status]);
-  return result.rows[0] ? mapCorrectiveAction(result.rows[0] as AnyRow) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM bcm_corrective_actions WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapCorrectiveAction(current.rows[0] as AnyRow);
+    assertCorrectiveActionTransition(locked.status, status);
+    const changed = await client.query(
+      `UPDATE bcm_corrective_actions SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, status],
+    );
+    await client.query('COMMIT');
+    return mapCorrectiveAction(changed.rows[0] as AnyRow);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function closeCorrectiveAction(workspaceId: string, id: string, evidenceIds: string[], closureNotes: string, closedBy: string): Promise<BcmCorrectiveActionRecord | null> {
-  const result = await query(
-    `UPDATE bcm_corrective_actions SET status='closed',evidence_ids=$3::jsonb,closure_notes=$4,closed_by=$5,closed_at=NOW(),updated_at=NOW()
-     WHERE workspace_id=$1 AND id=$2 AND status='awaiting_review' AND created_by IS DISTINCT FROM $5 RETURNING *`,
-    [workspaceId,id,JSON.stringify(evidenceIds),closureNotes,closedBy],
-  );
-  return result.rows[0] ? mapCorrectiveAction(result.rows[0] as AnyRow) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM bcm_corrective_actions WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapCorrectiveAction(current.rows[0] as AnyRow);
+    assertIndependentCorrectiveClosure(locked.status, locked.createdBy, closedBy, evidenceIds, closureNotes);
+    const changed = await client.query(
+      `UPDATE bcm_corrective_actions SET status='closed',evidence_ids=$3::jsonb,closure_notes=$4,closed_by=$5,closed_at=NOW(),updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, JSON.stringify(evidenceIds), closureNotes.trim(), closedBy],
+    );
+    await client.query('COMMIT');
+    return mapCorrectiveAction(changed.rows[0] as AnyRow);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function listCrisisEvents(workspaceId: string): Promise<CrisisEventRecord[]> {
