@@ -26,6 +26,10 @@
   .lafloTopBarRow { gap: 6px !important; }
   .lafloTopBarLogo { width: 96px !important; min-width: 96px !important; height: 48px !important; }
   .lafloTopBarCenter { overflow: hidden; }
+  .lafloTopBarCenter > div { gap: 4px !important; }
+  .lafloTopBarSearchButton { width: 36px !important; height: 36px !important; padding: 0 !important; flex: 0 0 36px; }
+  .lafloTopBarSearchLabel { display: none; }
+  .lafloTopBarWorkspaceSelect { width: 44px !important; max-width: 44px !important; padding-inline: 4px !important; flex: 0 1 44px; }
   .lafloTopBarActions > button:nth-of-type(1),
   .lafloTopBarActions > button:nth-of-type(3),
   .lafloTopBarActions > button:nth-of-type(4) { display: none !important; }

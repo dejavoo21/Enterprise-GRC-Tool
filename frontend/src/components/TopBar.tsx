@@ -208,11 +208,12 @@ export function TopBar({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, width: '100%', maxWidth: compact ? '100%' : 780 }}>
           {compact ? (
             <>
-              <Button variant="outline" onClick={() => openPanel('search')}>
+              <Button className="lafloTopBarSearchButton" variant="outline" onClick={() => openPanel('search')} aria-label="Search">
                 <SearchIcon size={16} color="currentColor" />
-                Search
+                <span className="lafloTopBarSearchLabel">Search</span>
               </Button>
               <select
+                className="lafloTopBarWorkspaceSelect"
                 value={currentWorkspace.id}
                 onChange={(event) => { void switchWorkspace(event.target.value); }}
                 aria-label="Select workspace"

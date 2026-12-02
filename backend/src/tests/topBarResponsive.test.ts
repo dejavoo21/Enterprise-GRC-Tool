@@ -16,5 +16,11 @@ test('global header has bounded responsive regions without page-level overflow',
   assert.match(styles, /@media \(max-width: 1240px\)/);
   assert.match(styles, /@media \(max-width: 760px\)/);
   assert.match(styles, /\.lafloTopBarCenter \{ overflow: hidden; \}/);
+  assert.match(component, /className="lafloTopBarSearchButton"/);
+  assert.match(component, /className="lafloTopBarSearchLabel"/);
+  assert.match(component, /className="lafloTopBarWorkspaceSelect"/);
+  assert.match(styles, /\.lafloTopBarSearchButton \{ width: 36px !important;/);
+  assert.match(styles, /\.lafloTopBarSearchLabel \{ display: none; \}/);
+  assert.match(styles, /\.lafloTopBarWorkspaceSelect \{ width: 44px !important;/);
   assert.doesNotMatch(styles, /display:\s*none[^}]*Select workspace/);
 });
