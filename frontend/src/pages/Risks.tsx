@@ -54,6 +54,9 @@ const API_BASE = '/api/v1';
 
 type RiskWorkspaceTab = 'overview' | 'register' | 'intelligence' | 'matrix' | 'treatments' | 'reports';
 type RiskAssuranceAction = 'escalated' | 'accepted' | 'transferred';
+type IntelligenceConfigReview =
+  | { kind: 'tolerance'; profile: RiskToleranceProfile; payload: Pick<RiskToleranceProfile, 'appetite' | 'tolerance' | 'capacity'> }
+  | { kind: 'weights'; current: RiskIntelligenceState['weights']; payload: RiskIntelligenceState['weights'] };
 
 const RISK_WORKSPACE_TABS: Array<{ id: RiskWorkspaceTab; label: string }> = [
   { id: 'overview', label: 'Overview' },
@@ -140,6 +143,8 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   const intelligenceConfigLock = useRef(false);
   const intelligenceConfigGeneration = useRef(0);
   const intelligenceConfigOperation = useRef(0);
+  const [intelligenceConfigReview, setIntelligenceConfigReview] = useState<IntelligenceConfigReview | null>(null);
+  const [intelligenceConfigAcknowledged, setIntelligenceConfigAcknowledged] = useState(false);
   const [editingRisk, setEditingRisk] = useState<RiskIntelligenceRiskSummary | null>(null);
   const [activeTab, setActiveTabState] = useState<RiskWorkspaceTab>(() => searchParams.get('tab') === 'treatment-plans' ? 'treatments' : 'register');
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get('search') || '');
@@ -242,6 +247,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     intelligenceConfigGeneration.current += 1;
     intelligenceConfigOperation.current += 1;
     intelligenceConfigLock.current = false;
+    setIntelligenceConfigReview(null); setIntelligenceConfigAcknowledged(false);
     treatmentMutationGeneration.current += 1;
     treatmentMutationOperation.current += 1;
     treatmentMutationLock.current = false;
@@ -339,17 +345,13 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     }
   };
 
-  const handleTightenTolerance = async (profile: RiskToleranceProfile) => {
-    if (intelligenceConfigLock.current) return;
+  const handleTightenTolerance = async (review: Extract<IntelligenceConfigReview, { kind: 'tolerance' }>) => {
+    if (intelligenceConfigLock.current) return false;
     intelligenceConfigLock.current = true;
     const generation = intelligenceConfigGeneration.current;
     const operation = ++intelligenceConfigOperation.current;
-    const category = profile.category;
-    const payload = {
-      appetite: Math.max(10, profile.appetite - 2),
-      tolerance: Math.max(4, profile.tolerance),
-      capacity: profile.capacity,
-    };
+    const category = review.profile.category;
+    const payload = review.payload;
     try {
       setSaving(true);
       setActionFeedback(null);
@@ -358,8 +360,10 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       await fetchState();
       if (generation !== intelligenceConfigGeneration.current) return;
       setActionFeedback({ tone: 'success', message: `${category.replaceAll('_', ' ')} tolerance updated.` });
+      return true;
     } catch (error) {
       if (generation === intelligenceConfigGeneration.current) setActionFeedback({ tone: 'error', message: error instanceof Error ? error.message : 'Unable to update tolerance.' });
+      return false;
     } finally {
       if (operation === intelligenceConfigOperation.current) {
         intelligenceConfigLock.current = false;
@@ -368,20 +372,12 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     }
   };
 
-  const handleRebalanceWeights = async () => {
-    if (!state || intelligenceConfigLock.current) return;
+  const handleRebalanceWeights = async (review: Extract<IntelligenceConfigReview, { kind: 'weights' }>) => {
+    if (intelligenceConfigLock.current) return false;
     intelligenceConfigLock.current = true;
     const generation = intelligenceConfigGeneration.current;
     const operation = ++intelligenceConfigOperation.current;
-    const weights = state.weights;
-    const payload = {
-      ...weights,
-      kriWeight: Number((weights.kriWeight + 0.02).toFixed(4)),
-      lossEventsWeight: Number((weights.lossEventsWeight + 0.01).toFixed(4)),
-      nearMissEventsWeight: Number((weights.nearMissEventsWeight + 0.01).toFixed(4)),
-      impactWeight: Number((weights.impactWeight - 0.02).toFixed(4)),
-      evidenceConfidenceWeight: Number((weights.evidenceConfidenceWeight - 0.02).toFixed(4)),
-    };
+    const payload = review.payload;
     try {
       setSaving(true);
       setActionFeedback(null);
@@ -390,13 +386,59 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       await fetchState();
       if (generation !== intelligenceConfigGeneration.current) return;
       setActionFeedback({ tone: 'success', message: 'Risk quantification weights rebalanced.' });
+      return true;
     } catch (error) {
       if (generation === intelligenceConfigGeneration.current) setActionFeedback({ tone: 'error', message: error instanceof Error ? error.message : 'Unable to rebalance risk weights.' });
+      return false;
     } finally {
       if (operation === intelligenceConfigOperation.current) {
         intelligenceConfigLock.current = false;
         if (generation === intelligenceConfigGeneration.current) setSaving(false);
       }
+    }
+  };
+
+  const requestTightenTolerance = (profile: RiskToleranceProfile) => {
+    if (intelligenceConfigLock.current) return;
+    setIntelligenceConfigAcknowledged(false);
+    setIntelligenceConfigReview({
+      kind: 'tolerance',
+      profile,
+      payload: {
+        appetite: Math.max(10, profile.appetite - 2),
+        tolerance: Math.max(4, profile.tolerance),
+        capacity: profile.capacity,
+      },
+    });
+  };
+
+  const requestRebalanceWeights = () => {
+    if (!state || intelligenceConfigLock.current) return;
+    const current = state.weights;
+    setIntelligenceConfigAcknowledged(false);
+    setIntelligenceConfigReview({
+      kind: 'weights',
+      current,
+      payload: {
+        ...current,
+        kriWeight: Number((current.kriWeight + 0.02).toFixed(4)),
+        lossEventsWeight: Number((current.lossEventsWeight + 0.01).toFixed(4)),
+        nearMissEventsWeight: Number((current.nearMissEventsWeight + 0.01).toFixed(4)),
+        impactWeight: Number((current.impactWeight - 0.02).toFixed(4)),
+        evidenceConfidenceWeight: Number((current.evidenceConfidenceWeight - 0.02).toFixed(4)),
+      },
+    });
+  };
+
+  const confirmIntelligenceConfig = async () => {
+    const review = intelligenceConfigReview;
+    if (!review || !intelligenceConfigAcknowledged || intelligenceConfigLock.current) return;
+    const applied = review.kind === 'tolerance'
+      ? await handleTightenTolerance(review)
+      : await handleRebalanceWeights(review);
+    if (applied && intelligenceConfigReview === review) {
+      setIntelligenceConfigReview(null);
+      setIntelligenceConfigAcknowledged(false);
     }
   };
 
@@ -642,11 +684,21 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
           onEditTreatment={(plan, focusProgress = false) => { const risk=state.risks.find((item)=>item.id===plan.riskId); if(risk) { handleCreateTreatment(risk,plan); setTreatmentProgressFocus(focusProgress); } else setActionFeedback({tone:'error',message:'The linked risk is unavailable in this workspace. Refresh the register before editing this treatment.'}); }}
           onRefresh={fetchState}
           onExport={handleExport}
-          onRebalanceWeights={handleRebalanceWeights}
-          onTightenTolerance={handleTightenTolerance}
+          onRebalanceWeights={requestRebalanceWeights}
+          onTightenTolerance={requestTightenTolerance}
         /></>
       </section>
     </section>
+      <Modal accessibleDialog isOpen={intelligenceConfigReview !== null} onClose={() => { if (!saving && !intelligenceConfigLock.current) { setIntelligenceConfigReview(null); setIntelligenceConfigAcknowledged(false); } }} title={intelligenceConfigReview?.kind === 'weights' ? 'Review weight model change' : 'Review appetite threshold change'} width="620px" footer={<><Button variant="secondary" disabled={saving} onClick={() => { setIntelligenceConfigReview(null); setIntelligenceConfigAcknowledged(false); }}>Cancel</Button><Button variant="primary" disabled={saving || !intelligenceConfigAcknowledged} onClick={() => void confirmIntelligenceConfig()}>{saving ? 'Saving...' : 'Confirm configuration change'}</Button></>}>
+        {intelligenceConfigReview?.kind === 'tolerance' ? <div className="rdWorkspace">
+          <p>This changes the intelligence appetite threshold for <strong>{intelligenceConfigReview.profile.category.replaceAll('_', ' ')}</strong>. It does not change methodology score bands or stored Risk scores.</p>
+          <dl className="rrSnapshot"><div><dt>Appetite</dt><dd>{intelligenceConfigReview.profile.appetite} → {intelligenceConfigReview.payload.appetite}</dd></div><div><dt>Tolerance</dt><dd>{intelligenceConfigReview.profile.tolerance} → {intelligenceConfigReview.payload.tolerance}</dd></div><div><dt>Capacity</dt><dd>{intelligenceConfigReview.profile.capacity} → {intelligenceConfigReview.payload.capacity}</dd></div></dl>
+        </div> : intelligenceConfigReview?.kind === 'weights' ? <div className="rdWorkspace">
+          <p>This changes the intelligence weighting model used for future calculated indices. It does not rewrite methodology scores or historical observations.</p>
+          <dl className="rrSnapshot"><div><dt>KRI weight</dt><dd>{intelligenceConfigReview.current.kriWeight} → {intelligenceConfigReview.payload.kriWeight}</dd></div><div><dt>Loss event weight</dt><dd>{intelligenceConfigReview.current.lossEventsWeight} → {intelligenceConfigReview.payload.lossEventsWeight}</dd></div><div><dt>Near-miss weight</dt><dd>{intelligenceConfigReview.current.nearMissEventsWeight} → {intelligenceConfigReview.payload.nearMissEventsWeight}</dd></div><div><dt>Impact weight</dt><dd>{intelligenceConfigReview.current.impactWeight} → {intelligenceConfigReview.payload.impactWeight}</dd></div><div><dt>Evidence confidence</dt><dd>{intelligenceConfigReview.current.evidenceConfidenceWeight} → {intelligenceConfigReview.payload.evidenceConfidenceWeight}</dd></div></dl>
+        </div> : null}
+        <label className="treatmentField"><input type="checkbox" checked={intelligenceConfigAcknowledged} disabled={saving} onChange={event => setIntelligenceConfigAcknowledged(event.target.checked)} /> I reviewed the exact before-and-after values and approve this configuration change.</label>
+      </Modal>
       <RiskModal isOpen={isRiskModalOpen} initialRisk={editingRisk} onClose={() => { setIsRiskModalOpen(false); setEditingRisk(null); }} onSubmit={handleSaveRisk} />
       <Modal accessibleDialog isOpen={treatmentPickerOpen} title="New Treatment Plan" onClose={() => setTreatmentPickerOpen(false)} footer={<><Button variant="ghost" onClick={() => setTreatmentPickerOpen(false)}>Cancel</Button><Button variant="primary" disabled={!state.risks.some(risk => risk.id === treatmentPickerRiskId)} onClick={() => { const risk = state.risks.find(item => item.id === treatmentPickerRiskId); if (risk) { setTreatmentPickerOpen(false); handleCreateTreatment(risk); } }}>Continue to treatment</Button></>}>
         <div className="rdWorkspace"><p>Select the risk this plan will treat. Its pinned methodology will be used for the expected residual outcome.</p><label className="treatmentField"><span>Linked risk</span><select value={treatmentPickerRiskId} onChange={event => setTreatmentPickerRiskId(event.target.value)}><option value="">Select a risk</option>{state.risks.map(risk => <option key={risk.id} value={risk.id}>{risk.riskRef || 'Reference not assigned'} · {risk.title}</option>)}</select></label>{!state.risks.length && <p>No risks are available. Create a risk in the register first.</p>}</div>

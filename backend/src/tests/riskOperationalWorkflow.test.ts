@@ -76,7 +76,6 @@ test('risk intelligence configuration writes reject duplicates and stale workspa
   assert.match(page, /intelligenceConfigGeneration\.current \+= 1/);
   assert.equal((page.match(/intelligenceConfigOperation\.current \+= 1/g) || []).length, 1);
   assert.match(page, /if \(intelligenceConfigLock\.current\) return/);
-  assert.match(page, /if \(!state \|\| intelligenceConfigLock\.current\) return/);
   assert.equal((page.match(/intelligenceConfigLock\.current = true/g) || []).length, 2);
   assert.equal((page.match(/const operation = \+\+intelligenceConfigOperation\.current/g) || []).length, 2);
   assert.equal((page.match(/generation !== intelligenceConfigGeneration\.current/g) || []).length, 4);
@@ -84,6 +83,20 @@ test('risk intelligence configuration writes reject duplicates and stale workspa
   assert.equal((page.match(/intelligenceConfigLock\.current = false/g) || []).length, 3);
   assert.match(page, /updateRiskToleranceProfile\(category, payload\)/);
   assert.match(page, /updateRiskQuantificationWeights\(payload\)/);
+  assert.match(page, /type IntelligenceConfigReview =/);
+  assert.match(page, /const requestTightenTolerance = \(profile: RiskToleranceProfile\)/);
+  assert.match(page, /const requestRebalanceWeights = \(\)/);
+  assert.match(page, /const confirmIntelligenceConfig = async \(\)/);
+  assert.match(page, /if \(!review \|\| !intelligenceConfigAcknowledged \|\| intelligenceConfigLock\.current\) return/);
+  assert.match(page, /Review appetite threshold change/);
+  assert.match(page, /Review weight model change/);
+  assert.match(page, /Confirm configuration change/);
+  assert.match(page, /I reviewed the exact before-and-after values and approve this configuration change/);
+  const intelligence = readFileSync('../frontend/src/pages/RiskIntelligenceWorkspace.tsx', 'utf8');
+  assert.match(intelligence, /Review tighter threshold/);
+  assert.match(intelligence, /Review Weight Model Change/);
+  assert.doesNotMatch(intelligence, />Tighten threshold</);
+  assert.doesNotMatch(intelligence, />Rebalance Weight Model</);
 });
 
 test('risk operations KPI navigation carries the reviewed scope into its destination', () => {
