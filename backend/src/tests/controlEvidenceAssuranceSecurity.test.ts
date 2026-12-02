@@ -26,6 +26,11 @@ test('assurance, lifecycle, and reuse repositories scope every record lookup to 
   assert.match(evidenceRepo, /risks WHERE workspace_id\s*=\s*\$1 AND id\s*=\s*\$2/);
   assert.match(assuranceRepo, /control_effectiveness_assessments WHERE workspace_id=\$1 AND control_id=\$2/);
   assert.match(assuranceRepo, /evidence WHERE workspace_id=\$2/);
+  assert.match(assuranceRepo, /control_effectiveness_assessments WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(assuranceRepo, /assertAssuranceSubmission\(current\.status,current\.evidence_ids\|\|\[\]\)/);
+  assert.match(assuranceRepo, /assertAssuranceDecision\(current\.status,current\.created_by,actorId\)/);
+  assert.match(evidenceRepo, /evidence WHERE id=\$1 AND workspace_id=\$2 FOR UPDATE/);
+  assert.match(evidenceRepo, /assertEvidenceDecision\(current\.review_status\|\|'draft',current\.created_by,actorId\)/);
 });
 
 test('migration defines additive assurance structures and constrained lifecycle values', () => {

@@ -1,5 +1,6 @@
 import { EvidenceItem } from '../types/models';
-import { query } from '../db';
+import { pool, query } from '../db';
+import { assertEvidenceDecision, assertEvidenceSubmission } from '../services/evidenceReviewRules.js';
 
 export interface EvidenceFilter {
   controlId?: string;
@@ -143,21 +144,11 @@ export async function validateEvidenceLinks(workspaceId: string, controlId?: str
 }
 
 export async function submitEvidence(workspaceId: string, id: string, actorId: string): Promise<EvidenceItem | null> {
-  const result = await query<any>(
-    `WITH current AS (SELECT * FROM evidence WHERE id=$1 AND workspace_id=$2 FOR UPDATE),
-     changed AS (UPDATE evidence e SET review_status='pending_review', submitted_by=$3, submitted_at=NOW(), reviewed_by=NULL, reviewed_at=NULL, review_notes=NULL, updated_at=NOW()
-       FROM current c WHERE e.id=c.id AND e.workspace_id=c.workspace_id RETURNING e.*),
-     logged AS (INSERT INTO evidence_lifecycle_events(workspace_id,evidence_id,event_type,previous_status,new_status,actor_id)
-       SELECT c.workspace_id,c.id,'submitted',c.review_status,'pending_review',$3::uuid FROM current c JOIN changed ch ON ch.id=c.id)
-     SELECT * FROM changed`, [id, workspaceId, actorId]);
-  return result.rows[0] ? rowToEvidence(result.rows[0]) : null;
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<any>(`SELECT * FROM evidence WHERE id=$1 AND workspace_id=$2 FOR UPDATE`,[id,workspaceId])).rows[0];if(!current){await client.query('ROLLBACK');return null;}assertEvidenceSubmission(current.review_status||'draft');const changed=(await client.query<any>(`UPDATE evidence SET review_status='pending_review',submitted_by=$3,submitted_at=NOW(),reviewed_by=NULL,reviewed_at=NULL,review_notes=NULL,updated_at=NOW() WHERE id=$1 AND workspace_id=$2 RETURNING *`,[id,workspaceId,actorId])).rows[0];await client.query(`INSERT INTO evidence_lifecycle_events(workspace_id,evidence_id,event_type,previous_status,new_status,actor_id) VALUES($1,$2,'submitted',$3,'pending_review',$4::uuid)`,[workspaceId,id,current.review_status,actorId]);await client.query('COMMIT');return rowToEvidence(changed);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }
 
 export async function decideEvidence(workspaceId: string, id: string, actorId: string, decision: 'approved'|'rejected', notes?: string): Promise<EvidenceItem | null> {
-  const result = await query<any>(
-    `WITH changed AS (UPDATE evidence SET review_status=$3, reviewed_by=$4, reviewed_at=NOW(), last_reviewed_at=NOW(), review_notes=$5, updated_at=NOW()
-     WHERE id=$1 AND workspace_id=$2 RETURNING *), logged AS (INSERT INTO evidence_lifecycle_events(workspace_id,evidence_id,event_type,previous_status,new_status,notes,actor_id) SELECT workspace_id,id,'review_decision','pending_review',$3,$5,$4::uuid FROM changed) SELECT * FROM changed`, [id, workspaceId, decision, actorId, notes || null]);
-  return result.rows[0] ? rowToEvidence(result.rows[0]) : null;
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<any>(`SELECT * FROM evidence WHERE id=$1 AND workspace_id=$2 FOR UPDATE`,[id,workspaceId])).rows[0];if(!current){await client.query('ROLLBACK');return null;}assertEvidenceDecision(current.review_status||'draft',current.created_by,actorId);const changed=(await client.query<any>(`UPDATE evidence SET review_status=$3,reviewed_by=$4,reviewed_at=NOW(),last_reviewed_at=NOW(),review_notes=$5,updated_at=NOW() WHERE id=$1 AND workspace_id=$2 RETURNING *`,[id,workspaceId,decision,actorId,notes||null])).rows[0];await client.query(`INSERT INTO evidence_lifecycle_events(workspace_id,evidence_id,event_type,previous_status,new_status,notes,actor_id) VALUES($1,$2,'review_decision',$3,$4,$5,$6::uuid)`,[workspaceId,id,current.review_status,decision,notes||null,actorId]);await client.query('COMMIT');return rowToEvidence(changed);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }
 
 export async function updateEvidence(workspaceId: string, id: string, input: Partial<CreateEvidenceInput>): Promise<EvidenceItem | null> {

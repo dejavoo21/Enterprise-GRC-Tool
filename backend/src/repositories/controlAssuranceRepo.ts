@@ -1,5 +1,6 @@
-import { query } from '../db';
+import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
+import { assertAssuranceDecision, assertAssuranceSubmission } from '../services/controlAssuranceRules.js';
 
 export type EffectivenessRating = 'not_tested' | 'effective' | 'partially_effective' | 'ineffective';
 export type EffectivenessStatus = 'draft' | 'pending_review' | 'approved' | 'rejected';
@@ -49,11 +50,9 @@ export async function createAssessment(workspaceId: string, controlId: string, a
 }
 
 export async function submitAssessment(workspaceId: string, id: string, actorId: string) {
-  const result = await query<Record<string, any>>(`UPDATE control_effectiveness_assessments SET status='pending_review',submitted_by=$3::uuid,submitted_at=NOW(),reviewed_by=NULL,reviewed_at=NULL,review_notes=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,actorId]);
-  return result.rows[0] ? mapAssessment(result.rows[0]) : null;
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<Record<string,any>>(`SELECT * FROM control_effectiveness_assessments WHERE workspace_id=$1 AND id=$2 FOR UPDATE`,[workspaceId,id])).rows[0];if(!current){await client.query('ROLLBACK');return null;}assertAssuranceSubmission(current.status,current.evidence_ids||[]);const result=await client.query<Record<string,any>>(`UPDATE control_effectiveness_assessments SET status='pending_review',submitted_by=$3::uuid,submitted_at=NOW(),reviewed_by=NULL,reviewed_at=NULL,review_notes=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,actorId]);await client.query('COMMIT');return mapAssessment(result.rows[0]);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }
 
 export async function decideAssessment(workspaceId: string, id: string, actorId: string, decision: 'approved'|'rejected', notes?: string) {
-  const result = await query<Record<string, any>>(`UPDATE control_effectiveness_assessments SET status=$3,reviewed_by=$4::uuid,reviewed_at=NOW(),review_notes=$5,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,decision,actorId,notes||null]);
-  return result.rows[0] ? mapAssessment(result.rows[0]) : null;
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<Record<string,any>>(`SELECT * FROM control_effectiveness_assessments WHERE workspace_id=$1 AND id=$2 FOR UPDATE`,[workspaceId,id])).rows[0];if(!current){await client.query('ROLLBACK');return null;}assertAssuranceDecision(current.status,current.created_by,actorId);const result=await client.query<Record<string,any>>(`UPDATE control_effectiveness_assessments SET status=$3,reviewed_by=$4::uuid,reviewed_at=NOW(),review_notes=$5,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,decision,actorId,notes||null]);await client.query('COMMIT');return mapAssessment(result.rows[0]);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }
