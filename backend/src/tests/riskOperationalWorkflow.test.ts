@@ -39,6 +39,11 @@ test('treatment evidence mutations reject duplicates and stale workspace context
   assert.equal((panel.match(/capturedWorkspaceId===workspaceId&&capturedTreatmentId===treatmentId/g) || []).length, 2);
   assert.match(panel, /if\(mutation===mutationSequence\.current\)\{mutationLock\.current=false/);
   assert.match(panel, /\},\[workspaceId,treatmentId,retry\]\)/);
+  assert.match(panel, /Search available evidence/);
+  assert.match(panel, /placeholder="Search by name, type or ID"/);
+  assert.match(panel, /const visibleChoices = matchedChoices\.slice\(0,100\)/);
+  assert.match(panel, /Showing \{visibleChoices\.length\} of \{matchedChoices\.length\} matching records/);
+  assert.match(panel, /visibleChoices\.map\(item=>/);
 });
 
 test('governed risk decisions reject duplicates and stale workspace context', () => {
