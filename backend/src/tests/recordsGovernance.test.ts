@@ -68,8 +68,8 @@ test('retention rule activation is independently approved and atomically superse
   assert.match(repository, /SET status='Superseded'/);
   assert.match(repository, /supersededByRuleId:id/);
   assert.match(repository, /'retention_rule'.*'status_changed'/);
-  assert.match(routes, /router\.post\('\/rules\/:id\/submit',requirePermission\('Settings','edit'\)/);
-  assert.match(routes, /router\.patch\('\/rules\/:id',requirePermission\('Settings','approve'\)/);
+  assert.match(routes, /router\.post\('\/rules\/:id\/submit',\.\.\.requireAllSourceViews,requirePermission\('Settings','edit'\)/);
+  assert.match(routes, /router\.patch\('\/rules\/:id',\.\.\.requireAllSourceViews,requirePermission\('Settings','approve'\)/);
   assert.match(page, /const ruleTransitions:Record<string,string\[]>/);
   assert.match(page, /rule\.status==='Draft'\?'Submit review':'Review decision'/);
   assert.match(page, /Refresh the governed index to apply it to matching records/);
@@ -113,6 +113,23 @@ test('records governance distinguishes loading, filtered-empty and complete sour
   assert.doesNotMatch(page, /detail:'Policy and evidence sources'/);
 });
 
+test('records governance reads degrade by source permission without leaking restricted metadata', () => {
+  const routes = readFileSync(resolve(process.cwd(), 'src/routes/recordsGovernance.ts'), 'utf8');
+  const repository = readFileSync(resolve(process.cwd(), 'src/repositories/recordsGovernanceRepo.ts'), 'utf8');
+  const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/RecordsGovernance.tsx'), 'utf8');
+  assert.match(routes, /router\.use\(requirePermission\('Settings','view'\)\)/);
+  assert.match(routes, /accessibleSourceTypes/);
+  assert.match(routes, /allowedSourceTypes/);
+  assert.match(routes, /router\.post\('\/sync',\.\.\.requireAllSourceViews,requirePermission\('Settings','edit'\)/);
+  assert.doesNotMatch(routes, /router\.use\(requirePermission\('Policies','view'\),requirePermission\('Evidence','view'\)/);
+  assert.match(repository, /source_type=ANY\(\$2::text\[\]\)/);
+  assert.match(repository, /record_type=ANY\(\$2::text\[\]\)/);
+  assert.match(repository, /unsupportedSources:governedSourceTypes\.filter/);
+  assert.match(page, /Restricted source coverage:/);
+  assert.match(page, /Existing governed metadata for those sources is not disclosed/);
+  assert.match(page, /disabled=\{busy\|\|loading\|\|!overview\?\.canSync\}/);
+});
+
 test('records governance indexes workspace-scoped suppliers with stable references', () => {
   const repository = readFileSync(resolve(process.cwd(), 'src/repositories/recordsGovernanceRepo.ts'), 'utf8');
   const routes = readFileSync(resolve(process.cwd(), 'src/routes/recordsGovernance.ts'), 'utf8');
@@ -121,9 +138,8 @@ test('records governance indexes workspace-scoped suppliers with stable referenc
   assert.match(repository, /FROM vendors WHERE workspace_id=\$1/);
   assert.match(repository, /row\.supplier_ref\|\|row\.id/);
   assert.match(repository, /'supplier',\$3,\$4,\$5,NULL/);
-  assert.match(repository, /supportedSources:\[[^\]]*'Supplier records'/);
-  assert.doesNotMatch(repository, /unsupportedSources:\[[^\]]*Supplier/);
-  assert.match(routes, /requirePermission\('Vendors','view'\)/);
+  assert.match(repository, /supplier:'Supplier records'/);
+  assert.match(routes, /sourceType:'supplier',module:'Vendors'/);
   assert.match(page, /<option value="supplier">Supplier record<\/option>/);
   assert.match(migration, /CHECK \(record_type IN \('governance_document', 'evidence', 'risk', 'supplier'\)\)/);
   assert.match(migration, /CHECK \(source_type IN \('governance_document', 'evidence', 'risk', 'supplier'\)\)/);
@@ -137,9 +153,8 @@ test('records governance indexes workspace-scoped audit findings without conflat
   assert.match(repository, /FROM audit_findings WHERE workspace_id=\$1/);
   assert.match(repository, /row\.finding_id\|\|row\.id/);
   assert.match(repository, /'audit_finding',\$3,\$4,\$5,NULL/);
-  assert.match(repository, /supportedSources:\[[^\]]*'Audit findings'/);
-  assert.doesNotMatch(repository, /unsupportedSources:\[[^\]]*'Audit'/);
-  assert.match(routes, /requirePermission\('Audits','view'\)/);
+  assert.match(repository, /audit_finding:'Audit findings'/);
+  assert.match(routes, /sourceType:'audit_finding',module:'Audits'/);
   assert.match(page, /<option value="audit_finding">Audit finding<\/option>/);
   assert.match(migration, /CHECK \(record_type IN \('governance_document', 'evidence', 'risk', 'supplier', 'audit_finding'\)\)/);
   assert.match(migration, /CHECK \(source_type IN \('governance_document', 'evidence', 'risk', 'supplier', 'audit_finding'\)\)/);
@@ -155,9 +170,8 @@ test('records governance preserves privacy inventory classification without infe
   assert.match(repository, /ruleFor\('privacy_data',classification\)/);
   assert.match(repository, /retentionRequirement:row\.retention_requirement\|\|null/);
   assert.doesNotMatch(repository, /durationMonths:row\.retention_requirement/);
-  assert.match(repository, /supportedSources:\[[^\]]*'Privacy data inventory'/);
-  assert.doesNotMatch(repository, /unsupportedSources:\[[^\]]*'Privacy'/);
-  assert.match(routes, /requirePermission\('Reports','view'\)/);
+  assert.match(repository, /privacy_data:'Privacy data inventory'/);
+  assert.match(routes, /sourceType:'privacy_data',module:'Reports'/);
   assert.match(page, /<option value="privacy_data">Privacy data inventory record<\/option>/);
   assert.match(migration, /'audit_finding', 'privacy_data'/);
 });
@@ -173,9 +187,9 @@ test('records governance indexes incidents and vulnerabilities as separate sourc
   assert.match(repository, /row\.vulnerability_ref\|\|row\.id/);
   assert.match(repository, /rule\?\.trigger_event==='detected_at'\?row\.detected_at/);
   assert.match(repository, /rule\?\.trigger_event==='discovered_at'\?row\.discovered_at/);
-  assert.match(repository, /supportedSources:\[[^\]]*'Security incidents','Security vulnerabilities'/);
-  assert.doesNotMatch(repository, /unsupportedSources:\[[^\]]*'Incident'/);
-  assert.match(routes, /requirePermission\('Incidents','view'\)/);
+  assert.match(repository, /security_incident:'Security incidents',security_vulnerability:'Security vulnerabilities'/);
+  assert.match(routes, /sourceType:'security_incident',module:'Incidents'/);
+  assert.match(routes, /sourceType:'security_vulnerability',module:'Incidents'/);
   assert.match(page, /<option value="security_incident">Security incident<\/option>/);
   assert.match(page, /<option value="security_vulnerability">Security vulnerability<\/option>/);
   assert.match(page, /<option value="detected_at">Detected date<\/option>/);
@@ -191,9 +205,8 @@ test('records governance indexes AI systems without misusing regulatory AI class
   assert.match(repository, /FROM ai_inventory WHERE workspace_id=\$1/);
   assert.match(repository, /VALUES\(\$1,\$2,'ai_system',\$3,\$3,\$4,NULL/);
   assert.match(repository, /aiClassification:row\.classification\|\|null/);
-  assert.match(repository, /supportedSources:\[[^\]]*'AI systems'/);
-  assert.match(repository, /unsupportedSources:\[\]/);
-  assert.match(routes, /requirePermission\('AI','view'\)/);
+  assert.match(repository, /ai_system:'AI systems'/);
+  assert.match(routes, /sourceType:'ai_system',module:'AI'/);
   assert.match(page, /<option value="ai_system">AI system<\/option>/);
   assert.match(migration, /'security_vulnerability', 'ai_system'/);
 });
@@ -206,9 +219,8 @@ test('records governance indexes workspace-scoped risks without fabricating clas
   assert.match(repository, /FROM risks WHERE workspace_id=\$1/);
   assert.match(repository, /row\.risk_ref\|\|row\.id/);
   assert.match(repository, /'risk',\$3,\$4,\$5,NULL/);
-  assert.match(repository, /supportedSources:\[[^\]]*'Risk records'/);
-  assert.doesNotMatch(repository, /unsupportedSources:\[[^\]]*Risk records/);
-  assert.match(routes, /requirePermission\('Risks','view'\)/);
+  assert.match(repository, /risk:'Risk records'/);
+  assert.match(routes, /sourceType:'risk',module:'Risks'/);
   assert.match(page, /<option value="risk">Risk record<\/option>/);
   assert.match(page, /item\.classification\|\|'Not classified'/);
   assert.match(migration, /CHECK \(record_type IN \('governance_document', 'evidence', 'risk'\)\)/);

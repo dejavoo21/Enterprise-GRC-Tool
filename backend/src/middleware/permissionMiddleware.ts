@@ -27,6 +27,31 @@ export async function resolveEnterpriseRole(req: Request) {
   return roleId;
 }
 
+export async function hasRequestPermission(
+  req: Request,
+  moduleName: PermissionModule,
+  action: PermissionAction,
+): Promise<boolean> {
+  if (!req.authUser) return false;
+  if (req.authUser.delegationId) {
+    if (['Users', 'Settings'].includes(moduleName)) return false;
+    const sourceWorkspaceId = req.authUser.delegatedSourceWorkspaceId;
+    if (!sourceWorkspaceId) return false;
+    const sourceRoleId = await governanceRepo.getEffectiveRoleForUser(sourceWorkspaceId, req.authUser.userId);
+    const providerRoleAllows = Boolean(
+      sourceRoleId && await governanceRepo.hasPermission(sourceWorkspaceId, sourceRoleId as any, moduleName, action),
+    );
+    return delegatedPermissionAllowed({
+      permissions: req.authUser.delegatedPermissions ?? [],
+      moduleName,
+      action,
+      providerRoleAllows,
+    });
+  }
+  const roleId = await resolveEnterpriseRole(req);
+  return Boolean(roleId && await governanceRepo.hasPermission(req.authUser.workspaceId, roleId as any, moduleName, action));
+}
+
 async function deny(req: Request, res: Response, message: string, action: string) {
   if (req.authUser) {
     await appendGovernanceAuditLog(
