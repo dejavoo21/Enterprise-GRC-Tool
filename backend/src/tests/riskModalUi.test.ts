@@ -23,6 +23,12 @@ test('risk entry locks the complete captured payload while saving', async () => 
   assert.match(modal, /<Modal[\s\S]*onClose=\{handleClose\}/);
   assert.match(modal, /<form onSubmit=\{handleSubmit\} aria-busy=\{isSubmitting\}>/);
   assert.match(modal, /<fieldset disabled=\{isSubmitting\} style=\{\{ margin: 0, padding: 0, border: 0 \}\}>/);
+  assert.match(modal, /const treatmentDetailsIncomplete = \['planned', 'in_progress'\]\.includes/);
+  assert.match(modal, /const acceptanceRationaleIncomplete = \(formData\.status === 'accepted'/);
+  assert.match(modal, /const formIncomplete = !methodology/);
+  assert.match(modal, /formData\.ciaImpacts\.length === 0/);
+  assert.match(modal, /disabled=\{isSubmitting \|\| formIncomplete\}/);
+  assert.match(modal, /Complete all required Risk fields before saving/);
   assert.match(modal, /CIA Impact/);
   assert.match(modal, /Acceptance rationale/);
   assert.match(modal, /Review notes/);

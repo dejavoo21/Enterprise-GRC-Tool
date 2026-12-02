@@ -252,6 +252,18 @@ export function RiskModal({ isOpen, onClose, onSubmit, initialRisk = null }: Ris
       onClose();
     }
   };
+  const treatmentDetailsIncomplete = ['planned', 'in_progress'].includes(formData.treatmentStatus || '')
+    && (!formData.treatmentOwner?.trim() || !formData.treatmentDueDate);
+  const acceptanceRationaleIncomplete = (formData.status === 'accepted'
+    || formData.treatmentStrategy === 'accept'
+    || formData.treatmentStatus === 'accepted')
+    && !formData.acceptanceRationale?.trim();
+  const formIncomplete = !methodology
+    || !formData.title.trim()
+    || !formData.owner.trim()
+    || formData.ciaImpacts.length === 0
+    || treatmentDetailsIncomplete
+    || acceptanceRationaleIncomplete;
 
   return (
     <Modal
@@ -264,7 +276,7 @@ export function RiskModal({ isOpen, onClose, onSubmit, initialRisk = null }: Ris
           <Button variant="outline" onClick={handleClose} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={isSubmitting || !methodology}>
+          <Button variant="primary" onClick={handleSubmit} disabled={isSubmitting || formIncomplete} title={formIncomplete ? 'Complete all required Risk fields before saving.' : undefined}>
             {isSubmitting ? 'Saving...' : initialRisk ? 'Save Changes' : 'Create Risk'}
           </Button>
         </>
@@ -294,6 +306,7 @@ export function RiskModal({ isOpen, onClose, onSubmit, initialRisk = null }: Ris
           </label>
           <input
             type="text"
+            required
             value={formData.title}
             onChange={(e) => setFormData({ ...formData, title: e.target.value })}
             placeholder="Enter risk title"
@@ -328,6 +341,7 @@ export function RiskModal({ isOpen, onClose, onSubmit, initialRisk = null }: Ris
             </label>
             <input
               type="text"
+              required
               value={formData.owner}
               onChange={(e) => setFormData({ ...formData, owner: e.target.value })}
               placeholder="Risk owner name"
@@ -415,7 +429,7 @@ export function RiskModal({ isOpen, onClose, onSubmit, initialRisk = null }: Ris
           </div>
         </div></> : methodology?.scoringMethod === 'weighted' ? <WeightedRiskInputs methodology={methodology} value={formData} onChange={setFormData}/> : null}
 
-        <fieldset style={{ ...formGroupStyle, border: 0, padding: 0, marginInline: 0 }}>
+        <fieldset aria-required="true" style={{ ...formGroupStyle, border: 0, padding: 0, marginInline: 0 }}>
           <legend style={labelStyle}>
             CIA Impact <span style={{ color: theme.colors.semantic.danger }}>*</span>
           </legend>
