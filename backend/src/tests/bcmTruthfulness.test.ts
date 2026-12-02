@@ -71,6 +71,17 @@ test('business continuity mutations retain explicit permissions and workspace va
   assert.match(service, /assertWorkspaceLinks\(workspaceId/);
 });
 
+test('recovery plan decisions revalidate locked lifecycle and reviewer separation', () => {
+  const repository = read('src/repositories/bcmRepo.ts');
+  const lifecycle = repository.slice(repository.indexOf('export async function submitRecoveryPlan'), repository.indexOf('export async function updateRecoveryPlan'));
+  assert.match(lifecycle, /await pool\.connect\(\)/);
+  assert.equal((lifecycle.match(/client\.query\('BEGIN'\)/g) || []).length, 2);
+  assert.equal((lifecycle.match(/FOR UPDATE/g) || []).length, 2);
+  assert.match(lifecycle, /assertRecoveryPlanSubmission\(locked\.status\)/);
+  assert.match(lifecycle, /assertIndependentRecoveryPlanApproval\(locked\.status, locked\.createdBy, approvedBy\)/);
+  assert.equal((lifecycle.match(/client\.query\('COMMIT'\)/g) || []).length, 2);
+});
+
 test('BCM scores remain unavailable without recorded source evidence', () => {
   const repository = read('src/repositories/bcmRepo.ts');
   const service = read('src/services/bcmService.ts');

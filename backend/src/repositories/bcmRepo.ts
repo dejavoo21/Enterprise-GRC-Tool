@@ -1,4 +1,5 @@
-import { generateId, query } from '../db.js';
+import { generateId, pool, query } from '../db.js';
+import { assertIndependentRecoveryPlanApproval, assertRecoveryPlanSubmission } from '../services/bcmLifecycleRules.js';
 import type {
   BcmComplianceMappingRecord,
   BcmCorrectiveActionRecord,
@@ -410,17 +411,54 @@ export async function createRecoveryPlan(workspaceId: string, input: Partial<Rec
 }
 
 export async function submitRecoveryPlan(workspaceId: string, id: string): Promise<RecoveryPlanRecord | null> {
-  const result = await query(`UPDATE bcm_recovery_plans SET status='in_review',updated_at=NOW() WHERE workspace_id=$1 AND id=$2 AND status='draft' RETURNING *`, [workspaceId,id]);
-  return result.rows[0] ? mapRecoveryPlan(result.rows[0] as AnyRow) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM bcm_recovery_plans WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapRecoveryPlan(current.rows[0] as AnyRow);
+    assertRecoveryPlanSubmission(locked.status);
+    const changed = await client.query(
+      `UPDATE bcm_recovery_plans SET status='in_review',updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id],
+    );
+    await client.query('COMMIT');
+    return mapRecoveryPlan(changed.rows[0] as AnyRow);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function approveRecoveryPlan(workspaceId: string, id: string, approvedBy: string): Promise<RecoveryPlanRecord | null> {
-  const result = await query(
-    `UPDATE bcm_recovery_plans SET status='approved',approved_at=NOW(),approved_by=$3,last_reviewed_at=NOW(),updated_at=NOW()
-     WHERE workspace_id=$1 AND id=$2 AND status='in_review' AND created_by IS DISTINCT FROM $3 RETURNING *`,
-    [workspaceId,id,approvedBy],
-  );
-  return result.rows[0] ? mapRecoveryPlan(result.rows[0] as AnyRow) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM bcm_recovery_plans WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapRecoveryPlan(current.rows[0] as AnyRow);
+    assertIndependentRecoveryPlanApproval(locked.status, locked.createdBy, approvedBy);
+    const changed = await client.query(
+      `UPDATE bcm_recovery_plans SET status='approved',approved_at=NOW(),approved_by=$3,last_reviewed_at=NOW(),updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, approvedBy],
+    );
+    await client.query('COMMIT');
+    return mapRecoveryPlan(changed.rows[0] as AnyRow);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function updateRecoveryPlan(workspaceId: string, id: string, input: Partial<RecoveryPlanRecord>): Promise<RecoveryPlanRecord | null> {
