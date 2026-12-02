@@ -105,7 +105,13 @@ test('training assignment UI uses reviewed real-record selection', () => {
   assert.match(page, /if \(sequence === campaignTransitionSequence\.current\) \{[\s\S]*campaignTransitionLock\.current = false/);
   assert.match(page, /transitioningCampaignId === campaign\.id \? 'Activating\.\.\.'/);
   assert.match(page, /transitioningCampaignId === campaign\.id \? 'Completing\.\.\.'/);
-  assert.match(page, /!response\.ok \|\| result\.error \|\| result\.data === null/);
+  assert.match(page, /apiCall<ApiResponse<T>>/);
+  assert.match(page, /result\.error \|\| result\.data === null/);
+  for (const authenticatedSurface of [page, modal, campaignModal, courseModal]) {
+    assert.match(authenticatedSurface, /import \{ apiCall \} from '\.\.\/lib\/api'/);
+    assert.doesNotMatch(authenticatedSurface, /await fetch\(/);
+  }
+  assert.match(modal, /await onAssigned\(\);[\s\S]*setCourseId\(''\);[\s\S]*onClose\(\)/);
   assert.match(page, /Missing data is not counted as zero/);
   assert.match(page, /!error \? \(/);
   assert.doesNotMatch(page, /console\.error\('Error fetching training data/);

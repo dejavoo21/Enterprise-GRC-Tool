@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { apiCall } from '../lib/api';
 import type { TrainingCourse } from '../types/training';
 import { Button } from './Button';
 import { Modal } from './Modal';
@@ -46,11 +47,10 @@ export function TrainingAssignmentModal({
     const loadMembers = async () => {
       try {
         setLoadingMembers(true);
-        const response = await fetch(`/api/v1/workspaces/${currentWorkspace.id}/members`, {
+        const result = await apiCall<ApiResponse<WorkspaceMember[]>>(`/api/v1/workspaces/${currentWorkspace.id}/members`, {
           headers: { 'X-Workspace-Id': currentWorkspace.id },
         });
-        const result = await response.json() as ApiResponse<WorkspaceMember[]>;
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Unable to load workspace learners.');
+        if (result.error) throw new Error(result.error?.message || 'Unable to load workspace learners.');
         if (!cancelled) setMembers(result.data || []);
       } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : 'Unable to load workspace learners.');
@@ -81,15 +81,18 @@ export function TrainingAssignmentModal({
     try {
       setSaving(true);
       setError(null);
-      const response = await fetch('/api/v1/training/assignments', {
+      const result = await apiCall<ApiResponse<unknown>>('/api/v1/training/assignments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': currentWorkspace.id },
         body: JSON.stringify({ courseId, userId, dueAt: dueDate ? `${dueDate}T23:59:59.000Z` : null }),
       });
-      const result = await response.json() as ApiResponse<unknown>;
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Unable to assign training.');
+      if (result.error) throw new Error(result.error?.message || 'Unable to assign training.');
       await onAssigned();
-      closeAndReset();
+      setCourseId('');
+      setUserId('');
+      setDueDate('');
+      setError(null);
+      onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to assign training.');
     } finally {

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { apiCall } from '../lib/api';
 import { Button } from './Button';
 import { Modal } from './Modal';
 import './TrainingAssignmentModal.css';
@@ -23,13 +24,12 @@ export function AwarenessCampaignModal({ isOpen, onClose, onSaved }: { isOpen: b
     try {
       setSaving(true);
       setError(null);
-      const response = await fetch('/api/v1/training/campaigns', {
+      const result = await apiCall<{ error?: { message?: string } | null }>('/api/v1/training/campaigns', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': currentWorkspace.id },
         body: JSON.stringify(form),
       });
-      const result = await response.json() as { error?: { message?: string } | null };
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Unable to create awareness campaign.');
+      if (result.error) throw new Error(result.error?.message || 'Unable to create awareness campaign.');
       await onSaved();
       setForm({ title: '', topic: '', channel: 'email', startDate: '', endDate: '' });
       onClose();

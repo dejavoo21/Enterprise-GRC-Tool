@@ -3,6 +3,7 @@ import { theme } from '../theme';
 import { Modal, Button } from './index';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useFrameworks } from '../context/FrameworkContext';
+import { apiCall } from '../lib/api';
 import type {
   TrainingCourse,
   CreateTrainingCourseInput,
@@ -108,7 +109,7 @@ export function TrainingCourseModal({
 
       const method = course ? 'PATCH' : 'POST';
 
-      const response = await fetch(url, {
+      const result = await apiCall<ApiResponse<TrainingCourse>>(url, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -116,9 +117,6 @@ export function TrainingCourseModal({
         },
         body: JSON.stringify(payload),
       });
-
-      const result: ApiResponse<TrainingCourse> = await response.json();
-
       if (result.error) {
         throw new Error(result.error.message);
       }

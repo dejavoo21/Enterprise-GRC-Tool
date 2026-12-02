@@ -8,6 +8,7 @@ import type { TrainingDashboard, TrainingCourse, AwarenessCampaign } from '../ty
 import { DELIVERY_FORMAT_LABELS, formatTrainingStatus } from '../types/training';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useFrameworks } from '../context/FrameworkContext';
+import { apiCall } from '../lib/api';
 import './Training.css';
 
 const API_BASE = '/api/v1';
@@ -26,9 +27,10 @@ interface ApiResponse<T> {
 }
 
 async function fetchTrainingData<T>(path: string, workspaceId: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, { headers: { 'X-Workspace-Id': workspaceId } });
-  const result = await response.json() as ApiResponse<T>;
-  if (!response.ok || result.error || result.data === null) {
+  const result = await apiCall<ApiResponse<T>>(`${API_BASE}${path}`, {
+    headers: { 'X-Workspace-Id': workspaceId },
+  });
+  if (result.error || result.data === null) {
     throw new Error(result.error?.message || 'Training data is unavailable.');
   }
   return result.data;
@@ -552,13 +554,11 @@ export function Training() {
     try {
       setArchiveBusy(true);
       setArchiveError('');
-      const response = await fetch(`${API_BASE}/training/courses/${courseId}`, {
+      const result = await apiCall<ApiResponse<{ archived: boolean }>>(`${API_BASE}/training/courses/${courseId}`, {
         method: 'DELETE',
         headers: { 'X-Workspace-Id': requestedWorkspaceId },
       });
-
-      const result: ApiResponse<{ archived: boolean }> = await response.json();
-      if (!response.ok || result.error) {
+      if (result.error) {
         throw new Error(result.error?.message || 'Failed to archive course');
       }
 
@@ -595,13 +595,12 @@ export function Training() {
     const campaignId = campaign.id;
     try {
       setTransitioningCampaignId(campaignId);
-      const response = await fetch(`${API_BASE}/training/campaigns/${campaignId}/status`, {
+      const result = await apiCall<ApiResponse<AwarenessCampaign>>(`${API_BASE}/training/campaigns/${campaignId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': requestedWorkspaceId },
         body: JSON.stringify({ status }),
       });
-      const result = await response.json() as ApiResponse<AwarenessCampaign>;
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Unable to update awareness campaign.');
+      if (result.error) throw new Error(result.error?.message || 'Unable to update awareness campaign.');
       if (sequence !== campaignTransitionSequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
       await fetchData();
     } catch (err) {

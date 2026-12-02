@@ -42,6 +42,7 @@ test('training workspace reads and mutation results reject stale responses', () 
   assert.match(page, /setEditingCourse\(null\)/);
   assert.match(page, /setArchiveCourse\(null\)/);
   assert.match(page, /stateWorkspaceId !== currentWorkspace\.id/);
+  assert.match(page, /apiCall<ApiResponse<T>>/);
   assert.match(page, /headers: \{ 'X-Workspace-Id': requestedWorkspaceId \}/);
   assert.match(page, /if \(sequence === archiveSequence\.current && requestedWorkspaceId === currentWorkspaceIdRef\.current\) \{\s*setArchiveError/);
   assert.match(page, /if \(sequence === campaignTransitionSequence\.current && requestedWorkspaceId === currentWorkspaceIdRef\.current\) \{\s*setError/);
