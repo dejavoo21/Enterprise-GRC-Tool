@@ -85,9 +85,21 @@ test('AI model lifecycle is independently approved and workspace scoped', () => 
   assert.match(routes, /models\/:id\/submit.*requirePermission\('AI', 'edit'\)/s);
   assert.match(routes, /models\/:id\/decision.*requirePermission\('AI', 'approve'\)/s);
   assert.match(repository, /ai_model_events WHERE workspace_id=\$1 AND model_id=\$2/);
-  assert.match(repository, /created_by IS NOT NULL AND created_by<>\$5::uuid/);
+  assert.match(repository, /assertIndependentModelDecision\(locked\.approvalStatus, locked\.createdBy, actorId\)/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS ai_model_events/);
   assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
+});
+
+test('AI model review revalidates locked evidence and appends history atomically', () => {
+  const repository = read('src/repositories/aiGovernanceRepo.ts');
+  const lifecycle = repository.slice(repository.indexOf('export async function submitAiModel'), repository.indexOf('export async function updateAiModel'));
+  assert.match(lifecycle, /await pool\.connect\(\)/);
+  assert.equal((lifecycle.match(/client\.query\('BEGIN'\)/g) || []).length, 2);
+  assert.equal((lifecycle.match(/FOR UPDATE/g) || []).length, 2);
+  assert.match(lifecycle, /assertModelSubmission\(locked\.approvalStatus, locked\.validationStatus\)/);
+  assert.match(lifecycle, /assertIndependentModelDecision\(locked\.approvalStatus, locked\.createdBy, actorId\)/);
+  assert.equal((lifecycle.match(/INSERT INTO ai_model_events/g) || []).length, 2);
+  assert.equal((lifecycle.match(/client\.query\('COMMIT'\)/g) || []).length, 2);
 });
 
 test('AI model rejection requires a governed rationale dialog', () => {

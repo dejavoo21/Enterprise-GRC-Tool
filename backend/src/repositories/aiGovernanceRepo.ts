@@ -1,4 +1,5 @@
-import { generateId, query } from '../db.js';
+import { generateId, pool, query } from '../db.js';
+import { assertIndependentModelDecision, assertModelSubmission } from '../services/aiModelReviewRules.js';
 import type {
   AiAssessmentStatus,
   AiClassification,
@@ -384,22 +385,66 @@ export async function listAiModelEvents(workspaceId: string, modelId: string) {
 }
 
 export async function submitAiModel(workspaceId: string, id: string, actorId: string): Promise<AiModelRecord | null> {
-  const result = await query(`WITH current AS (SELECT * FROM ai_models WHERE workspace_id=$1 AND id=$2 FOR UPDATE), changed AS (
-    UPDATE ai_models m SET approval_status='in_review',submitted_by=$3::uuid,submitted_at=NOW(),reviewed_by=NULL,reviewed_at=NULL,review_notes=NULL,updated_at=NOW()
-    FROM current c WHERE m.workspace_id=c.workspace_id AND m.id=c.id AND c.approval_status IN ('pending','rejected') RETURNING m.*), logged AS (
-    INSERT INTO ai_model_events(workspace_id,model_id,event_type,previous_status,new_status,actor_id)
-    SELECT c.workspace_id,c.id,'submitted',c.approval_status,'in_review',$3::uuid FROM current c JOIN changed d ON d.id=c.id)
-    SELECT * FROM changed`, [workspaceId, id, actorId]);
-  return result.rows[0] ? mapModel(result.rows[0] as Row) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM ai_models WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapModel(current.rows[0] as Row);
+    assertModelSubmission(locked.approvalStatus, locked.validationStatus);
+    const changed = await client.query(
+      `UPDATE ai_models SET approval_status='in_review',submitted_by=$3::uuid,submitted_at=NOW(),reviewed_by=NULL,
+         reviewed_at=NULL,review_notes=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, actorId],
+    );
+    await client.query(
+      `INSERT INTO ai_model_events(workspace_id,model_id,event_type,previous_status,new_status,actor_id)
+       VALUES($1,$2,'submitted',$3,'in_review',$4::uuid)`,
+      [workspaceId, id, locked.approvalStatus, actorId],
+    );
+    await client.query('COMMIT');
+    return mapModel(changed.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function decideAiModel(workspaceId: string, id: string, actorId: string, decision: 'approved'|'rejected', notes?: string): Promise<AiModelRecord | null> {
   const lifecycleStatus = decision === 'approved' ? 'active' : 'under_review';
-  const result = await query(`WITH changed AS (UPDATE ai_models SET approval_status=$3,lifecycle_status=$4,reviewed_by=$5::uuid,reviewed_at=NOW(),review_notes=$6,updated_at=NOW()
-    WHERE workspace_id=$1 AND id=$2 AND approval_status='in_review' AND created_by IS NOT NULL AND created_by<>$5::uuid RETURNING *), logged AS (
-    INSERT INTO ai_model_events(workspace_id,model_id,event_type,previous_status,new_status,notes,actor_id)
-    SELECT workspace_id,id,'review_decision','in_review',$3,$6,$5::uuid FROM changed) SELECT * FROM changed`, [workspaceId,id,decision,lifecycleStatus,actorId,notes||null]);
-  return result.rows[0] ? mapModel(result.rows[0] as Row) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM ai_models WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapModel(current.rows[0] as Row);
+    assertIndependentModelDecision(locked.approvalStatus, locked.createdBy, actorId);
+    const changed = await client.query(
+      `UPDATE ai_models SET approval_status=$3,lifecycle_status=$4,reviewed_by=$5::uuid,reviewed_at=NOW(),review_notes=$6,updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, decision, lifecycleStatus, actorId, notes || null],
+    );
+    await client.query(
+      `INSERT INTO ai_model_events(workspace_id,model_id,event_type,previous_status,new_status,notes,actor_id)
+       VALUES($1,$2,'review_decision','in_review',$3,$4,$5::uuid)`,
+      [workspaceId, id, decision, notes || null, actorId],
+    );
+    await client.query('COMMIT');
+    return mapModel(changed.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function updateAiModel(workspaceId: string, id: string, input: Partial<AiModelRecord>): Promise<AiModelRecord | null> {
