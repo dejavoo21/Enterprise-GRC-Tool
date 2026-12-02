@@ -128,3 +128,18 @@ test('training entry workflows reject duplicate requests and lock captured value
     assert.match(entry, /<fieldset disabled=\{isSubmitting\} aria-busy=\{isSubmitting\}/);
   }
 });
+
+test('training engagement routes enforce module permissions and draft intake', () => {
+  const routes = read('src/routes/training-engagements.ts');
+  assert.match(routes, /router\.get\('\/', requirePermission\('Training', 'view'\)/);
+  assert.match(routes, /router\.get\('\/summary', requirePermission\('Training', 'view'\)/);
+  assert.match(routes, /router\.post\('\/', requirePermission\('Training', 'create'\)/);
+  assert.match(routes, /router\.patch\('\/:id', requirePermission\('Training', 'edit'\)/);
+  assert.match(routes, /router\.delete\('\/:id', requirePermission\('Training', 'edit'\)/);
+  assert.match(routes, /router\.put\('\/:id\/frameworks', requirePermission\('Training', 'edit'\)/);
+  assert.match(routes, /New training engagements must begin in Draft/);
+  assert.match(routes, /status: 'draft'/);
+  const page = read('../frontend/src/pages/TrainingEngagements.tsx');
+  assert.match(page, /Lifecycle changes are controlled after the engagement is recorded/);
+  assert.doesNotMatch(page, /onChange=\{\(e\) => setFormData\(\{ \.\.\.formData, status:/);
+});

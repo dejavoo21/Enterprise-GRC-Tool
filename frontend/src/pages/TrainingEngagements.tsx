@@ -262,18 +262,13 @@ function EngagementModal({
             </select>
           </div>
           <div>
-            <label style={labelStyle}>Status</label>
-            <select
-              value={formData.status}
-              onChange={(e) => setFormData({ ...formData, status: e.target.value as EngagementStatus })}
-              style={inputStyle}
-            >
-              {Object.entries(ENGAGEMENT_STATUS_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <label style={labelStyle}>Initial status</label>
+            <div style={{ ...inputStyle, backgroundColor: theme.colors.backgroundAlt, color: theme.colors.text.secondary }}>
+              Draft
+            </div>
+            <div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>
+              Lifecycle changes are controlled after the engagement is recorded.
+            </div>
           </div>
         </div>
 

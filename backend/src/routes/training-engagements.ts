@@ -2,12 +2,13 @@ import { Router } from 'express';
 import type { ApiResponse, TrainingEngagement } from '../types/models.js';
 import * as trainingEngagementsRepo from '../repositories/trainingEngagementsRepo.js';
 import { getWorkspaceId } from '../workspace.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 const router = Router();
 
 // GET /api/v1/training-engagements
 // Returns all training engagements for the current workspace
-router.get('/', async (req, res) => {
+router.get('/', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { status, engagementType, frameworkCode } = req.query;
@@ -38,7 +39,7 @@ router.get('/', async (req, res) => {
 
 // GET /api/v1/training-engagements/summary
 // Returns summary statistics for training engagements
-router.get('/summary', async (req, res) => {
+router.get('/summary', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const allEngagements = await trainingEngagementsRepo.getTrainingEngagements(workspaceId);
@@ -96,7 +97,7 @@ router.get('/summary', async (req, res) => {
 });
 
 // GET /api/v1/training-engagements/:id
-router.get('/:id', async (req, res) => {
+router.get('/:id', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -133,7 +134,7 @@ router.get('/:id', async (req, res) => {
 
 // POST /api/v1/training-engagements
 // Creates a new training engagement
-router.post('/', async (req, res) => {
+router.post('/', requirePermission('Training', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const input = req.body;
@@ -148,6 +149,10 @@ router.post('/', async (req, res) => {
         },
       };
       return res.status(400).json(response);
+    }
+
+    if (input.status !== undefined && input.status !== 'draft') {
+      return res.status(400).json({ data: null, error: { code: 'CONTROLLED_TRANSITION_REQUIRED', message: 'New training engagements must begin in Draft.' } });
     }
 
     // Validate engagement type
@@ -167,7 +172,7 @@ router.post('/', async (req, res) => {
       title: input.title,
       clientName: input.clientName,
       engagementType: input.engagementType,
-      status: input.status || 'draft',
+      status: 'draft',
       pricingModelId: input.pricingModelId,
       estimatedUsers: input.estimatedUsers,
       startDate: input.startDate,
@@ -197,7 +202,7 @@ router.post('/', async (req, res) => {
 });
 
 // PATCH /api/v1/training-engagements/:id
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', requirePermission('Training', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -235,7 +240,7 @@ router.patch('/:id', async (req, res) => {
 });
 
 // DELETE /api/v1/training-engagements/:id
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('Training', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -275,7 +280,7 @@ router.delete('/:id', async (req, res) => {
 // ============================================
 
 // GET /api/v1/training-engagements/:id/frameworks
-router.get('/:id/frameworks', async (req, res) => {
+router.get('/:id/frameworks', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -314,7 +319,7 @@ router.get('/:id/frameworks', async (req, res) => {
 });
 
 // PUT /api/v1/training-engagements/:id/frameworks
-router.put('/:id/frameworks', async (req, res) => {
+router.put('/:id/frameworks', requirePermission('Training', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
