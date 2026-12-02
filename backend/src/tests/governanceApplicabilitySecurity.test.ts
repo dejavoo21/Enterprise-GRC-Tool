@@ -24,6 +24,14 @@ test('governance persistence predicates all mutable records by workspace', async
   assert.match(source, /authenticated workspace/);
 });
 
+test('SoA lifecycle changes commit atomically with immutable history', async () => {
+  const source = await readFile(repositoryUrl, 'utf8');
+  assert.match(source, /export async function createSoa[\s\S]+?BEGIN[\s\S]+?'created'[\s\S]+?COMMIT/);
+  assert.match(source, /export async function saveSoaControl[\s\S]+?BEGIN[\s\S]+?FOR UPDATE[\s\S]+?'control_updated'[\s\S]+?COMMIT/);
+  assert.match(source, /export async function newSoaVersion[\s\S]+?FOR UPDATE[\s\S]+?'superseded'[\s\S]+?'version_created'[\s\S]+?COMMIT/);
+  assert.doesNotMatch(source, /newSoaVersion[\s\S]+?const base=await getSoa/);
+});
+
 test('governance mutations and approvals require explicit module permissions', async () => {
   const source = await readFile(routeUrl, 'utf8');
   assert.match(source, /requirePermission\('Controls','create'\)/);
