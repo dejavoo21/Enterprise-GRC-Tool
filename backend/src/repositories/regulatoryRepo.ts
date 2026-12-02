@@ -1,5 +1,6 @@
 import { generateId, pool, query } from '../db.js';
 import { assertChangeTransition, assertIndependentApproval, assertTaskTransition } from '../services/regulatoryLifecycleRules.js';
+import { isUpcomingRegulatoryDeadline } from '../services/regulatoryDashboardRules.js';
 import type {
   ChangeSeverity,
   ChangeType,
@@ -636,7 +637,7 @@ export async function getRegulatoryDashboard(workspaceId: string): Promise<Regul
   const overdueActions = tasks.filter((task) => task.status === 'overdue' || (task.dueDate ? new Date(task.dueDate).getTime() < now && task.status !== 'completed' : false));
   const highImpactChanges = changes.filter((entry) => entry.severity === 'high' || entry.severity === 'critical');
   const businessUnits = new Set(requirements.map((item) => item.businessUnit).filter(Boolean));
-  const upcomingDeadlines = obligations.filter((item) => item.dueDate && new Date(item.dueDate).getTime() <= now + 30 * 86400000).length;
+  const upcomingDeadlines = obligations.filter((item) => isUpcomingRegulatoryDeadline(item.dueDate, new Date(now))).length;
   const complianceExposure = obligations.length
     ? Math.round((obligations.filter((item) => item.status === 'at_risk' || item.status === 'overdue').length / obligations.length) * 100)
     : null;
