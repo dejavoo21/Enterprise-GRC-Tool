@@ -73,9 +73,12 @@ test('AI Governance mutations retain explicit module permissions and workspace l
 
 test('AI lifecycle updates remain workspace scoped', () => {
   const repository = read('src/repositories/aiGovernanceRepo.ts');
-  assert.match(repository, /UPDATE ai_risk_assessments SET status=\$3,updated_at=NOW\(\) WHERE workspace_id=\$1 AND id=\$2/);
-  assert.match(repository, /UPDATE ai_controls SET status=\$3,updated_at=NOW\(\) WHERE workspace_id=\$1 AND id=\$2/);
-  assert.match(repository, /UPDATE ai_incidents SET status=\$3,updated_at=NOW\(\) WHERE workspace_id=\$1 AND id=\$2/);
+  assert.match(repository, /type AiLifecycleTable = 'ai_risk_assessments' \| 'ai_controls' \| 'ai_incidents'/);
+  assert.match(repository, /SELECT \* FROM \$\{table\} WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(repository, /UPDATE \$\{table\} SET status=\$3,updated_at=NOW\(\) WHERE workspace_id=\$1 AND id=\$2 RETURNING \*/);
+  assert.match(repository, /assertAssessmentTransition\(current, next, next === 'approved' \|\| next === 'rejected'\)/);
+  assert.match(repository, /transitionAiRecord\('ai_controls', workspaceId, id, status, mapControl, assertControlTransition\)/);
+  assert.match(repository, /transitionAiRecord\('ai_incidents', workspaceId, id, status, mapIncident, assertIncidentTransition\)/);
 });
 
 test('AI model lifecycle is independently approved and workspace scoped', () => {

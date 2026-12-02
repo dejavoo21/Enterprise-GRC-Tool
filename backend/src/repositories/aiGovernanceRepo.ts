@@ -1,5 +1,6 @@
 import { generateId, pool, query } from '../db.js';
 import { assertIndependentModelDecision, assertModelSubmission } from '../services/aiModelReviewRules.js';
+import { assertAssessmentTransition, assertControlTransition, assertIncidentTransition } from '../services/aiLifecycleRules.js';
 import type {
   AiAssessmentStatus,
   AiClassification,
@@ -24,9 +25,42 @@ import type {
 } from '../types/aiGovernance.js';
 
 type Row = Record<string, unknown>;
+type AiLifecycleTable = 'ai_risk_assessments' | 'ai_controls' | 'ai_incidents';
 
 function asArray(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => String(item)) : [];
+}
+
+async function transitionAiRecord<T extends { status: string }>(
+  table: AiLifecycleTable,
+  workspaceId: string,
+  id: string,
+  status: string,
+  mapRecord: (row: Row) => T,
+  validate: (current: string, next: string) => void,
+): Promise<T | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query(`SELECT * FROM ${table} WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, [workspaceId, id]);
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapRecord(current.rows[0] as Row);
+    validate(locked.status, status);
+    const changed = await client.query(
+      `UPDATE ${table} SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, status],
+    );
+    await client.query('COMMIT');
+    return mapRecord(changed.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 function toIso(value: unknown): string | null {
@@ -524,8 +558,10 @@ export async function createAiAssessment(workspaceId: string, input: Partial<AiR
 }
 
 export async function updateAiAssessmentStatus(workspaceId: string, id: string, status: AiAssessmentStatus): Promise<AiRiskAssessmentRecord | null> {
-  const result = await query(`UPDATE ai_risk_assessments SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId,id,status]);
-  return result.rows[0] ? mapAssessment(result.rows[0] as Row) : null;
+  return transitionAiRecord(
+    'ai_risk_assessments', workspaceId, id, status, mapAssessment,
+    (current, next) => assertAssessmentTransition(current, next, next === 'approved' || next === 'rejected'),
+  );
 }
 
 export async function listAiControls(workspaceId: string): Promise<AiControlRecord[]> {
@@ -557,8 +593,7 @@ export async function createAiControl(workspaceId: string, input: Partial<AiCont
 }
 
 export async function updateAiControlStatus(workspaceId: string, id: string, status: AiControlRecord['status']): Promise<AiControlRecord | null> {
-  const result = await query(`UPDATE ai_controls SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId,id,status]);
-  return result.rows[0] ? mapControl(result.rows[0] as Row) : null;
+  return transitionAiRecord('ai_controls', workspaceId, id, status, mapControl, assertControlTransition);
 }
 
 export async function listAiIncidents(workspaceId: string): Promise<AiIncidentRecord[]> {
@@ -591,8 +626,7 @@ export async function createAiIncident(workspaceId: string, input: Partial<AiInc
 }
 
 export async function updateAiIncidentStatus(workspaceId: string, id: string, status: AiIncidentStatus): Promise<AiIncidentRecord | null> {
-  const result = await query(`UPDATE ai_incidents SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId,id,status]);
-  return result.rows[0] ? mapIncident(result.rows[0] as Row) : null;
+  return transitionAiRecord('ai_incidents', workspaceId, id, status, mapIncident, assertIncidentTransition);
 }
 
 export async function listAiVendors(workspaceId: string): Promise<AiVendorRecord[]> {
