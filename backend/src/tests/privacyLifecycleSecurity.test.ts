@@ -52,6 +52,19 @@ test('DPIA links and lifecycle operations are workspace scoped and permission pr
   assert.match(repository, /privacy_dpias WHERE workspace_id=\$1 AND id=\$2/);
 });
 
+test('DPIA lifecycle decisions revalidate locked state and append history atomically', () => {
+  const repository = read('src/repositories/privacyRepo.ts');
+  const lifecycle = repository.slice(repository.indexOf('export async function submitDpia'), repository.indexOf('export async function createPrivacyRiskRecord'));
+  assert.match(lifecycle, /await pool\.connect\(\)/);
+  assert.equal((lifecycle.match(/client\.query\('BEGIN'\)/g) || []).length, 2);
+  assert.equal((lifecycle.match(/FOR UPDATE/g) || []).length, 2);
+  assert.match(lifecycle, /assertDpiaSubmission\(locked\.approvalStatus, locked\.linkedEvidenceIds\)/);
+  assert.match(lifecycle, /assertDpiaDecision\(locked\.approvalStatus, locked\.createdBy, actorId\)/);
+  assert.equal((lifecycle.match(/INSERT INTO privacy_dpia_events/g) || []).length, 2);
+  assert.equal((lifecycle.match(/client\.query\('COMMIT'\)/g) || []).length, 2);
+  assert.equal((lifecycle.match(/client\.query\('ROLLBACK'\)/g) || []).length, 4);
+});
+
 test('privacy report summaries derive from current workspace state', () => {
   const routes = read('src/routes/privacy.ts');
   assert.match(routes, /const state = await getPrivacyState\(getWorkspaceId\(req\)\)/);

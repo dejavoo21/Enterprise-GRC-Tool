@@ -1,5 +1,6 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
+import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
 import type {
   ConsentRecord,
   DataDiscoveryRecord,
@@ -511,18 +512,72 @@ export async function getDpiaHistory(workspaceId: string, dpiaId: string) {
 }
 
 export async function submitDpia(workspaceId: string, id: string, actorId: string): Promise<DpiaRecord | null> {
-  const result = await query(`WITH current AS (SELECT * FROM privacy_dpias WHERE workspace_id=$1 AND id=$2 FOR UPDATE),
-    changed AS (UPDATE privacy_dpias d SET approval_status='in_review',submitted_by=$3::uuid,submitted_at=NOW(),reviewed_by=NULL,reviewed_at=NULL,review_notes=NULL,updated_at=NOW() FROM current c WHERE d.id=c.id AND d.workspace_id=c.workspace_id RETURNING d.*),
-    logged AS (INSERT INTO privacy_dpia_events(workspace_id,dpia_id,event_type,previous_status,new_status,actor_id) SELECT c.workspace_id,c.id,'submitted',c.approval_status,'in_review',$3::uuid FROM current c JOIN changed d ON d.id=c.id)
-    SELECT * FROM changed`, [workspaceId,id,actorId]);
-  return result.rows[0] ? mapDpia(result.rows[0] as Row) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query(
+      'SELECT * FROM privacy_dpias WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, id],
+    );
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapDpia(current.rows[0] as Row);
+    assertDpiaSubmission(locked.approvalStatus, locked.linkedEvidenceIds);
+    const changed = await client.query(
+      `UPDATE privacy_dpias SET approval_status='in_review',submitted_by=$3::uuid,submitted_at=NOW(),
+         reviewed_by=NULL,reviewed_at=NULL,review_notes=NULL,updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, actorId],
+    );
+    await client.query(
+      `INSERT INTO privacy_dpia_events(workspace_id,dpia_id,event_type,previous_status,new_status,actor_id)
+       VALUES($1,$2,'submitted',$3,'in_review',$4::uuid)`,
+      [workspaceId, id, locked.approvalStatus, actorId],
+    );
+    await client.query('COMMIT');
+    return mapDpia(changed.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function decideDpia(workspaceId: string, id: string, actorId: string, decision: 'approved'|'rejected', notes?: string): Promise<DpiaRecord | null> {
-  const result = await query(`WITH changed AS (UPDATE privacy_dpias SET approval_status=$3,reviewed_by=$4::uuid,reviewed_at=NOW(),review_notes=$5,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 AND approval_status='in_review' AND (created_by IS NULL OR created_by<>$4::uuid) RETURNING *),
-    logged AS (INSERT INTO privacy_dpia_events(workspace_id,dpia_id,event_type,previous_status,new_status,notes,actor_id) SELECT workspace_id,id,'review_decision','in_review',$3,$5,$4::uuid FROM changed)
-    SELECT * FROM changed`, [workspaceId,id,decision,actorId,notes||null]);
-  return result.rows[0] ? mapDpia(result.rows[0] as Row) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query(
+      'SELECT * FROM privacy_dpias WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, id],
+    );
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const locked = mapDpia(current.rows[0] as Row);
+    assertDpiaDecision(locked.approvalStatus, locked.createdBy, actorId);
+    const changed = await client.query(
+      `UPDATE privacy_dpias SET approval_status=$3,reviewed_by=$4::uuid,reviewed_at=NOW(),review_notes=$5,updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, decision, actorId, notes || null],
+    );
+    await client.query(
+      `INSERT INTO privacy_dpia_events(workspace_id,dpia_id,event_type,previous_status,new_status,notes,actor_id)
+       VALUES($1,$2,'review_decision','in_review',$3,$4,$5::uuid)`,
+      [workspaceId, id, decision, notes || null, actorId],
+    );
+    await client.query('COMMIT');
+    return mapDpia(changed.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 export async function createPrivacyRiskRecord(workspaceId: string, input: Partial<PrivacyRiskRecord>) {
   const result = await query(
