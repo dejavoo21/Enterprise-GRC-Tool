@@ -51,6 +51,11 @@ describe('governance applicability rules', () => {
     for (const endpoint of ['/api/v1/risks', '/api/v1/governance-documents?docType=policy', '/api/v1/evidence']) assert.ok(selector.includes(endpoint));
     assert.match(selector, /sequence !== requestSequence\.current \|\| workspaceId !== currentWorkspace\.id/);
     assert.match(controlSelector, /sequence !== requestSequence\.current \|\| workspaceId !== currentWorkspace\.id/);
+    assert.match(controlSelector, /MAX_RENDERED_CONTROLS = 100/);
+    assert.match(controlSelector, /Search title, owner, reference or status/);
+    assert.match(controlSelector, /first \$\{MAX_RENDERED_CONTROLS\} shown; refine your search/);
+    assert.match(page, /disabled=\{Boolean\(entryAction\)\|\|!raciControlId\|\|!raciFormValid\}/);
+    assert.match(page, /disabled=\{Boolean\(entryAction\)\|\|!soaFormValid\}/);
     assert.match(selector, /metadata is a governed reference and does not prove that a binary attachment is stored/);
   });
 });
