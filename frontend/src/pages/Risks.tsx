@@ -492,6 +492,8 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       }
     }
   };
+  const riskActionIncomplete = !riskActionRationale.trim()
+    || (riskAction === 'transferred' && (!riskActionOwner.trim() || !riskActionDueDate));
 
   if (loading) {
     return (
@@ -787,7 +789,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
           </div>
         </Modal>
       ) : null}
-      <Modal accessibleDialog isOpen={riskAction !== null} onClose={closeRiskAction} title={`${riskAction === 'accepted' ? 'Accept' : riskAction === 'transferred' ? 'Transfer' : 'Escalate'} risk`} width="620px" footer={<><Button variant="secondary" onClick={closeRiskAction} disabled={riskActionSaving}>Cancel</Button><Button variant="primary" onClick={() => void submitRiskAction()} disabled={riskActionSaving}>{riskActionSaving ? 'Saving...' : 'Confirm decision'}</Button></>}>
+      <Modal accessibleDialog isOpen={riskAction !== null} onClose={closeRiskAction} title={`${riskAction === 'accepted' ? 'Accept' : riskAction === 'transferred' ? 'Transfer' : 'Escalate'} risk`} width="620px" footer={<><Button variant="secondary" onClick={closeRiskAction} disabled={riskActionSaving}>Cancel</Button><Button variant="primary" onClick={() => void submitRiskAction()} disabled={riskActionSaving || riskActionIncomplete} title={riskActionIncomplete ? 'Complete all required decision fields before confirming.' : undefined}>{riskActionSaving ? 'Saving...' : 'Confirm decision'}</Button></>}>
         <div className="rdWorkspace">
           <p>Review and record the decision for <strong>{riskActionTarget?.riskRef || 'Reference not assigned'} | {riskActionTarget?.title}</strong>.</p>
           <label className="treatmentField"><span>Decision rationale</span><textarea rows={4} value={riskActionRationale} onChange={event => setRiskActionRationale(event.target.value)} required /></label>

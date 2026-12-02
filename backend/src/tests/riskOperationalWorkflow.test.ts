@@ -55,6 +55,10 @@ test('governed risk decisions reject duplicates and stale workspace context', ()
   assert.equal((page.match(/riskActionOperation\.current \+= 1/g) || []).length, 1);
   assert.match(page, /riskActionLock\.current = false/);
   assert.match(page, /if \(!riskActionTarget \|\| !riskAction \|\| riskActionLock\.current\) return/);
+  assert.match(page, /const riskActionIncomplete = !riskActionRationale\.trim\(\)/);
+  assert.match(page, /riskAction === 'transferred' && \(!riskActionOwner\.trim\(\) \|\| !riskActionDueDate\)/);
+  assert.match(page, /disabled=\{riskActionSaving \|\| riskActionIncomplete\}/);
+  assert.match(page, /Complete all required decision fields before confirming/);
   assert.match(page, /const capturedWorkspaceId = workspaceId/);
   assert.match(page, /const actorRole = role/);
   assert.match(page, /const target = riskActionTarget/);
