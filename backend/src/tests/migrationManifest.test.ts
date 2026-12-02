@@ -55,3 +55,14 @@ test('enterprise lifecycle migrations preserve canonical key types and transacti
   assert.match(runner, /await client\.query\('COMMIT'\)/);
   assert.match(runner, /await client\.query\('ROLLBACK'\)/);
 });
+
+test('control, governance document, and training links are owned by a schema-only migration', async () => {
+  const links = await readFile(path.join(migrationDirectory, '20261202-control-governance-training-links.sql'), 'utf8');
+
+  assert.match(links, /CREATE TABLE IF NOT EXISTS control_governance_documents/i);
+  assert.match(links, /CREATE TABLE IF NOT EXISTS control_training_courses/i);
+  assert.match(links, /CREATE TABLE IF NOT EXISTS governance_document_training_courses/i);
+  assert.match(links, /control_id TEXT NOT NULL REFERENCES controls\(id\)/i);
+  assert.doesNotMatch(links, /INSERT\s+INTO/i);
+  assert.doesNotMatch(links, /ws-001/i);
+});
