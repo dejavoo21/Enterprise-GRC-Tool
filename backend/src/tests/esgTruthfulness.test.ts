@@ -50,10 +50,12 @@ test('ESG state and actions reject stale workspace outcomes', () => {
 
 test('ESG reads and startup do not create schema or sample business records', () => {
   const repository = readFileSync(resolve(process.cwd(), 'src/repositories/esgRepo.ts'), 'utf8');
+  const routes = readFileSync(resolve(process.cwd(), 'src/routes/esg.ts'), 'utf8');
   const startup = readFileSync(resolve(process.cwd(), 'src/index.ts'), 'utf8');
   const migration = readFileSync(resolve(process.cwd(), 'sql/migrations/20261125-esg-management-schema.sql'), 'utf8');
   assert.doesNotMatch(repository, /seedEsgDefaults|ensureEsgSchema|CREATE TABLE/);
   assert.doesNotMatch(startup, /ensureEsgSchema/);
+  assert.match(routes, /router\.get\('\/state', requirePermission\('Reports', 'view'\)/);
   assert.equal((migration.match(/CREATE TABLE IF NOT EXISTS esg_/g) || []).length, 14);
   assert.match(migration, /Additive only; no seed or business records/);
 });

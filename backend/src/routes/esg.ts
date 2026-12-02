@@ -27,7 +27,7 @@ const validateEntry = (path: string): RequestHandler => (req, res, next) => {
   return res.status(400).json({ data: null, error: { code: 'ESG_INPUT_INVALID', message: errors.join('; ') } });
 };
 
-router.get('/state', async (req, res) => {
+router.get('/state', requirePermission('Reports', 'view'), async (req, res) => {
   try {
     const state = await getEsgState(getWorkspaceId(req));
     res.json({ data: state, error: null });
