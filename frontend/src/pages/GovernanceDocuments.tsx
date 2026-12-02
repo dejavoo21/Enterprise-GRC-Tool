@@ -41,6 +41,11 @@ interface ApiResponse<T> {
   error: { code: string; message: string } | null;
 }
 
+function relationshipErrorMessage(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message : '';
+  return /token|unauthenticated|unauthorized|forbidden/i.test(message) ? fallback : message || fallback;
+}
+
 const API_BASE = '/api/v1';
 
 const DOC_TYPE_LABELS: Record<GovernanceDocumentType, string> = {
@@ -868,14 +873,13 @@ function DocumentDetailPanel({
     const fetchLinkedControls = async () => {
       setLoadingControls(true);
       try {
-        const response = await fetch(`${API_BASE}/links/documents/${document.id}/controls`, { headers });
-        const result = await response.json();
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked controls are unavailable.');
+        const result = await apiCall<ApiResponse<LinkedControl[]>>(`${API_BASE}/links/documents/${document.id}/controls`, { headers });
+        if (result.error) throw new Error(result.error.message || 'Linked controls are unavailable.');
         if (result.data) {
           setLinkedControls(result.data);
         }
       } catch (err) {
-        setPanelError(err instanceof Error ? err.message : 'Linked controls are unavailable.');
+        setPanelError(relationshipErrorMessage(err, 'Linked controls are unavailable.'));
       } finally {
         setLoadingControls(false);
       }
@@ -884,14 +888,13 @@ function DocumentDetailPanel({
     const fetchLinkedCourses = async () => {
       setLoadingCourses(true);
       try {
-        const response = await fetch(`${API_BASE}/links/documents/${document.id}/courses`, { headers });
-        const result = await response.json();
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked training is unavailable.');
+        const result = await apiCall<ApiResponse<LinkedTrainingCourse[]>>(`${API_BASE}/links/documents/${document.id}/courses`, { headers });
+        if (result.error) throw new Error(result.error.message || 'Linked training is unavailable.');
         if (result.data) {
           setLinkedCourses(result.data);
         }
       } catch (err) {
-        setPanelError(err instanceof Error ? err.message : 'Linked training is unavailable.');
+        setPanelError(relationshipErrorMessage(err, 'Linked training is unavailable.'));
       } finally {
         setLoadingCourses(false);
       }
@@ -907,7 +910,7 @@ function DocumentDetailPanel({
         });
         setRecentActivity(activities);
       } catch (err) {
-        setPanelError(err instanceof Error ? err.message : 'Recent document activity is unavailable.');
+        setPanelError(relationshipErrorMessage(err, 'Recent document activity is unavailable.'));
       } finally {
         setLoadingActivity(false);
       }
@@ -921,28 +924,26 @@ function DocumentDetailPanel({
   const fetchAllControls = async () => {
     setControlActionError('');
     try {
-      const response = await fetch(`${API_BASE}/controls`, { headers });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Available controls could not be loaded.');
+      const result = await apiCall<ApiResponse<ControlWithFrameworks[]>>(`${API_BASE}/controls`, { headers });
+      if (result.error) throw new Error(result.error.message || 'Available controls could not be loaded.');
       if (result.data) {
         setAllControls(result.data);
       }
     } catch (err) {
-      setControlActionError(err instanceof Error ? err.message : 'Available controls could not be loaded.');
+      setControlActionError(relationshipErrorMessage(err, 'Available controls could not be loaded.'));
     }
   };
 
   const fetchAllCourses = async () => {
     setCourseActionError('');
     try {
-      const response = await fetch(`${API_BASE}/training/courses`, { headers });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Available training could not be loaded.');
+      const result = await apiCall<ApiResponse<TrainingCourse[]>>(`${API_BASE}/training/courses`, { headers });
+      if (result.error) throw new Error(result.error.message || 'Available training could not be loaded.');
       if (result.data) {
         setAllCourses(result.data);
       }
     } catch (err) {
-      setCourseActionError(err instanceof Error ? err.message : 'Available training could not be loaded.');
+      setCourseActionError(relationshipErrorMessage(err, 'Available training could not be loaded.'));
     }
   };
 
@@ -952,17 +953,15 @@ function DocumentDetailPanel({
       setRelationBusy('control');
       setControlActionError('');
       // Link via control endpoint (control -> document)
-      const createResponse = await fetch(`${API_BASE}/links/controls/${selectedControlId}/documents`, {
+      const createResult = await apiCall<ApiResponse<LinkedControl>>(`${API_BASE}/links/controls/${selectedControlId}/documents`, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ documentId: document.id, relationType: selectedControlRelation }),
       });
-      const createResult = await createResponse.json();
-      if (!createResponse.ok || createResult.error) throw new Error(createResult.error?.message || 'Control link could not be created.');
+      if (createResult.error) throw new Error(createResult.error.message || 'Control link could not be created.');
       // Refresh linked controls
-      const response = await fetch(`${API_BASE}/links/documents/${document.id}/controls`, { headers });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked controls could not be refreshed.');
+      const result = await apiCall<ApiResponse<LinkedControl[]>>(`${API_BASE}/links/documents/${document.id}/controls`, { headers });
+      if (result.error) throw new Error(result.error.message || 'Linked controls could not be refreshed.');
       if (result.data) {
         setLinkedControls(result.data);
       }
@@ -970,7 +969,7 @@ function DocumentDetailPanel({
       setSelectedControlId('');
       setSelectedControlRelation('supports');
     } catch (err) {
-      setControlActionError(err instanceof Error ? err.message : 'Control link could not be created.');
+      setControlActionError(relationshipErrorMessage(err, 'Control link could not be created.'));
     } finally {
       setRelationBusy('');
     }
@@ -981,15 +980,14 @@ function DocumentDetailPanel({
     try {
       setRelationBusy('control');
       setControlActionError('');
-      const response = await fetch(`${API_BASE}/links/controls/${controlId}/documents/${document.id}`, {
+      const result = await apiCall<ApiResponse<unknown>>(`${API_BASE}/links/controls/${controlId}/documents/${document.id}`, {
         method: 'DELETE',
         headers,
       });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Control link could not be removed.');
+      if (result.error) throw new Error(result.error.message || 'Control link could not be removed.');
       setLinkedControls((prev) => prev.filter((c) => c.id !== controlId));
     } catch (err) {
-      setControlActionError(err instanceof Error ? err.message : 'Control link could not be removed.');
+      setControlActionError(relationshipErrorMessage(err, 'Control link could not be removed.'));
     } finally {
       setRelationBusy('');
     }
@@ -1000,17 +998,15 @@ function DocumentDetailPanel({
     try {
       setRelationBusy('course');
       setCourseActionError('');
-      const createResponse = await fetch(`${API_BASE}/links/documents/${document.id}/courses`, {
+      const createResult = await apiCall<ApiResponse<LinkedTrainingCourse>>(`${API_BASE}/links/documents/${document.id}/courses`, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ courseId: selectedCourseId, relationType: selectedCourseRelation }),
       });
-      const createResult = await createResponse.json();
-      if (!createResponse.ok || createResult.error) throw new Error(createResult.error?.message || 'Training link could not be created.');
+      if (createResult.error) throw new Error(createResult.error.message || 'Training link could not be created.');
       // Refresh linked courses
-      const response = await fetch(`${API_BASE}/links/documents/${document.id}/courses`, { headers });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked training could not be refreshed.');
+      const result = await apiCall<ApiResponse<LinkedTrainingCourse[]>>(`${API_BASE}/links/documents/${document.id}/courses`, { headers });
+      if (result.error) throw new Error(result.error.message || 'Linked training could not be refreshed.');
       if (result.data) {
         setLinkedCourses(result.data);
       }
@@ -1018,7 +1014,7 @@ function DocumentDetailPanel({
       setSelectedCourseId('');
       setSelectedCourseRelation('enforces');
     } catch (err) {
-      setCourseActionError(err instanceof Error ? err.message : 'Training link could not be created.');
+      setCourseActionError(relationshipErrorMessage(err, 'Training link could not be created.'));
     } finally {
       setRelationBusy('');
     }
@@ -1029,15 +1025,14 @@ function DocumentDetailPanel({
     try {
       setRelationBusy('course');
       setCourseActionError('');
-      const response = await fetch(`${API_BASE}/links/documents/${document.id}/courses/${courseId}`, {
+      const result = await apiCall<ApiResponse<unknown>>(`${API_BASE}/links/documents/${document.id}/courses/${courseId}`, {
         method: 'DELETE',
         headers,
       });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Training link could not be removed.');
+      if (result.error) throw new Error(result.error.message || 'Training link could not be removed.');
       setLinkedCourses((prev) => prev.filter((c) => c.id !== courseId));
     } catch (err) {
-      setCourseActionError(err instanceof Error ? err.message : 'Training link could not be removed.');
+      setCourseActionError(relationshipErrorMessage(err, 'Training link could not be removed.'));
     } finally {
       setRelationBusy('');
     }

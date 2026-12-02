@@ -24,3 +24,12 @@ test('governance document filters ignore stale responses', async () => {
   assert.match(page, /sequence === documentRequestSequence\.current\) setLoading\(false\)/);
   assert.match(page, /return \(\) => \{ sequenceRef\.current\+\+; \}/);
 });
+
+test('governance document relationships use authenticated requests and safe errors', async () => {
+  const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceDocuments.tsx'), 'utf8');
+  assert.doesNotMatch(page, /await fetch\(`\$\{API_BASE\}\/links\/documents/);
+  assert.match(page, /apiCall<ApiResponse<LinkedControl\[\]>>\(`\$\{API_BASE\}\/links\/documents/);
+  assert.match(page, /apiCall<ApiResponse<LinkedTrainingCourse\[\]>>\(`\$\{API_BASE\}\/links\/documents/);
+  assert.match(page, /relationshipErrorMessage\(err, 'Linked controls are unavailable\.'\)/);
+  assert.match(page, /\/token\|unauthenticated\|unauthorized\|forbidden\/i/);
+});
