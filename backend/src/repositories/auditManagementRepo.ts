@@ -19,7 +19,7 @@ import type {
   AuditAnalyticsSummary,
   AuditReportingSummary,
 } from '../types/auditManagement.js';
-import { assertActionCompletion, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
+import { assertActionCompletion, assertActionSubmissionStatus, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
 
 type RowBase = {
   id: string;
@@ -679,7 +679,7 @@ export async function createCorrectiveAction(workspaceId: string, input: Partial
 
 export async function submitCorrectiveActionForVerification(workspaceId:string,actionId:string,actorUserId:string,evidenceIds:string[]){
   assertActionCompletion(evidenceIds); const client=await pool.connect();try{await client.query('BEGIN');
-    const action=(await client.query<ActionRow>('SELECT * FROM audit_corrective_actions WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,actionId])).rows[0];if(!action)throw new Error('Corrective action not found in this workspace.');if(action.closure_status==='Verified Closed')throw new Error('Verified action cannot be resubmitted.');
+    const action=(await client.query<ActionRow>('SELECT * FROM audit_corrective_actions WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,actionId])).rows[0];if(!action)throw new Error('Corrective action not found in this workspace.');assertActionSubmissionStatus(action.closure_status);
     const evidence=(await client.query('SELECT id FROM evidence WHERE workspace_id=$1 AND id::text=ANY($2::text[])',[workspaceId,evidenceIds])).rows;if(evidence.length!==new Set(evidenceIds).size)throw new Error('One or more evidence records are unavailable in this workspace.');
     await client.query(`UPDATE audit_corrective_actions SET progress_percent=100,verification='Awaiting independent verification',closure_status='Awaiting Verification',evidence_ids=$3::jsonb,submitted_by_user_id=$4,submitted_at=NOW(),updated_at=NOW() WHERE workspace_id=$1 AND id=$2`,[workspaceId,actionId,JSON.stringify(evidenceIds),actorUserId]);
     const reference=`VER-${actionId}`;await client.query(`INSERT INTO audit_follow_ups(id,workspace_id,finding_record_id,follow_up_type,scheduled_date,owner,status,corrective_action_id,verification_reference,requested_by_user_id,evidence_ids) VALUES($1,$2,$3,'remediation_verification',NOW(),$4,'follow_up',$5,$6,$7,$8::jsonb) ON CONFLICT(workspace_id,verification_reference) WHERE verification_reference IS NOT NULL DO UPDATE SET evidence_ids=EXCLUDED.evidence_ids,requested_by_user_id=EXCLUDED.requested_by_user_id,status='follow_up',updated_at=NOW()`,[generateId('afup'),workspaceId,action.finding_record_id,'Independent reviewer',actionId,reference,actorUserId,JSON.stringify(evidenceIds)]);

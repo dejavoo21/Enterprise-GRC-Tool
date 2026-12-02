@@ -91,6 +91,13 @@ test('audit independent verification revalidates evidence in the transaction', (
   assert.match(decision, /await client\.query\('ROLLBACK'\)/);
 });
 
+test('audit verification requests cannot be overwritten while review is pending', () => {
+  const repository = read('src/repositories/auditManagementRepo.ts');
+  const submission = repository.slice(repository.indexOf('export async function submitCorrectiveActionForVerification'), repository.indexOf('export async function decideCorrectiveActionVerification'));
+  assert.match(submission, /FOR UPDATE/);
+  assert.match(submission, /assertActionSubmissionStatus\(action\.closure_status\)/);
+});
+
 test('audit entry blocks dismissal while saving and reflows narrow forms', () => {
   const modal = read('../frontend/src/components/AuditEntryModal.tsx');
   assert.match(modal, /const submitLock=useRef\(false\)/);
