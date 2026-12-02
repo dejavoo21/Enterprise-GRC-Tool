@@ -8,6 +8,8 @@ import {
   assertSupplierTransition,
   calculateContractDates,
 } from '../services/supplierContractRules.js';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 
 test('supplier lifecycle accepts governed transitions and blocks shortcuts', () => {
   assert.doesNotThrow(() => assertSupplierTransition('onboarding', 'pending_approval'));
@@ -40,4 +42,13 @@ test('supplier offboarding is blocked while operational obligations remain', () 
   assert.throws(() => assertSupplierCanOffboard(1, 0), /OFFBOARDING|active contracts/i);
   assert.throws(() => assertSupplierCanOffboard(0, 2), /open actions/i);
   assert.doesNotThrow(() => assertSupplierCanOffboard(0, 0));
+});
+
+test('assessment and contract lifecycle decisions lock the current workspace record', async () => {
+  const repository = await readFile(path.resolve(process.cwd(), 'src/repositories/tprmRepo.ts'), 'utf8');
+  for (const table of ['vendor_risk_assessments', 'vendor_contracts']) {
+    assert.match(repository, new RegExp(`SELECT status,created_by FROM ${table} WHERE workspace_id=\\$1 AND id=\\$2 FOR UPDATE`));
+  }
+  assert.equal((repository.match(/const client = await pool\.connect\(\);/g) || []).length >= 2, true);
+  assert.equal((repository.match(/await client\.query\('COMMIT'\);/g) || []).length >= 2, true);
 });

@@ -21,7 +21,8 @@ test('assessment and contract histories are scoped by workspace and parent recor
 test('contracts persist their creator and enforce independent approval', () => {
   const repository = source('repositories/tprmRepo.ts');
   assert.match(repository, /exit_requirements, created_by/);
-  assert.match(repository, /assertIndependentDecision\(current\.createdBy, actorId, nextStatus\)/);
+  assert.match(repository, /SELECT status,created_by FROM vendor_contracts WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(repository, /assertIndependentDecision\(current\.created_by, actorId, nextStatus\)/);
 });
 
 test('vendor creation uses a responsive accessible dialog with retained failures', () => {
