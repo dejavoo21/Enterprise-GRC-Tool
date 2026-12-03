@@ -227,10 +227,12 @@ export function PermissionMatrixPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedMatrixWorkspaceId = searchParams.get('workspace') || '';
   const requestedRuleId = searchParams.get('rule') || '';
+  const requestedPermissionKey = searchParams.get('permission') || '';
   const matrixAvailable = Boolean(requestedMatrixWorkspaceId && !loading && workspaceId === requestedMatrixWorkspaceId);
   const requestedRule = state.sodRules.find((rule) => rule.id === requestedRuleId);
   const matrixRef = useRef<HTMLDivElement | null>(null);
   const ruleRef = useRef<HTMLButtonElement | null>(null);
+  const permissionRef = useRef<HTMLTableRowElement | null>(null);
   const [search, setSearch] = useState('');
   const [stepUpIntent, setStepUpIntent] = useState<'save' | 'reset' | null>(null);
   const [editingRule, setEditingRule] = useState<SodRule | 'new' | null>(null);
@@ -282,6 +284,30 @@ export function PermissionMatrixPage() {
   };
 
   const roles = state.roles.filter((role) => role.status === 'active');
+  const permissionSeparator = requestedPermissionKey.lastIndexOf('.');
+  const requestedPermissionModule = requestedPermissionKey.slice(0, permissionSeparator) as PermissionModule;
+  const requestedPermissionAction = requestedPermissionKey.slice(permissionSeparator + 1) as PermissionAction;
+  const requestedPermissionAvailable = Boolean(
+    requestedPermissionKey
+    && permissionSeparator > 0
+    && constants.PERMISSION_MODULES.includes(requestedPermissionModule)
+    && constants.PERMISSION_ACTIONS.includes(requestedPermissionAction),
+  );
+  const clearRequestedPermission = () => {
+    if (!requestedPermissionKey) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('permission');
+    setSearchParams(next, { replace: true });
+  };
+  useEffect(() => {
+    if (loading || !requestedPermissionAvailable) return;
+    if (search !== requestedPermissionModule) {
+      setSearch(requestedPermissionModule);
+      return;
+    }
+    permissionRef.current?.scrollIntoView({ block: 'center' });
+    permissionRef.current?.focus({ preventScroll: true });
+  }, [loading, requestedPermissionAction, requestedPermissionAvailable, requestedPermissionModule, search]);
   const filteredModules = constants.PERMISSION_MODULES.filter((moduleName) => moduleName.toLowerCase().includes(search.toLowerCase()));
 
   const metrics = [
@@ -296,21 +322,22 @@ export function PermissionMatrixPage() {
       <PageHeader
         title="Permission Matrix"
         description="Control role permissions by module and action, review segregation-of-duties conflicts, and save governed entitlement changes."
-        action={<Button variant="primary" onClick={() => { clearRequestedMatrix(); setStepUpIntent('save'); }}>Save Changes</Button>}
+        action={<Button variant="primary" onClick={() => { clearRequestedMatrix(); clearRequestedPermission(); setStepUpIntent('save'); }}>Save Changes</Button>}
       />
 
       <SummaryMetricStrip metrics={metrics} />
       {requestedMatrixWorkspaceId && !loading && !matrixAvailable ? <AdminNotice error>The requested permission matrix is unavailable in this workspace or outside your permitted scope. No configuration from another workspace was opened.</AdminNotice> : null}
       {requestedRuleId && !loading && !requestedRule ? <AdminNotice error>The requested SoD rule is unavailable in this workspace or outside your permitted scope.</AdminNotice> : null}
+      {requestedPermissionKey && !loading && !requestedPermissionAvailable ? <AdminNotice error>The recorded permission is unavailable or no longer part of the governed permission vocabulary.</AdminNotice> : null}
 
       <div ref={matrixRef} tabIndex={matrixAvailable ? -1 : undefined} style={matrixAvailable ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2, borderRadius: theme.borderRadius.lg } : undefined}>
       <PageSectionCard
         title="Role Permission Matrix"
         subtitle="Modules are rows, roles are columns, and each action can be enabled or disabled per role."
-        action={<Button variant="outline" onClick={() => { clearRequestedMatrix(); setStepUpIntent('reset'); }}>Reset to Default</Button>}
+        action={<Button variant="outline" onClick={() => { clearRequestedMatrix(); clearRequestedPermission(); setStepUpIntent('reset'); }}>Reset to Default</Button>}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], flexWrap: 'wrap', marginBottom: theme.spacing[4] }}>
-          <label style={{ display: 'grid', gap: theme.spacing[1], minWidth: 'min(100%, 260px)' }}>Filter modules<input type="search" value={search} onChange={(event) => { clearRequestedMatrix(); setSearch(event.target.value); }} placeholder="Module name" style={{ width: '100%', padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
+          <label style={{ display: 'grid', gap: theme.spacing[1], minWidth: 'min(100%, 260px)' }}>Filter modules<input type="search" value={search} onChange={(event) => { clearRequestedMatrix(); clearRequestedPermission(); setSearch(event.target.value); }} placeholder="Module name" style={{ width: '100%', padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
           <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
             Sensitive changes require step-up authentication before they are committed.
           </div>
@@ -334,7 +361,7 @@ export function PermissionMatrixPage() {
             <tbody>
               {filteredModules.map((moduleName) => (
                 constants.PERMISSION_ACTIONS.map((action, index) => (
-                  <tr key={`${moduleName}-${action}`} style={{ borderTop: `1px solid ${theme.colors.border}` }}>
+                  <tr key={`${moduleName}-${action}`} ref={node => { if (moduleName === requestedPermissionModule && action === requestedPermissionAction) permissionRef.current = node; }} tabIndex={moduleName === requestedPermissionModule && action === requestedPermissionAction ? -1 : undefined} aria-current={moduleName === requestedPermissionModule && action === requestedPermissionAction ? 'true' : undefined} style={{ borderTop: `1px solid ${theme.colors.border}`, outline: moduleName === requestedPermissionModule && action === requestedPermissionAction ? `2px solid ${theme.colors.primary}` : undefined, outlineOffset: moduleName === requestedPermissionModule && action === requestedPermissionAction ? -2 : undefined }}>
                     <td style={{ padding: `${theme.spacing[2]} 0`, fontSize: theme.typography.sizes.sm, color: index === 0 ? theme.colors.text.main : theme.colors.text.secondary }}>
                       {index === 0 ? <strong>{moduleName}</strong> : null}
                       <div>{action}</div>
@@ -345,7 +372,7 @@ export function PermissionMatrixPage() {
                           type="checkbox"
                           aria-label={`${role.name}: ${moduleName} ${action}`}
                           checked={state.permissionMatrix[role.id]?.[moduleName]?.[action] || false}
-                          onChange={() => actions.togglePermission(role.id, moduleName, action)}
+                          onChange={() => { clearRequestedPermission(); actions.togglePermission(role.id, moduleName, action); }}
                         />
                       </td>
                     ))}

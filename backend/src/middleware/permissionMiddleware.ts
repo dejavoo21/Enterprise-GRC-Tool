@@ -52,14 +52,14 @@ export async function hasRequestPermission(
   return Boolean(roleId && await governanceRepo.hasPermission(req.authUser.workspaceId, roleId as any, moduleName, action));
 }
 
-async function deny(req: Request, res: Response, message: string, action: string) {
+async function deny(req: Request, res: Response, message: string, action: string, permissionKey?: string) {
   if (req.authUser) {
     await appendGovernanceAuditLog(
       buildGovernanceAuditFromRequest(req, {
         action,
         targetType: 'permission',
-        targetId: null,
-        targetName: null,
+        targetId: permissionKey ?? null,
+        targetName: permissionKey ?? null,
         previousValue: null,
         newValue: null,
         outcome: 'Denied',
@@ -89,13 +89,13 @@ export function requirePermission(moduleName: PermissionModule, action: Permissi
     if (req.authUser.delegationId) {
       const key=delegationPermissionKey(moduleName,action);
       const sourceWorkspaceId=req.authUser.delegatedSourceWorkspaceId;
-      if (!sourceWorkspaceId) return deny(req,res,'Delegated source workspace is unavailable.','delegated_permission_denied');
+      if (!sourceWorkspaceId) return deny(req,res,'Delegated source workspace is unavailable.','delegated_permission_denied',key);
       const sourceRoleId=await governanceRepo.getEffectiveRoleForUser(sourceWorkspaceId,req.authUser.userId);
       const providerRoleAllows=Boolean(sourceRoleId&&await governanceRepo.hasPermission(sourceWorkspaceId,sourceRoleId as any,moduleName,action));
-      if(!delegatedPermissionAllowed({permissions:req.authUser.delegatedPermissions??[],moduleName,action,providerRoleAllows})) return deny(req,res,['Users','Settings'].includes(moduleName)?'Administrative permissions cannot be delegated.':`Delegation or provider role does not grant ${moduleName}.${action}`,'delegated_permission_denied');
+      if(!delegatedPermissionAllowed({permissions:req.authUser.delegatedPermissions??[],moduleName,action,providerRoleAllows})) return deny(req,res,['Users','Settings'].includes(moduleName)?'Administrative permissions cannot be delegated.':`Delegation or provider role does not grant ${moduleName}.${action}`,'delegated_permission_denied',key);
       if(action==='approve'){
         const conflicts=await governanceRepo.getUserSodConflicts(sourceWorkspaceId,req.authUser.userId);
-        if(conflicts.some(conflict=>conflict.ruleTitle.toLowerCase().includes(moduleName.toLowerCase()))) return deny(req,res,`Segregation of duties conflict blocks ${moduleName}.${action}`,'sod_conflict_denied');
+        if(conflicts.some(conflict=>conflict.ruleTitle.toLowerCase().includes(moduleName.toLowerCase()))) return deny(req,res,`Segregation of duties conflict blocks ${moduleName}.${action}`,'sod_conflict_denied',key);
       }
       await appendGovernanceAuditLog(buildGovernanceAuditFromRequest(req,{action:'delegated_permission_used',targetType:'delegation',targetId:req.authUser.delegationId,targetName:key,previousValue:null,newValue:key,outcome:'Allowed',notes:`Provider workspace ${sourceWorkspaceId} used delegated permission ${key}.`}));
       return next();
@@ -108,13 +108,13 @@ export function requirePermission(moduleName: PermissionModule, action: Permissi
 
     const allowed = await governanceRepo.hasPermission(req.authUser.workspaceId, roleId as any, moduleName, action);
     if (!allowed) {
-      return deny(req, res, `Missing permission ${moduleName}.${action}`, 'permission_denied');
+      return deny(req, res, `Missing permission ${moduleName}.${action}`, 'permission_denied', `${moduleName}.${action}`);
     }
 
     if (action === 'approve') {
       const conflicts = await governanceRepo.getUserSodConflicts(req.authUser.workspaceId, req.authUser.userId);
       if (conflicts.some((conflict) => conflict.ruleTitle.toLowerCase().includes(moduleName.toLowerCase()))) {
-        return deny(req, res, `Segregation of duties conflict blocks ${moduleName}.${action}`, 'sod_conflict_denied');
+        return deny(req, res, `Segregation of duties conflict blocks ${moduleName}.${action}`, 'sod_conflict_denied', `${moduleName}.${action}`);
       }
     }
 
