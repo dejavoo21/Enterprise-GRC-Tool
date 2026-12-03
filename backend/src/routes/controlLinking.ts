@@ -65,8 +65,8 @@ router.post('/controls/:controlId/documents', async (req, res) => {
     // Log activity
     if (req.authUser) {
       await logActivity(buildLogInputFromRequest(req, {
-        entityType: 'link',
-        entityId: `${controlId}::doc::${documentId}`,
+        entityType: 'control',
+        entityId: controlId,
         action: 'link',
         summary: `Linked control ${controlId} to document ${documentId}`,
         details: { controlId, documentId, relationType },
@@ -113,8 +113,8 @@ router.delete('/controls/:controlId/documents/:documentId', async (req, res) => 
     // Log activity
     if (req.authUser) {
       await logActivity(buildLogInputFromRequest(req, {
-        entityType: 'link',
-        entityId: `${controlId}::doc::${documentId}`,
+        entityType: 'control',
+        entityId: controlId,
         action: 'unlink',
         summary: `Unlinked control ${controlId} from document ${documentId}`,
         details: { controlId, documentId },
@@ -197,8 +197,8 @@ router.post('/controls/:controlId/courses', async (req, res) => {
     // Log activity
     if (req.authUser) {
       await logActivity(buildLogInputFromRequest(req, {
-        entityType: 'link',
-        entityId: `${controlId}::training::${courseId}`,
+        entityType: 'control',
+        entityId: controlId,
         action: 'link',
         summary: `Linked control ${controlId} to training course ${courseId}`,
         details: { controlId, courseId, relationType },
@@ -245,8 +245,8 @@ router.delete('/controls/:controlId/courses/:courseId', async (req, res) => {
     // Log activity
     if (req.authUser) {
       await logActivity(buildLogInputFromRequest(req, {
-        entityType: 'link',
-        entityId: `${controlId}::training::${courseId}`,
+        entityType: 'control',
+        entityId: controlId,
         action: 'unlink',
         summary: `Unlinked control ${controlId} from training course ${courseId}`,
         details: { controlId, courseId },
@@ -329,8 +329,8 @@ router.post('/documents/:documentId/courses', async (req, res) => {
     // Log activity
     if (req.authUser) {
       await logActivity(buildLogInputFromRequest(req, {
-        entityType: 'link',
-        entityId: `${documentId}::training::${courseId}`,
+        entityType: 'governance_document',
+        entityId: documentId,
         action: 'link',
         summary: `Linked document ${documentId} to training course ${courseId}`,
         details: { documentId, courseId, relationType },
@@ -377,8 +377,8 @@ router.delete('/documents/:documentId/courses/:courseId', async (req, res) => {
     // Log activity
     if (req.authUser) {
       await logActivity(buildLogInputFromRequest(req, {
-        entityType: 'link',
-        entityId: `${documentId}::training::${courseId}`,
+        entityType: 'governance_document',
+        entityId: documentId,
         action: 'unlink',
         summary: `Unlinked document ${documentId} from training course ${courseId}`,
         details: { documentId, courseId },
