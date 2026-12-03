@@ -14,12 +14,13 @@ import './RiskVisualSystem.css';
 import { ActivityIcon, RefreshIcon } from '../components/icons';
 import { RiskOperationsOverview, type OverviewNavigationIntent } from './RiskOperationsOverview';
 import { deriveRiskOperationsMetrics } from '../lib/riskOperationsMetrics';
+import { RISK_OPERATIONS_TABS, resolveRiskOperationsTab, type RiskOperationsTab } from '../lib/riskOperationsNavigation';
 import { RiskOperationalQueue } from './RiskOperationalQueue';
 
 const API_BASE = '/api/v1';
 
-const OPERATIONS_TABS = ['overview', 'tracker', 'treatments', 'controls', 'evidence', 'overdue', 'reports'] as const;
-type OperationsTab = typeof OPERATIONS_TABS[number];
+const OPERATIONS_TABS = RISK_OPERATIONS_TABS;
+type OperationsTab = RiskOperationsTab;
 
 const TAB_LABELS: Record<OperationsTab, string> = {
   overview: 'Overview', tracker: 'Action Tracker', treatments: 'Treatment Actions', controls: 'Control Actions', evidence: 'Evidence Requests', overdue: 'Overdue Items', reports: 'Reports',
@@ -110,13 +111,7 @@ function WorkspaceIssues() {
   const [issuesWorkspaceId, setIssuesWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<OperationsTab>(() => {
-    const requested = searchParams.get('tab');
-    if (requested && OPERATIONS_TABS.includes(requested as OperationsTab)) return requested as OperationsTab;
-    const queryView = readIssueQueryType(searchParams.get('type'));
-    if (queryView) return ISSUE_QUERY_VIEWS[queryView].tab;
-    return searchParams.has('status') || searchParams.has('priority') || searchParams.has('source') ? 'tracker' : 'overview';
-  });
+  const [activeTab, setActiveTab] = useState<OperationsTab>(() => resolveRiskOperationsTab(searchParams));
   const [search, setSearch] = useState('');
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -176,12 +171,9 @@ function WorkspaceIssues() {
   }, [fetchIssues]);
 
   useEffect(() => {
-    const requested = searchParams.get('tab');
-    const requestedTab = requested && OPERATIONS_TABS.includes(requested as OperationsTab)
-      ? requested as OperationsTab
-      : queryType ? ISSUE_QUERY_VIEWS[queryType].tab : null;
-    if (requestedTab && requestedTab !== activeTab) setActiveTab(requestedTab);
-  }, [activeTab, queryType, searchParams]);
+    const requestedTab = resolveRiskOperationsTab(searchParams);
+    if (requestedTab !== activeTab) setActiveTab(requestedTab);
+  }, [activeTab, searchParams]);
 
   const sourceOptions = SOURCE_OPTIONS;
   const tabSource: 'ALL' | IssueSourceType = activeTab === 'treatments' ? 'Treatment' : activeTab === 'controls' ? 'Control' : activeTab === 'evidence' ? 'Evidence' : 'ALL';
