@@ -337,3 +337,11 @@ For each completed task, append or update its row with:
 - Integrity: submitted backend writes are allowed to settle under their captured request context; only stale UI publication is suppressed. Existing mutation locking, payload capture and truthful failures remain unchanged.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 15/15 focused Control/Governance/request-coverage tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated workspace-switch/linking behavior, PostgreSQL relationship/activity persistence and responsive browser verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Governance Document Relationship Context Integrity
+
+- Status: implemented and offline validated in `064cabc` (`Guard document relationship context`).
+- Scope: linked-Control, linked-Training and recent-activity reads, candidate loads, relationship creates, post-create refreshes and unlinks are bound to the captured workspace and Governance Document. Context changes clear stale candidates, selections and open relationship dialogs.
+- Integrity: submitted backend writes are allowed to settle under their captured context; only stale UI publication is suppressed. Existing authentication, permissions, lifecycle and persistence behavior remain unchanged.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 24/24 focused Governance Document/Evidence/Governance/request-coverage tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated workspace-switch/linking behavior, PostgreSQL relationship/activity persistence and responsive browser verification. No source push, deployment, migration or production operation performed.
