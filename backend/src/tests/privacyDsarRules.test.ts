@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { isDsarWithinSla } from '../services/privacyDsarRules.js';
+import { assertDsarLifecycleTransition, isDsarWithinSla } from '../services/privacyDsarRules.js';
 
 test('open DSAR SLA uses an inclusive UTC due-date boundary', () => {
   assert.equal(isDsarWithinSla('2026-12-03T00:00:00.000Z', null, new Date('2026-12-03T23:59:59.999Z')), true);
@@ -24,4 +24,29 @@ test('DSAR intake owns lifecycle, completion and SLA outcomes', () => {
   assert.doesNotMatch(create, /input\.slaCompliant|input\.completionDate/);
   assert.match(routes, /Object\.hasOwn\(req\.body, 'slaCompliant'\)/);
   assert.doesNotMatch(modal, /slaCompliant:/);
+});
+
+test('DSAR lifecycle permits only reviewed forward transitions', () => {
+  assert.deepEqual(assertDsarLifecycleTransition('submitted', 'start', []), []);
+  assert.deepEqual(assertDsarLifecycleTransition('in_progress', 'complete', ['EV-001', 'https://evidence.example/review']), ['EV-001', 'https://evidence.example/review']);
+  assert.throws(() => assertDsarLifecycleTransition('submitted', 'complete', ['EV-001']), /Only in-progress/);
+  assert.throws(() => assertDsarLifecycleTransition('completed', 'start', []), /Only submitted/);
+});
+
+test('DSAR completion requires bounded unique evidence references', () => {
+  assert.throws(() => assertDsarLifecycleTransition('in_progress', 'complete', []), /between 1 and 20/);
+  assert.throws(() => assertDsarLifecycleTransition('in_progress', 'complete', ['EV-001', 'EV-001']), /unique/);
+  assert.throws(() => assertDsarLifecycleTransition('in_progress', 'complete', ['x'.repeat(501)]), /2 and 500/);
+});
+
+test('DSAR transition is row locked and owns completion outcomes', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const transition = repository.slice(repository.indexOf('export async function transitionDsarRecord'), repository.indexOf('export async function createPrivacyBreachRecord'));
+  assert.match(transition, /BEGIN/);
+  assert.match(transition, /workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(transition, /assertDsarLifecycleTransition/);
+  assert.match(transition, /completionDate = action === 'complete' \? new Date\(\)\.toISOString\(\) : null/);
+  assert.match(transition, /isDsarWithinSla\(String\(current\.due_date\), completionDate\)/);
+  assert.match(transition, /COMMIT/);
+  assert.match(transition, /ROLLBACK/);
 });

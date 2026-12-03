@@ -126,6 +126,21 @@ test('DSAR intake is persisted, permission protected and validated', () => {
   assert.match(modal, /Request ID, request type, data subject, owner, and due date are required/);
 });
 
+test('DSAR lifecycle is permission protected, reviewed and evidence backed', () => {
+  const routes = read('src/routes/privacy.ts');
+  const api = read('../frontend/src/lib/api.ts');
+  const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
+  assert.match(routes, /router\.post\('\/dsars\/:id\/transition', requirePermission\('Users', 'edit'\)/);
+  assert.match(routes, /transitionDsarRecord\(getWorkspaceId\(req\), req\.params\.id, action, req\.body\?\.evidence\)/);
+  assert.match(routes, /targetType: 'privacy_dsar'/);
+  assert.match(api, /transitionDsarEntry[\s\S]*apiCall[\s\S]*\/privacy\/dsars\/\$\{encodeURIComponent\(id\)\}\/transition/);
+  assert.match(page, /openDsarTransition\(item, item\.status === 'submitted' \? 'start' : 'complete'\)/);
+  assert.match(page, /At least one evidence reference is required to complete a DSAR/);
+  assert.match(page, /Completion time and SLA outcome are calculated by the server/);
+  assert.match(page, /References metadata only; this does not upload or verify a binary attachment/);
+  assert.match(page, /I confirm this lifecycle change reflects the reviewed request record/);
+});
+
 test('privacy breach intake records facts without claiming notification delivery', () => {
   const routes = read('src/routes/privacy.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');

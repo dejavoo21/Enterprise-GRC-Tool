@@ -1332,6 +1332,14 @@ export async function createDsarEntry(payload: Partial<DsarRecord>): Promise<Dsa
   return result.data;
 }
 
+export async function transitionDsarEntry(id: string, action: 'start' | 'complete', evidence: string[] = []): Promise<DsarRecord> {
+  const result = await apiCall<{ data: DsarRecord; error: null }>(
+    `${API_BASE}/privacy/dsars/${encodeURIComponent(id)}/transition`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, evidence }) },
+  );
+  return result.data;
+}
+
 export async function createPrivacyBreachEntry(payload: Partial<PrivacyBreachRecord>): Promise<PrivacyBreachRecord> {
   const result = await apiCall<{ data: PrivacyBreachRecord; error: null }>(
     `${API_BASE}/privacy/breaches`,

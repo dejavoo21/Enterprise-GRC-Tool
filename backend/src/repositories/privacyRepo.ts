@@ -1,7 +1,7 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
-import { isDsarWithinSla } from '../services/privacyDsarRules.js';
+import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import type {
   ConsentRecord,
@@ -607,6 +607,38 @@ export async function createDsarRecord(workspaceId: string, input: Partial<DsarR
     [generateId('dsar'), workspaceId, input.requestId, input.requestType, input.dataSubject, input.submissionDate || new Date().toISOString(), dueDate, 'submitted', input.owner || '', JSON.stringify(input.evidence || []), null, isDsarWithinSla(dueDate)],
   );
   return mapDsar(result.rows[0] as Row);
+}
+export async function transitionDsarRecord(workspaceId: string, id: string, action: DsarLifecycleAction, evidence: unknown) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query(
+      'SELECT * FROM privacy_dsars WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, id],
+    );
+    if (!currentResult.rowCount) throw new Error('DSAR is unavailable in this workspace.');
+    const current = currentResult.rows[0] as Row;
+    const reviewedEvidence = assertDsarLifecycleTransition(String(current.status), action, evidence);
+    const completionDate = action === 'complete' ? new Date().toISOString() : null;
+    const result = await client.query(
+      `UPDATE privacy_dsars
+       SET status=$3,
+           evidence=CASE WHEN $3='completed' THEN $4::jsonb ELSE evidence END,
+           completion_date=$5,
+           sla_compliant=CASE WHEN $3='completed' THEN $6 ELSE sla_compliant END,
+           updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2
+       RETURNING *`,
+      [workspaceId, id, action === 'complete' ? 'completed' : 'in_progress', JSON.stringify(reviewedEvidence), completionDate, completionDate ? isDsarWithinSla(String(current.due_date), completionDate) : Boolean(current.sla_compliant)],
+    );
+    await client.query('COMMIT');
+    return mapDsar(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 export async function createPrivacyBreachRecord(workspaceId: string, input: Partial<PrivacyBreachRecord>) {
   const result = await query(
