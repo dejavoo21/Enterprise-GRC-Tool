@@ -19,6 +19,7 @@ import type { EsgReportType } from '../types/esg.js';
 import { validateEsgInput } from '../services/esgValidation.js';
 import { EsgEnvironmentalValidationError } from '../services/esgEnvironmentalRules.js';
 import { EsgCarbonValidationError } from '../services/esgCarbonRules.js';
+import { EsgMetricValidationError } from '../services/esgMetricRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -104,7 +105,8 @@ router.post('/social-metrics', requirePermission('Reports', 'create'), validateE
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_SOCIAL_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create social metric' } });
+    const validation = error instanceof EsgMetricValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_SOCIAL_CREATE_FAILED', message: validation ? error.message : 'Failed to create social metric' } });
   }
 });
 
@@ -124,7 +126,8 @@ router.post('/governance-metrics', requirePermission('Reports', 'create'), valid
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_GOVERNANCE_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create governance metric' } });
+    const validation = error instanceof EsgMetricValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_GOVERNANCE_CREATE_FAILED', message: validation ? error.message : 'Failed to create governance metric' } });
   }
 });
 

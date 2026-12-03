@@ -22,6 +22,7 @@ import type {
 } from '../types/esg.js';
 import { normalizeEnvironmentalMetricIntake } from '../services/esgEnvironmentalRules.js';
 import { normalizeCarbonIntake } from '../services/esgCarbonRules.js';
+import { normalizeGovernanceMetricIntake, normalizeSocialMetricIntake } from '../services/esgMetricRules.js';
 
 type Row = Record<string, unknown>;
 
@@ -349,23 +350,24 @@ export async function listSocialMetrics(workspaceId: string) {
 }
 
 export async function createSocialMetric(workspaceId: string, input: Partial<SocialMetricRecord>) {
+  const reviewed = normalizeSocialMetricIntake(input);
   const result = await query(
     `INSERT INTO esg_social_metrics
      (id, workspace_id, metric_name, category, current_value, target_value, unit, owner, business_unit, status, trend)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      RETURNING *`,
     [
-      input.id || generateId('esgsoc'),
+      generateId('esgsoc'),
       workspaceId,
-      input.metricName,
-      input.category,
-      input.currentValue,
-      input.targetValue,
-      input.unit,
-      input.owner,
-      input.businessUnit,
-      input.status,
-      input.trend,
+      reviewed.metricName,
+      reviewed.category,
+      reviewed.currentValue,
+      reviewed.targetValue,
+      reviewed.unit,
+      reviewed.owner,
+      reviewed.businessUnit,
+      reviewed.status,
+      reviewed.trend,
     ],
   );
   return mapSocialMetric(result.rows[0] as Row);
@@ -377,22 +379,23 @@ export async function listGovernanceMetrics(workspaceId: string) {
 }
 
 export async function createGovernanceMetric(workspaceId: string, input: Partial<GovernanceMetricRecord>) {
+  const reviewed = normalizeGovernanceMetricIntake(input);
   const result = await query(
     `INSERT INTO esg_governance_metrics
      (id, workspace_id, metric_name, category, current_value, target_value, unit, owner, status, trend)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
     [
-      input.id || generateId('esggov'),
+      generateId('esggov'),
       workspaceId,
-      input.metricName,
-      input.category,
-      input.currentValue,
-      input.targetValue,
-      input.unit,
-      input.owner,
-      input.status,
-      input.trend,
+      reviewed.metricName,
+      reviewed.category,
+      reviewed.currentValue,
+      reviewed.targetValue,
+      reviewed.unit,
+      reviewed.owner,
+      reviewed.status,
+      reviewed.trend,
     ],
   );
   return mapGovernanceMetric(result.rows[0] as Row);
