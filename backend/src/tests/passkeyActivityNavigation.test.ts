@@ -16,7 +16,10 @@ test('passkey activity opens only a matching current-user credential', () => {
   assert.match(page, /clearPasskeyIntent\(\); requestConfirmation/);
 });
 
-test('aggregate session activity remains ledger-only', () => {
+test('aggregate session activity opens the account session section without a record ID', () => {
   const resolver = read('frontend/src/lib/activityTarget.ts');
-  assert.doesNotMatch(resolver, /targetType === 'session'/);
+  const page = read('frontend/src/pages/AdminSecuritySettings.tsx');
+  assert.match(resolver, /targetType === 'session'.*target\('admin-security-settings', 'Open Active Sessions', 'section=sessions'\)/);
+  assert.match(page, /sessionsRequested = searchParams\.get\('section'\) === 'sessions'/);
+  assert.match(page, /ledger event does not identify an individual session/);
 });

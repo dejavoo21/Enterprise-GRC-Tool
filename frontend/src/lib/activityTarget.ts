@@ -95,6 +95,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'workspace_membership') return target('workspace-management', 'Open Workspace Access', id ? `record=${id}` : undefined);
   if (entry.targetType === 'delegation') return target('group-governance', 'Open Delegated Access', id ? `delegation=${id}` : undefined);
   if (entry.targetType === 'passkey') return target('admin-authentication', 'Open Passkey', id ? `passkey=${id}` : undefined);
+  if (entry.targetType === 'session') return target('admin-security-settings', 'Open Active Sessions', 'section=sessions');
   if (entry.targetType === 'enterprise_relationship') return target('relationships', 'Open Relationship', id ? `record=${id}` : undefined);
   if (aiLabels[entry.targetType]) return target('ai-governance', aiLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (privacyLabels[entry.targetType]) return target('privacy-data-governance', privacyLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);

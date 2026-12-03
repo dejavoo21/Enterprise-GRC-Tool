@@ -28,12 +28,12 @@ test('all statically emitted activity targets are actionable or explicitly ledge
     for (const match of labels[1].matchAll(/^\s*([a-z0-9_]+):/gm)) actionable.add(match[1]);
   }
 
-  const ledgerOnly = new Set(['session']);
+  const ledgerOnly = new Set<string>();
   assert.deepEqual([...emitted].filter((type) => !actionable.has(type) && !ledgerOnly.has(type)).sort(), []);
   assert.deepEqual([...ledgerOnly].filter((type) => !emitted.has(type)).sort(), []);
 });
 
-test('ledger-only session activity does not claim an exact record target', () => {
+test('aggregate session activity is actionable without claiming an exact record target', () => {
   const root = resolve(process.cwd(), '..');
   const sources = [
     readFileSync(join(root, 'backend', 'src', 'middleware', 'authMiddleware.ts'), 'utf8'),
@@ -42,4 +42,11 @@ test('ledger-only session activity does not claim an exact record target', () =>
   const sessionEvents = [...sources.matchAll(/\{[\s\S]{0,220}?targetType:\s*'session'[\s\S]{0,220}?\}/g)].map((match) => match[0]);
   assert.equal(sessionEvents.length, 5);
   for (const event of sessionEvents) assert.doesNotMatch(event, /targetId\s*:/);
+
+  const resolver = readFileSync(join(root, 'frontend', 'src', 'lib', 'activityTarget.ts'), 'utf8');
+  const page = readFileSync(join(root, 'frontend', 'src', 'pages', 'AdminSecuritySettings.tsx'), 'utf8');
+  assert.match(resolver, /targetType === 'session'.*'admin-security-settings'.*'section=sessions'/);
+  assert.match(page, /sessionsRequested = searchParams\.get\('section'\) === 'sessions'/);
+  assert.match(page, /sessionsSectionRef\.current\?\.focus\(\)/);
+  assert.match(page, /does not identify an individual session/);
 });

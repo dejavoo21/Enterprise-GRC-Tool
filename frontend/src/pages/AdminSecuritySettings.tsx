@@ -43,6 +43,7 @@ type SecurityConfirmation =
 export function AdminSecuritySettings() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedPasskeyId = searchParams.get('passkey')?.trim() || '';
+  const sessionsRequested = searchParams.get('section') === 'sessions';
   const { token, refreshAuth, logout } = useAuth();
   const [settings, setSettings] = useState<SecuritySettingsResponse | null>(null);
   const [mfaSetup, setMfaSetup] = useState<MfaSetupResponse | null>(null);
@@ -59,6 +60,7 @@ export function AdminSecuritySettings() {
   const [confirmation, setConfirmation] = useState<SecurityConfirmation | null>(null);
   const mutationLock = useRef(false);
   const requestedPasskeyRef = useRef<HTMLDivElement | null>(null);
+  const sessionsSectionRef = useRef<HTMLDivElement | null>(null);
 
   const clearPasskeyIntent = useCallback(() => {
     if (!requestedPasskeyId) return;
@@ -66,6 +68,13 @@ export function AdminSecuritySettings() {
     next.delete('passkey');
     setSearchParams(next, { replace: true });
   }, [requestedPasskeyId, searchParams, setSearchParams]);
+
+  const clearSessionsIntent = useCallback(() => {
+    if (!sessionsRequested) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('section');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, sessionsRequested, setSearchParams]);
 
   const beginMutation = (key: string) => {
     if (mutationLock.current) return false;
@@ -120,6 +129,12 @@ export function AdminSecuritySettings() {
     requestedPasskeyRef.current?.scrollIntoView({ block: 'center' });
     requestedPasskeyRef.current?.focus();
   }, [requestedPasskey]);
+
+  useEffect(() => {
+    if (!sessionsRequested || loading) return;
+    sessionsSectionRef.current?.scrollIntoView({ block: 'center' });
+    sessionsSectionRef.current?.focus();
+  }, [loading, sessionsRequested]);
 
   const metrics = useMemo(() => {
     if (!settings) return [];
@@ -539,32 +554,40 @@ export function AdminSecuritySettings() {
         </div>
       </PageSectionCard>
 
-      <PageSectionCard title="Sessions" subtitle="Review active devices and revoke them in one action if needed.">
-        {settings.sessions.length > 0 ? (
-          <div style={{ display: 'grid', gap: theme.spacing[3] }}>
-            {settings.sessions.map((session) => (
-              <Card key={session.id} style={{ padding: theme.spacing[4], minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], flexWrap: 'wrap' }}>
-                  <div>
-                    <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold, color: theme.colors.text.main }}>
-                      {session.deviceName || 'Unknown device'} · {session.browserName || 'Unknown browser'}
+      <div
+        ref={sessionsSectionRef}
+        tabIndex={sessionsRequested ? -1 : undefined}
+        aria-current={sessionsRequested ? 'true' : undefined}
+        style={{ outline: sessionsRequested ? `2px solid ${theme.colors.primaryLight}` : undefined, borderRadius: theme.borderRadius.lg }}
+      >
+        <PageSectionCard title="Sessions" subtitle="Review active devices and revoke them in one action if needed.">
+          {sessionsRequested ? <Card role="status" style={{ padding: theme.spacing[3], marginBottom: theme.spacing[3] }}>This activity concerns session security for this account. The ledger event does not identify an individual session. <Button variant="ghost" onClick={clearSessionsIntent}>Return to security settings</Button></Card> : null}
+          {settings.sessions.length > 0 ? (
+            <div style={{ display: 'grid', gap: theme.spacing[3] }}>
+              {settings.sessions.map((session) => (
+                <Card key={session.id} style={{ padding: theme.spacing[4], minWidth: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold, color: theme.colors.text.main }}>
+                        {session.deviceName || 'Unknown device'} · {session.browserName || 'Unknown browser'}
+                      </div>
+                      <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
+                        {session.ipAddress || 'Unknown IP'} · Last seen {session.lastSeenAt ? new Date(session.lastSeenAt).toLocaleString() : 'Unknown'}
+                      </div>
                     </div>
-                    <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
-                      {session.ipAddress || 'Unknown IP'} · Last seen {session.lastSeenAt ? new Date(session.lastSeenAt).toLocaleString() : 'Unknown'}
-                    </div>
+                    <Badge variant="default" size="sm">{session.authMethod}</Badge>
                   </div>
-                  <Badge variant="default" size="sm">{session.authMethod}</Badge>
-                </div>
-              </Card>
-            ))}
-            <div>
-              <Button variant="danger" onClick={() => requestConfirmation({ kind: 'logout-all' })} disabled={busyKey === 'logout-all'}>{busyKey === 'logout-all' ? 'Revoking...' : 'Log out of all sessions'}</Button>
+                </Card>
+              ))}
+              <div>
+                <Button variant="danger" onClick={() => requestConfirmation({ kind: 'logout-all' })} disabled={busyKey === 'logout-all'}>{busyKey === 'logout-all' ? 'Revoking...' : 'Log out of all sessions'}</Button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <EmptyStatePanel title="No active sessions found" description="The current security profile did not return any live sessions." />
-        )}
-      </PageSectionCard>
+          ) : (
+            <EmptyStatePanel title="No active sessions found" description="The current security profile did not return any live sessions." />
+          )}
+        </PageSectionCard>
+      </div>
 
       <Modal
         accessibleDialog
