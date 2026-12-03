@@ -124,7 +124,7 @@ export async function generateDataProtectionSummary(
   }
 
   try {
-    frameworks = await frameworksRepo.getFrameworks({ isPrivacy: true });
+    frameworks = await frameworksRepo.getFrameworks({ isPrivacy: true }, workspaceId);
   } catch (error) {
     console.warn('Could not fetch privacy frameworks:', error);
   }
@@ -178,7 +178,7 @@ export async function answerDataProtectionQuestion(
   }
 
   try {
-    frameworks = await frameworksRepo.getFrameworks({ isPrivacy: true });
+    frameworks = await frameworksRepo.getFrameworks({ isPrivacy: true }, workspaceId);
   } catch (error) {
     console.warn('Could not fetch privacy frameworks:', error);
   }
@@ -252,7 +252,7 @@ export async function generateTrainingProposal(
   }
 
   try {
-    frameworks = await frameworksRepo.getFrameworks({});
+    frameworks = await frameworksRepo.getFrameworks({}, workspaceId);
   } catch (error) {
     console.warn('Could not fetch frameworks:', error);
   }
@@ -313,7 +313,7 @@ export async function answerTrainingEngagementQuestion(
   }
 
   try {
-    frameworks = await frameworksRepo.getFrameworks({});
+    frameworks = await frameworksRepo.getFrameworks({}, workspaceId);
   } catch (error) {
     console.warn('Could not fetch frameworks:', error);
   }
@@ -367,7 +367,7 @@ export async function generateBoardReportNarrative(
   // Get workspace and framework context
   let frameworks: Framework[] = [];
   try {
-    frameworks = await frameworksRepo.getFrameworks({});
+    frameworks = await frameworksRepo.getFrameworks({}, data.workspaceId);
   } catch (error) {
     console.warn('Could not fetch frameworks:', error);
   }

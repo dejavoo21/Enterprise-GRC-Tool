@@ -44,7 +44,7 @@ router.get('/:id/proposal', async (req, res) => {
 
     // Fetch frameworks
     const frameworkCodes = await trainingEngagementsRepo.getEngagementFrameworks(id);
-    const allFrameworks = await frameworksRepo.getFrameworks();
+    const allFrameworks = await frameworksRepo.getFrameworks({}, workspaceId);
     const frameworkNames = frameworkCodes.map(code => {
       const fw = allFrameworks.find(f => f.code === code);
       return fw ? fw.name : code;
@@ -131,7 +131,7 @@ router.post('/:id/ask', async (req, res) => {
 
     // Fetch frameworks
     const frameworkCodes = await trainingEngagementsRepo.getEngagementFrameworks(id);
-    const allFrameworks = await frameworksRepo.getFrameworks();
+    const allFrameworks = await frameworksRepo.getFrameworks({}, workspaceId);
     const frameworkNames = frameworkCodes.map(code => {
       const fw = allFrameworks.find(f => f.code === code);
       return fw ? fw.name : code;

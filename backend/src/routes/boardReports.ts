@@ -14,7 +14,7 @@ const router = Router();
  */
 export async function buildBoardReportData(workspaceId: string): Promise<BoardReportData> {
   // 1. Get default frameworks
-  const frameworks = await frameworksRepo.getFrameworks({ isDefault: true });
+  const frameworks = await frameworksRepo.getFrameworks({ isDefault: true }, workspaceId);
 
   // 2. Build framework summaries
   const frameworkSummaries: BoardFrameworkSummary[] = [];
@@ -233,8 +233,8 @@ export async function buildBoardReportData(workspaceId: string): Promise<BoardRe
   };
 
   // 6. Build AI & Privacy summary
-  const aiHealthcareFrameworks = await frameworksRepo.getFrameworks({ isAiHealthcare: true });
-  const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true });
+  const aiHealthcareFrameworks = await frameworksRepo.getFrameworks({ isAiHealthcare: true }, workspaceId);
+  const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true }, workspaceId);
 
   const aiPrivacySummary: BoardAiPrivacySummary = {
     aiHealthcareSummary: aiHealthcareFrameworks.length > 0

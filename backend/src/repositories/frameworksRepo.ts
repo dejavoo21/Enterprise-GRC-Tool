@@ -92,17 +92,17 @@ function buildFrameworkAggregationQuery(
       ON cm.framework = f.code
     LEFT JOIN controls c
       ON c.id = cm.control_id
-     AND ($${workspaceParamIndex}::text IS NULL OR c.workspace_id = $${workspaceParamIndex})
+     AND c.workspace_id = $${workspaceParamIndex}
     LEFT JOIN risk_control_links rcl
       ON rcl.control_id = c.id
     LEFT JOIN risks r
       ON r.id = rcl.risk_id
-     AND ($${workspaceParamIndex}::text IS NULL OR r.workspace_id = $${workspaceParamIndex})
+     AND r.workspace_id = $${workspaceParamIndex}
     LEFT JOIN evidence e
-      ON ($${workspaceParamIndex}::text IS NULL OR e.workspace_id = $${workspaceParamIndex})
+      ON e.workspace_id = $${workspaceParamIndex}
      AND (e.control_id = c.id OR e.risk_id = r.id)
     LEFT JOIN readiness_areas ra
-      ON ($${workspaceParamIndex}::text IS NULL OR ra.workspace_id = $${workspaceParamIndex})
+      ON ra.workspace_id = $${workspaceParamIndex}
      AND (ra.framework = f.code OR ra.framework = f.name)
     ${whereClause}
     GROUP BY f.id

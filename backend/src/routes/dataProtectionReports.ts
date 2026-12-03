@@ -58,7 +58,7 @@ router.get('/overview', async (req, res) => {
     const workspaceId = getWorkspaceId(req);
 
     // 1. Get all privacy-related frameworks (is_privacy = true)
-    const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true });
+    const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true }, workspaceId);
     const privacyFrameworkCodes = privacyFrameworks.map(f => f.code);
 
     if (privacyFrameworkCodes.length === 0) {
@@ -235,7 +235,7 @@ router.get('/summary', async (req, res) => {
     const workspaceId = getWorkspaceId(req);
 
     // Get privacy frameworks
-    const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true });
+    const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true }, workspaceId);
     const privacyFrameworkCodes = privacyFrameworks.map(f => f.code);
 
     if (privacyFrameworkCodes.length === 0) {
@@ -322,7 +322,7 @@ router.get('/frameworks', async (req, res) => {
     const workspaceId = getWorkspaceId(req);
 
     // Get privacy frameworks
-    const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true });
+    const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true }, workspaceId);
     const privacyFrameworkCodes = privacyFrameworks.map(f => f.code);
 
     if (privacyFrameworkCodes.length === 0) {
@@ -414,7 +414,7 @@ router.get('/frameworks', async (req, res) => {
 
 // Helper function to get full report for AI context
 async function getReportForAI(workspaceId: string): Promise<DataProtectionOverviewReport> {
-  const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true });
+  const privacyFrameworks = await frameworksRepo.getFrameworks({ isPrivacy: true }, workspaceId);
   const privacyFrameworkCodes = privacyFrameworks.map(f => f.code);
 
   if (privacyFrameworkCodes.length === 0) {
