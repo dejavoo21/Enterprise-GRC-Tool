@@ -60,9 +60,9 @@ test('control register ignores stale filtered responses', () => {
   const page = read('../frontend/src/pages/Controls.tsx');
   assert.match(page, /const controlRequestSequence = useRef\(0\)/);
   assert.match(page, /const sequence = \+\+controlRequestSequence\.current/);
-  assert.match(page, /sequence === controlRequestSequence\.current\) setControls/);
-  assert.match(page, /sequence === controlRequestSequence\.current\) setError/);
-  assert.match(page, /sequence === controlRequestSequence\.current\) setLoading\(false\)/);
+  assert.match(page, /sequence === controlRequestSequence\.current && workspaceId === currentWorkspaceIdRef\.current\) \{ setControls/);
+  assert.match(page, /sequence === controlRequestSequence\.current && workspaceId === currentWorkspaceIdRef\.current\) setError/);
+  assert.match(page, /sequence === controlRequestSequence\.current && workspaceId === currentWorkspaceIdRef\.current\) setLoading\(false\)/);
   assert.match(page, /return \(\) => \{ sequenceRef\.current\+\+; \}/);
 });
 

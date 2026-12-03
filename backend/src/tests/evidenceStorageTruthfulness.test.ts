@@ -31,8 +31,11 @@ test('governance document locations use the same safe external-reference policy'
 test('governance document relationships use accessible dialogs and truthful failure handling', async () => {
   const page = await read('frontend/src/pages/GovernanceDocuments.tsx');
   assert.match(page, /<Modal accessibleDialog/);
-  assert.match(page, /!createResponse\.ok \|\| createResult\.error/);
-  assert.match(page, /!response\.ok \|\| result\.error/);
+  assert.match(page, /handleLinkControl[\s\S]*if \(createResult\.error\) throw new Error[\s\S]*if \(result\.error\) throw new Error/);
+  assert.match(page, /handleUnlinkControl[\s\S]*if \(result\.error\) throw new Error/);
+  assert.match(page, /handleLinkCourse[\s\S]*if \(createResult\.error\) throw new Error[\s\S]*if \(result\.error\) throw new Error/);
+  assert.match(page, /handleUnlinkCourse[\s\S]*if \(result\.error\) throw new Error/);
+  assert.match(page, /relationshipErrorMessage\(err,/);
   assert.match(page, /controlActionError/);
   assert.match(page, /courseActionError/);
   assert.match(page, /role="alert"/);
