@@ -26,7 +26,8 @@ test('treatment approval is separated from ordinary editing and requires indepen
   assert.match(routes,/submit-approval'[\s\S]*requirePermission\('Risks','edit'\)/);
   assert.match(routes,/approval-decision'[\s\S]*requirePermission\('Risks','approve'\)/);
   assert.match(repository,/SELECT \* FROM risk_treatment_plans WHERE id=\$1 AND workspace_id=\$2 FOR UPDATE/);
-  assert.match(repository,/previous\.createdBy && previous\.createdBy === actorId/);
+  assert.match(repository,/if \(!previous\.createdBy\)[\s\S]*INDEPENDENT_REVIEW_REQUIRED/);
+  assert.match(repository,/previous\.createdBy === actorId/);
   assert.doesNotMatch(modal,/<select value=\{form\.approvalStatus\}/);
   assert.match(workspace,/Submit for approval/);
   assert.match(workspace,/The treatment creator cannot decide their own submission/);

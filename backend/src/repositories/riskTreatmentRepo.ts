@@ -87,7 +87,8 @@ export async function changeApproval(workspaceId: string, id: string, next: 'pen
       if (previous.status !== 'under_review') throw Object.assign(new Error('Move the treatment to Under Review before submitting it for approval.'), { code:'INVALID_TRANSITION' });
     } else {
       if (previous.approvalStatus !== 'pending_approval') throw Object.assign(new Error('Only a pending treatment approval can be decided.'), { code:'INVALID_TRANSITION' });
-      if (previous.createdBy && previous.createdBy === actorId) throw Object.assign(new Error('The treatment creator cannot approve or reject their own plan.'), { code:'INDEPENDENT_REVIEW_REQUIRED' });
+      if (!previous.createdBy) throw Object.assign(new Error('Independent approval requires recorded treatment creator provenance.'), { code:'INDEPENDENT_REVIEW_REQUIRED' });
+      if (previous.createdBy === actorId) throw Object.assign(new Error('The treatment creator cannot approve or reject their own plan.'), { code:'INDEPENDENT_REVIEW_REQUIRED' });
     }
     await client.query('UPDATE risk_treatment_plans SET approval_status=$3,updated_at=NOW() WHERE id=$1 AND workspace_id=$2', [id, workspaceId, next]);
     await client.query('COMMIT');
