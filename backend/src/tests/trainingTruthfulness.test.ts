@@ -77,6 +77,8 @@ test('training KPI and engagement views reject stale workspace responses', () =>
   assert.match(kpis, /setSelectedEngagementId\(''\)/);
   assert.match(kpis, /setIsModalOpen\(false\)/);
   assert.match(kpis, /\[currentWorkspace\.id\]/);
+  assert.match(kpis, /import \{ apiCall, API_BASE \} from '\.\.\/lib\/api'/);
+  assert.doesNotMatch(kpis, /const API_BASE = '\/api\/v1'/);
   assert.match(engagements, /setSelectedEngagement\(null\)/);
   assert.match(engagements, /\[currentWorkspace\.id, fetchData\]/);
 });

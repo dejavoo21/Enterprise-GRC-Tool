@@ -3,7 +3,7 @@ import { theme } from '../theme';
 import { PageHeader, Card, Badge, Button, Modal } from '../components';
 import { DataTable } from '../components/DataTable';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { apiCall } from '../lib/api';
+import { apiCall, API_BASE } from '../lib/api';
 import type {
   KpiDefinition,
   KpiSnapshot,
@@ -13,8 +13,6 @@ import type {
   TrainingEngagement,
 } from '../types/trainingPractice';
 import { KPI_CATEGORY_LABELS } from '../types/trainingPractice';
-
-const API_BASE = '/api/v1';
 
 // Extended summary type with id for DataTable
 interface KpiSummaryRow extends KpiSummary {
