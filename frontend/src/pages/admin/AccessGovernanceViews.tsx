@@ -843,6 +843,8 @@ export function TeamAccessGovernancePage() {
 }
 function TeamAccessContent() {
   const { state, actions, loading, error } = useAccessGovernanceStore();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedAccessRequestId = searchParams.get('request') || '';
   const [requestFilter, setRequestFilter] = useState('');
   const [requestStatus, setRequestStatus] = useState('');
   const [requestRole, setRequestRole] = useState('');
@@ -864,6 +866,19 @@ function TeamAccessContent() {
     run: (stepUpToken?: string) => Promise<void> | void;
     title: string; description: string;
   } | null>(null);
+  const clearRequestedAccessRequest = () => {
+    if (!requestedAccessRequestId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('request');
+    setSearchParams(next, { replace: true });
+  };
+  useEffect(() => {
+    if (!requestedAccessRequestId || loading) return;
+    const requested = state.accessRequests.find((request) => request.id === requestedAccessRequestId);
+    if (!requested) return;
+    setRequestFilter(''); setRequestStatus(''); setRequestRole(''); setRequestWorkspace(''); setRequestFrom(''); setRequestTo('');
+    setSelectedRequest(requested);
+  }, [loading, requestedAccessRequestId, state.accessRequests]);
   const selectedUser = state.users.find(user => user.id === (selectedUserId || state.users[0]?.id)) || null;
   const selectedUserConflicts = state.sodConflicts.filter(conflict => conflict.userId === (editingUser?.id || selectedUser?.id)).map(conflict => conflict.ruleTitle);
   const runAction = async (operation: () => Promise<void>) => {
@@ -887,6 +902,7 @@ function TeamAccessContent() {
     <AdminHero title="Team Access" description="Manage user access, review requests, enforce MFA, and maintain an audit-ready governance trail." chips={['User Management','Access Requests','MFA Enforcement','Audit Ready']} action={<Button variant="outline" disabled={loading} onClick={() => void actions.resetAll()}>Refresh</Button>} />
     <AdminMetrics metrics={requestMetrics} />
     {(error || actionError) && <AdminNotice error>{error || actionError}</AdminNotice>}
+    {requestedAccessRequestId && !loading && !state.accessRequests.some((request) => request.id === requestedAccessRequestId) ? <AdminNotice error>The requested access request is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
     <div className="adminSplit">
       <div className="adminStack">
         <AdminCard title="Access Requests Queue" description="Review the business reason, role and scope before making a decision." action={<Badge size="sm" variant="warning">{filteredRequests.length} requests</Badge>}>
@@ -898,7 +914,7 @@ function TeamAccessContent() {
           <div className="adminTableScroll" role="region" aria-label="Access requests" tabIndex={0}><table className="adminTable"><thead><tr>{['Requester / Workspace','Role / Reason','Status / Reviewer','Date','Action'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{filteredRequests.map(request => <tr key={request.id}>
             <td><strong>{request.requesterName}</strong><div className="adminHelp">{request.requesterEmail}</div><div className="adminHelp">{request.requestedWorkspace}</div></td>
             <td><Badge size="sm" variant={roleBadgeVariant(request.requestedRoleId)}>{request.requestedRoleName}</Badge><p className="adminHelp">{request.businessReason}</p></td>
-            <td><Badge size="sm" variant={statusBadgeVariant(request.status)}>{request.status.replaceAll('_',' ')}</Badge><div className="adminHelp">{request.reviewer || 'Unassigned'}</div></td><td>{formatDateTime(request.requestDate)}</td><td><Button size="sm" variant="outline" onClick={() => setSelectedRequest(request)}>Review</Button></td>
+             <td><Badge size="sm" variant={statusBadgeVariant(request.status)}>{request.status.replaceAll('_',' ')}</Badge><div className="adminHelp">{request.reviewer || 'Unassigned'}</div></td><td>{formatDateTime(request.requestDate)}</td><td><Button size="sm" variant="outline" onClick={() => { clearRequestedAccessRequest(); setSelectedRequest(request); }}>Review</Button></td>
           </tr>)}{!filteredRequests.length && <tr><td colSpan={5} className="adminEmpty">{loading ? 'Loading requests...' : error ? 'Requests are unavailable.' : 'No access requests match these filters.'}</td></tr>}</tbody></table></div>
         </AdminCard>
         <AdminCard title="User Access Management" description="Select a user to inspect access, review findings and perform governed actions." action={<Badge size="sm">{filteredUsers.length} users</Badge>}>
@@ -931,7 +947,7 @@ function TeamAccessContent() {
         busy={busy}
         error={actionError}
         roles={state.roles}
-        onClose={() => { if (!busy && !actionLock.current) setSelectedRequest(null); }}
+        onClose={() => { if (!busy && !actionLock.current) { clearRequestedAccessRequest(); setSelectedRequest(null); } }}
         onSubmit={({ requestId, nextStatus, notes, assignedRoleId }) => {
           const run = async (stepUpToken?: string) => {
             await actions.updateAccessRequest(requestId, nextStatus, 'Security Office', notes, assignedRoleId, stepUpToken);

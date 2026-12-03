@@ -11,6 +11,15 @@ test('access review activity resolves to the canonical exact-record route', () =
   assert.match(resolver, /targetType === 'access_review'[\s\S]*access-review[\s\S]*record=/);
 });
 
+test('access request activity resolves to the governed request review', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+  const page = read('frontend/src/pages/admin/AccessGovernanceViews.tsx');
+  assert.match(resolver, /targetType === 'access_request'[\s\S]*admin-users[\s\S]*request=/);
+  assert.match(page, /state\.accessRequests\.find\(\(request\) => request\.id === requestedAccessRequestId\)/);
+  assert.match(page, /requested access request is unavailable in this workspace or outside your permitted scope/);
+  assert.match(page, /clearRequestedAccessRequest\(\)/);
+});
+
 test('access governance state rejects stale workspace responses', () => {
   const store = read('frontend/src/lib/accessGovernanceStore.ts');
   assert.match(store, /requestedWorkspaceId !== activeWorkspaceIdRef\.current/);
