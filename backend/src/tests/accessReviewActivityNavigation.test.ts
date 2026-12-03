@@ -29,6 +29,15 @@ test('user activity resolves to the guarded Team Access detail', () => {
   assert.match(page, /requested user is unavailable in this workspace or outside your permitted scope/);
 });
 
+test('role activity resolves to the guarded Role Management card', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+  const page = read('frontend/src/pages/admin/AccessGovernanceViews.tsx');
+  assert.match(resolver, /targetType === 'role'[\s\S]*admin-roles[\s\S]*record=/);
+  assert.match(page, /state\.roles\.find\(\(role\) => role\.id === requestedRoleId\)/);
+  assert.match(page, /data-admin-role=\{role\.id\}/);
+  assert.match(page, /requested role is unavailable in this workspace or outside your permitted scope/);
+});
+
 test('access governance state rejects stale workspace responses', () => {
   const store = read('frontend/src/lib/accessGovernanceStore.ts');
   assert.match(store, /requestedWorkspaceId !== activeWorkspaceIdRef\.current/);

@@ -334,7 +334,9 @@ export function PermissionMatrixPage() {
 }
 
 export function RoleManagementPage() {
-  const { state, actions, constants } = useAccessGovernanceStore();
+  const { state, actions, constants, loading } = useAccessGovernanceStore();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedRoleId = searchParams.get('record') || '';
   const [search, setSearch] = useState('');
   const [roleName, setRoleName] = useState('');
   const [roleDescription, setRoleDescription] = useState('');
@@ -348,6 +350,21 @@ export function RoleManagementPage() {
   const [assignmentError, setAssignmentError] = useState('');
   const roleMutationLock = useRef(false);
   const assignmentLock = useRef(false);
+
+  const clearRequestedRole = () => {
+    if (!requestedRoleId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    setSearchParams(next, { replace: true });
+  };
+  useEffect(() => {
+    if (!requestedRoleId || loading) return;
+    const requested = state.roles.find((role) => role.id === requestedRoleId);
+    if (!requested) return;
+    setSearch('');
+    const frame = requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-admin-role="${requested.id}"]`)?.focus({ preventScroll: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [loading, requestedRoleId, state.roles]);
 
   const filteredRoles = state.roles.filter((role) => role.name.toLowerCase().includes(search.toLowerCase()) || role.description.toLowerCase().includes(search.toLowerCase()));
   const customRoles = state.roles.filter((role) => !role.isDefault).length;
@@ -418,31 +435,34 @@ export function RoleManagementPage() {
       <SummaryMetricStrip metrics={metrics} />
 
       {roleFeedback ? <AdminNotice error={roleFeedback.error}>{roleFeedback.message}</AdminNotice> : null}
+      {requestedRoleId && !loading && !state.roles.some((role) => role.id === requestedRoleId) ? <AdminNotice error>The requested role is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: theme.spacing[4] }}>
         <PageSectionCard title="Role Catalogue" subtitle="Review current roles, their assignment counts, and conflict posture.">
           <div style={{ display: 'grid', gap: theme.spacing[3] }}>
-            <label style={{ display: 'grid', gap: theme.spacing[1] }}>Search roles<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Role name or description" style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
+            <label style={{ display: 'grid', gap: theme.spacing[1] }}>Search roles<input type="search" value={search} onChange={(event) => { clearRequestedRole(); setSearch(event.target.value); }} placeholder="Role name or description" style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
             {filteredRoles.map((role) => {
               const permissionCount = constants.PERMISSION_MODULES.reduce((sum, moduleName) => {
                 return sum + constants.PERMISSION_ACTIONS.filter((action) => state.permissionMatrix[role.id]?.[moduleName]?.[action]).length;
               }, 0);
               const roleConflictCount = state.sodConflicts.filter((conflict) => conflict.roleId === role.id && !conflict.userId).length;
               return (
+                <div key={role.id} data-admin-role={role.id} tabIndex={role.id === requestedRoleId ? -1 : undefined} style={role.id === requestedRoleId ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2, borderRadius: theme.borderRadius.lg } : undefined}>
                 <RoleDetailCard
-                  key={role.id}
                   role={role}
                   privilegedConflictCount={roleConflictCount}
                   permissionCount={permissionCount}
                   busy={Boolean(busyRoleId)}
                   onDuplicate={() => {
+                    clearRequestedRole();
                     void runRoleMutation(role.id, async () => {
                       await actions.duplicateRole(role.id);
                       setRoleFeedback({ error: false, message: `${role.name} was duplicated. Review the new custom role before assigning users.` });
                     }, 'Unable to duplicate the role.');
                   }}
-                  onDisable={() => { setRoleFeedback(null); setPendingDisableRole(role); }}
+                  onDisable={() => { clearRequestedRole(); setRoleFeedback(null); setPendingDisableRole(role); }}
                 />
+                </div>
               );
             })}
           </div>
@@ -460,6 +480,7 @@ export function RoleManagementPage() {
                 variant="primary"
                 disabled={busyRoleId === 'new-role' || !roleName.trim() || !roleDescription.trim()}
                 onClick={() => void runRoleMutation('new-role', async () => {
+                   clearRequestedRole();
                   if (!roleName.trim()) return;
                   await actions.createRole(roleName.trim(), roleDescription.trim(), copyFrom);
                   setRoleFeedback({ error: false, message: `${roleName.trim()} was created from the selected role pattern.` });
