@@ -1,5 +1,5 @@
 import { generateId, pool, query } from '../db.js';
-import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
+import { assertDataClassificationTransition, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
 import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
@@ -408,7 +408,8 @@ function calculateClassificationRiskScore(classification: PrivacyClassification)
 }
 
 export async function createDataInventoryRecord(workspaceId: string, input: Partial<DataInventoryRecord>, actorId: string) {
-  const score = input.classificationRiskScore ?? calculateClassificationRiskScore(input.classification || 'Internal');
+  const reviewed = normalizeDataInventoryIntake(input);
+  const score = calculateClassificationRiskScore(reviewed.classification);
   const result = await query(
     `WITH inserted AS (
        INSERT INTO privacy_data_inventory
@@ -419,7 +420,7 @@ export async function createDataInventoryRecord(workspaceId: string, input: Part
        INSERT INTO privacy_data_classification_events(workspace_id,inventory_id,event_type,actor_id,new_classification,rationale,snapshot)
        SELECT workspace_id,id,'created',$25::uuid,classification,classification_rationale,to_jsonb(inserted) FROM inserted
      ) SELECT * FROM inserted`,
-    [generateId('pdi'), workspaceId, input.dataAssetId, input.dataAssetName, input.businessOwner, input.custodian, input.location, input.systemName, input.application, input.department, input.country, input.jurisdiction, input.dataCategory, input.sensitivityLevel, input.classification, input.retentionRequirement, input.legalBasis, input.status || 'planned', score, input.classificationScope, input.classificationRationale, JSON.stringify(input.linkedPolicyIds || []), JSON.stringify(input.linkedControlIds || []), JSON.stringify(input.linkedEvidenceIds || []), actorId],
+    [generateId('pdi'), workspaceId, reviewed.dataAssetId, reviewed.dataAssetName, reviewed.businessOwner, reviewed.custodian, reviewed.location, reviewed.systemName, reviewed.application, reviewed.department, reviewed.country, reviewed.jurisdiction, reviewed.dataCategory, reviewed.sensitivityLevel, reviewed.classification, reviewed.retentionRequirement, reviewed.legalBasis, reviewed.status, score, reviewed.classificationScope, reviewed.classificationRationale, JSON.stringify(reviewed.linkedPolicyIds), JSON.stringify(reviewed.linkedControlIds), JSON.stringify(reviewed.linkedEvidenceIds), actorId],
   );
   return mapInventory(result.rows[0] as Row);
 }

@@ -106,6 +106,7 @@ test('data inventory and RoPA entry use governed persisted workflows', () => {
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/data-inventory', requirePermission\('Reports', 'create'\)/);
   assert.match(routes, /router\.post\('\/ropa', requirePermission\('Reports', 'create'\)/);
+  assert.match(repository, /normalizeDataInventoryIntake\(input\)/);
   assert.match(repository, /normalizeRopaIntake\(input\)/);
   assert.match(routes, /required\.some\(\(field\) => !String\(req\.body\?\.\[field\]/);
   assert.match(page, /createDataInventoryEntry\(draft\)/);

@@ -31,6 +31,7 @@ import {
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
+import { PrivacyInventoryValidationError } from '../services/privacyClassificationRules.js';
 import { PrivacyConsentValidationError } from '../services/privacyConsentRules.js';
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
 import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
@@ -86,8 +87,11 @@ router.post('/data-inventory', requirePermission('Reports', 'create'), async (re
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    const status = error instanceof WorkspaceLinkValidationError ? 400 : 500;
-    res.status(status).json({ data: null, error: { code: status === 400 ? 'INVALID_WORKSPACE_LINK' : 'PRIVACY_INVENTORY_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create data inventory record' } });
+    const invalidLink = error instanceof WorkspaceLinkValidationError;
+    const validation = error instanceof PrivacyInventoryValidationError;
+    const status = invalidLink || validation ? 400 : 500;
+    const code = invalidLink ? 'INVALID_WORKSPACE_LINK' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_INVENTORY_CREATE_FAILED';
+    res.status(status).json({ data: null, error: { code, message: invalidLink || validation ? error.message : 'Failed to create data inventory record' } });
   }
 });
 
