@@ -9,6 +9,7 @@ import {
   canTransitionAwarenessCampaign,
   type AwarenessCampaignStatus,
 } from '../lib/trainingAssignmentLifecycle.js';
+import type { PoolClient } from 'pg';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -64,29 +65,43 @@ function rowToCourse(row: CourseRow, frameworkCodes: string[] = []): TrainingCou
 /**
  * Get framework codes for a course
  */
-async function getCourseFrameworks(courseId: string): Promise<string[]> {
-  const result = await pool.query(
+async function getCourseFrameworks(courseId: string, client: Pick<PoolClient, 'query'> = pool): Promise<string[]> {
+  const result = await client.query(
     'SELECT framework_code FROM training_course_frameworks WHERE course_id = $1',
     [courseId]
   );
   return result.rows.map(r => r.framework_code);
 }
 
-/**
- * Set framework codes for a course (replaces existing)
- */
-async function setCourseFrameworks(courseId: string, frameworkCodes: string[]): Promise<void> {
-  // Delete existing
-  await pool.query('DELETE FROM training_course_frameworks WHERE course_id = $1', [courseId]);
+function normalizeCourseFrameworkCodes(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('Framework codes must be an array.');
+  if (value.length > 50) throw new Error('No more than 50 frameworks may be linked.');
+  const codes = value.map((item) => {
+    if (typeof item !== 'string') throw new Error('Every framework code must be text.');
+    const code = item.trim();
+    if (!code || code.length > 100) throw new Error('Framework codes must contain 1 to 100 characters.');
+    return code;
+  });
+  if (new Set(codes).size !== codes.length) throw new Error('Framework codes must be unique.');
+  return codes;
+}
 
-  // Insert new
-  if (frameworkCodes.length > 0) {
-    const values = frameworkCodes.map((_, i) => `($1, $${i + 2})`).join(', ');
-    await pool.query(
-      `INSERT INTO training_course_frameworks (course_id, framework_code) VALUES ${values}`,
-      [courseId, ...frameworkCodes]
+async function replaceCourseFrameworks(client: PoolClient, courseId: string, frameworkCodes: string[]): Promise<void> {
+  if (frameworkCodes.length) {
+    const frameworks = await client.query<{ code: string }>(
+      'SELECT code FROM frameworks WHERE code=ANY($1::text[])',
+      [frameworkCodes],
     );
+    if (frameworks.rows.length !== frameworkCodes.length) throw new Error('One or more frameworks are unavailable.');
   }
+  await client.query('DELETE FROM training_course_frameworks WHERE course_id = $1', [courseId]);
+  if (!frameworkCodes.length) return;
+  await client.query(
+    `INSERT INTO training_course_frameworks (course_id, framework_code)
+     SELECT $1, framework_code FROM UNNEST($2::text[]) AS links(framework_code)`,
+    [courseId, frameworkCodes],
+  );
 }
 
 /**
@@ -174,36 +189,31 @@ export async function createTrainingCourse(
   workspaceId: string,
   input: CreateTrainingCourseInput
 ): Promise<TrainingCourse> {
+  const frameworkCodes = normalizeCourseFrameworkCodes(input.frameworkCodes);
+  const client = await pool.connect();
   const id = generateId('TC');
   const now = new Date();
-
-  const result = await pool.query(
-    `INSERT INTO training_courses
-     (id, workspace_id, title, description, duration_minutes, mandatory,
-      delivery_format, content_url, category, is_custom, is_active, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, true, $10, $10)
-     RETURNING *`,
-    [
-      id,
-      workspaceId,
-      input.title,
-      input.description || null,
-      input.durationMinutes || null,
-      input.mandatory ?? false,
-      input.deliveryFormat || 'document',
-      input.contentUrl || null,
-      input.category || null,
-      now,
-    ]
-  );
-
-  // Set framework codes
-  if (input.frameworkCodes && input.frameworkCodes.length > 0) {
-    await setCourseFrameworks(id, input.frameworkCodes);
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `INSERT INTO training_courses
+       (id, workspace_id, title, description, duration_minutes, mandatory,
+        delivery_format, content_url, category, is_custom, is_active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, true, $10, $10)
+       RETURNING *`,
+      [id, workspaceId, input.title, input.description || null, input.durationMinutes || null,
+        input.mandatory ?? false, input.deliveryFormat || 'document', input.contentUrl || null,
+        input.category || null, now]
+    );
+    await replaceCourseFrameworks(client, id, frameworkCodes);
+    await client.query('COMMIT');
+    return rowToCourse(result.rows[0], frameworkCodes);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-
-  const frameworks = input.frameworkCodes || [];
-  return rowToCourse(result.rows[0], frameworks);
 }
 
 /**
@@ -215,76 +225,84 @@ export async function updateTrainingCourse(
   id: string,
   updates: Partial<CreateTrainingCourseInput & { isActive?: boolean }>
 ): Promise<TrainingCourse | null> {
-  // First check if the course exists and is editable
-  const existing = await pool.query(
-    `SELECT * FROM training_courses
-     WHERE id = $1 AND workspace_id = $2 AND is_custom = true`,
-    [id, workspaceId]
-  );
+  const frameworkCodes = updates.frameworkCodes === undefined
+    ? undefined
+    : normalizeCourseFrameworkCodes(updates.frameworkCodes);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const existing = await client.query(
+      `SELECT * FROM training_courses
+       WHERE id = $1 AND workspace_id = $2 AND is_custom = true FOR UPDATE`,
+      [id, workspaceId]
+    );
+    if (existing.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
 
-  if (existing.rows.length === 0) {
-    return null;
-  }
+    const setClauses: string[] = ['updated_at = NOW()'];
+    const params: (string | number | boolean | null)[] = [];
+    let paramIndex = 1;
 
-  // Build dynamic update query
-  const setClauses: string[] = ['updated_at = NOW()'];
-  const params: (string | number | boolean | null)[] = [];
-  let paramIndex = 1;
+    if (updates.title !== undefined) {
+      setClauses.push(`title = $${paramIndex}`);
+      params.push(updates.title);
+      paramIndex++;
+    }
+    if (updates.description !== undefined) {
+      setClauses.push(`description = $${paramIndex}`);
+      params.push(updates.description || null);
+      paramIndex++;
+    }
+    if (updates.durationMinutes !== undefined) {
+      setClauses.push(`duration_minutes = $${paramIndex}`);
+      params.push(updates.durationMinutes || null);
+      paramIndex++;
+    }
+    if (updates.mandatory !== undefined) {
+      setClauses.push(`mandatory = $${paramIndex}`);
+      params.push(updates.mandatory);
+      paramIndex++;
+    }
+    if (updates.deliveryFormat !== undefined) {
+      setClauses.push(`delivery_format = $${paramIndex}`);
+      params.push(updates.deliveryFormat);
+      paramIndex++;
+    }
+    if (updates.contentUrl !== undefined) {
+      setClauses.push(`content_url = $${paramIndex}`);
+      params.push(updates.contentUrl || null);
+      paramIndex++;
+    }
+    if (updates.category !== undefined) {
+      setClauses.push(`category = $${paramIndex}`);
+      params.push(updates.category || null);
+      paramIndex++;
+    }
+    if (updates.isActive !== undefined) {
+      setClauses.push(`is_active = $${paramIndex}`);
+      params.push(updates.isActive);
+      paramIndex++;
+    }
 
-  if (updates.title !== undefined) {
-    setClauses.push(`title = $${paramIndex}`);
-    params.push(updates.title);
-    paramIndex++;
+    params.push(id, workspaceId);
+    const result = await client.query(
+      `UPDATE training_courses SET ${setClauses.join(', ')}
+       WHERE id = $${paramIndex} AND workspace_id = $${paramIndex + 1} AND is_custom = true
+       RETURNING *`,
+      params
+    );
+    if (frameworkCodes !== undefined) await replaceCourseFrameworks(client, id, frameworkCodes);
+    const persistedFrameworks = frameworkCodes ?? await getCourseFrameworks(id, client);
+    await client.query('COMMIT');
+    return rowToCourse(result.rows[0], persistedFrameworks);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  if (updates.description !== undefined) {
-    setClauses.push(`description = $${paramIndex}`);
-    params.push(updates.description || null);
-    paramIndex++;
-  }
-  if (updates.durationMinutes !== undefined) {
-    setClauses.push(`duration_minutes = $${paramIndex}`);
-    params.push(updates.durationMinutes || null);
-    paramIndex++;
-  }
-  if (updates.mandatory !== undefined) {
-    setClauses.push(`mandatory = $${paramIndex}`);
-    params.push(updates.mandatory);
-    paramIndex++;
-  }
-  if (updates.deliveryFormat !== undefined) {
-    setClauses.push(`delivery_format = $${paramIndex}`);
-    params.push(updates.deliveryFormat);
-    paramIndex++;
-  }
-  if (updates.contentUrl !== undefined) {
-    setClauses.push(`content_url = $${paramIndex}`);
-    params.push(updates.contentUrl || null);
-    paramIndex++;
-  }
-  if (updates.category !== undefined) {
-    setClauses.push(`category = $${paramIndex}`);
-    params.push(updates.category || null);
-    paramIndex++;
-  }
-  if (updates.isActive !== undefined) {
-    setClauses.push(`is_active = $${paramIndex}`);
-    params.push(updates.isActive);
-    paramIndex++;
-  }
-
-  params.push(id);
-  const result = await pool.query(
-    `UPDATE training_courses SET ${setClauses.join(', ')} WHERE id = $${paramIndex} RETURNING *`,
-    params
-  );
-
-  // Update framework codes if provided
-  if (updates.frameworkCodes !== undefined) {
-    await setCourseFrameworks(id, updates.frameworkCodes);
-  }
-
-  const frameworks = updates.frameworkCodes ?? await getCourseFrameworks(id);
-  return rowToCourse(result.rows[0], frameworks);
 }
 
 /**
