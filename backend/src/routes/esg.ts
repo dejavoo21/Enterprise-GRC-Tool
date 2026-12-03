@@ -18,6 +18,7 @@ import { getWorkspaceId } from '../workspace.js';
 import type { EsgReportType } from '../types/esg.js';
 import { validateEsgInput } from '../services/esgValidation.js';
 import { EsgEnvironmentalValidationError } from '../services/esgEnvironmentalRules.js';
+import { EsgCarbonValidationError } from '../services/esgCarbonRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -82,7 +83,8 @@ router.post('/carbon-records', requirePermission('Reports', 'create'), validateE
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_CARBON_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create carbon record' } });
+    const validation = error instanceof EsgCarbonValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_CARBON_CREATE_FAILED', message: validation ? error.message : 'Failed to create carbon record' } });
   }
 });
 

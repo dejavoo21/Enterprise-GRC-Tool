@@ -21,6 +21,7 @@ import type {
   SupplierEsgRecord,
 } from '../types/esg.js';
 import { normalizeEnvironmentalMetricIntake } from '../services/esgEnvironmentalRules.js';
+import { normalizeCarbonIntake } from '../services/esgCarbonRules.js';
 
 type Row = Record<string, unknown>;
 
@@ -320,22 +321,23 @@ export async function listCarbonRecords(workspaceId: string) {
 }
 
 export async function createCarbonRecord(workspaceId: string, input: Partial<CarbonRecord>) {
+  const reviewed = normalizeCarbonIntake(input);
   const result = await query(
     `INSERT INTO esg_carbon_records
      (id, workspace_id, scope, source_name, tonnes_co2e, intensity, reporting_year, target_tonnes_co2e, reduction_target_percent, trend)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
     [
-      input.id || generateId('esgcarb'),
+      generateId('esgcarb'),
       workspaceId,
-      input.scope,
-      input.sourceName,
-      input.tonnesCo2e,
-      input.intensity,
-      input.reportingYear,
-      input.targetTonnesCo2e,
-      input.reductionTargetPercent,
-      input.trend,
+      reviewed.scope,
+      reviewed.sourceName,
+      reviewed.tonnesCo2e,
+      reviewed.intensity,
+      reviewed.reportingYear,
+      reviewed.targetTonnesCo2e,
+      reviewed.reductionTargetPercent,
+      reviewed.trend,
     ],
   );
   return mapCarbonRecord(result.rows[0] as Row);
