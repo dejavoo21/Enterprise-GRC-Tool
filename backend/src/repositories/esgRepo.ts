@@ -20,6 +20,7 @@ import type {
   SocialMetricRecord,
   SupplierEsgRecord,
 } from '../types/esg.js';
+import { normalizeEnvironmentalMetricIntake } from '../services/esgEnvironmentalRules.js';
 
 type Row = Record<string, unknown>;
 
@@ -289,24 +290,25 @@ export async function listEnvironmentalMetrics(workspaceId: string) {
 }
 
 export async function createEnvironmentalMetric(workspaceId: string, input: Partial<EnvironmentalMetricRecord>) {
+  const reviewed = normalizeEnvironmentalMetricIntake(input);
   const result = await query(
     `INSERT INTO esg_environmental_metrics
      (id, workspace_id, metric_name, category, unit, current_value, target_value, trend, owner, reporting_frequency, status, recorded_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      RETURNING *`,
     [
-      input.id || generateId('esgenv'),
+      generateId('esgenv'),
       workspaceId,
-      input.metricName,
-      input.category,
-      input.unit,
-      input.currentValue,
-      input.targetValue,
-      input.trend,
-      input.owner,
-      input.reportingFrequency,
-      input.status,
-      input.recordedAt,
+      reviewed.metricName,
+      reviewed.category,
+      reviewed.unit,
+      reviewed.currentValue,
+      reviewed.targetValue,
+      reviewed.trend,
+      reviewed.owner,
+      reviewed.reportingFrequency,
+      reviewed.status,
+      reviewed.recordedAt,
     ],
   );
   return mapEnvironmentalMetric(result.rows[0] as Row);

@@ -17,6 +17,7 @@ import { buildActivityFromRequest, recordActivity } from '../services/activityLe
 import { getWorkspaceId } from '../workspace.js';
 import type { EsgReportType } from '../types/esg.js';
 import { validateEsgInput } from '../services/esgValidation.js';
+import { EsgEnvironmentalValidationError } from '../services/esgEnvironmentalRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -59,7 +60,8 @@ router.post('/environmental-metrics', requirePermission('Reports', 'create'), va
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_ENVIRONMENTAL_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create environmental metric' } });
+    const validation = error instanceof EsgEnvironmentalValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_ENVIRONMENTAL_CREATE_FAILED', message: validation ? error.message : 'Failed to create environmental metric' } });
   }
 });
 
