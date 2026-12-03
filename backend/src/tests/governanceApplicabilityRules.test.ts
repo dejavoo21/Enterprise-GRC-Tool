@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateImportRows, validateRaciAssignment, validateSoaControl } from '../services/governanceApplicabilityRules.js';
+import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft } from '../services/governanceApplicabilityRules.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -8,9 +8,17 @@ const frontendRoot = path.resolve(process.cwd(), '../frontend/src');
 
 describe('governance applicability rules', () => {
   it('requires accountable and responsible assignments for RACI approval', () => {
+    assert.match(validateRaciAssignment({ status: 'draft', accountable: ' ', responsible: ['Owner'] }) || '', /Accountable/);
+    assert.match(validateRaciAssignment({ status: 'draft', accountable: 'CISO', responsible: [' '] }) || '', /Responsible/);
     assert.match(validateRaciAssignment({ status: 'approved', responsible: ['Owner'] }) || '', /Accountable/);
     assert.match(validateRaciAssignment({ status: 'approved', accountable: 'CISO', responsible: [] }) || '', /Responsible/);
     assert.equal(validateRaciAssignment({ status: 'approved', accountable: 'CISO', responsible: ['Control team'] }), null);
+  });
+  it('rejects malformed SoA drafts before persistence', () => {
+    assert.match(validateSoaDraft({ frameworkCode: ' ', frameworkVersion: '2022', scopeName: 'ISMS' }) || '', /Framework code/);
+    assert.match(validateSoaDraft({ frameworkCode: 'ISO27001', frameworkVersion: '2022', scopeName: ' ' }) || '', /Scope name/);
+    assert.match(validateSoaDraft({ frameworkCode: 'ISO27001', frameworkVersion: '2022', scopeName: 'ISMS', changeJustification: {} }) || '', /must be text/);
+    assert.equal(validateSoaDraft({ frameworkCode: ' ISO27001 ', frameworkVersion: ' 2022 ', scopeName: ' ISMS ' }), null);
   });
   it('separates scope assignments and detects duplicate import rows', () => {
     const result = validateImportRows([{ controlId: 'A.5.1', scope: 'London', accountable: 'CISO', responsible:['Security'] }, { controlId: 'A.5.1', scope: 'Paris', accountable: 'CISO', responsible:['Security'] }, { controlId: 'A.5.1', scope: 'London', accountable: 'CISO', responsible:['Security'] }], 'raci');

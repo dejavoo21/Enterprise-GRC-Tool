@@ -10,8 +10,24 @@ const soaTransitions: Record<SoaStatus, SoaStatus[]> = {
 };
 
 export function validateRaciAssignment(input: { accountable?: string | null; responsible?: string[]; status?: RaciStatus }) {
-  if (input.status === 'approved' && !input.accountable?.trim()) return 'An Accountable person or role is required before approval.';
-  if (input.status === 'approved' && !(input.responsible || []).some(value => value.trim())) return 'At least one Responsible assignment is required before approval.';
+  if (!input.accountable?.trim()) return input.status === 'approved' ? 'An Accountable person or role is required before approval.' : 'An Accountable person or role is required.';
+  if (!Array.isArray(input.responsible) || !input.responsible.some(value => typeof value === 'string' && value.trim())) return input.status === 'approved' ? 'At least one Responsible assignment is required before approval.' : 'At least one Responsible assignment is required.';
+  return null;
+}
+
+export function validateSoaDraft(input: { frameworkCode?: unknown; frameworkVersion?: unknown; scopeName?: unknown; changeJustification?: unknown }) {
+  const fields = [
+    ['Framework code', input.frameworkCode, 100],
+    ['Framework version', input.frameworkVersion, 100],
+    ['Scope name', input.scopeName, 200],
+  ] as const;
+  for (const [label, raw, maximum] of fields) {
+    const value = typeof raw === 'string' ? raw.trim() : '';
+    if (!value) return `${label} is required.`;
+    if (value.length > maximum) return `${label} must be ${maximum} characters or fewer.`;
+  }
+  if (input.changeJustification !== undefined && input.changeJustification !== null && typeof input.changeJustification !== 'string') return 'Change justification must be text.';
+  if (typeof input.changeJustification === 'string' && input.changeJustification.trim().length > 2000) return 'Change justification must be 2000 characters or fewer.';
   return null;
 }
 
