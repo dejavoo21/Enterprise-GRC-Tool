@@ -38,6 +38,18 @@ const privacyLabels: Record<string, string> = {
   privacy_report: 'Open Privacy Report',
 };
 
+const businessContinuityLabels: Record<string, string> = {
+  bia_process: 'Open BIA Process',
+  critical_service: 'Open Critical Service',
+  recovery_plan: 'Open Recovery Plan',
+  recovery_exercise: 'Open Recovery Exercise',
+  bcm_corrective_action: 'Open BCM Corrective Action',
+  crisis_event: 'Open Crisis Event',
+  dependency: 'Open Continuity Dependency',
+  resilience_scenario: 'Open Resilience Scenario',
+  bcm_report: 'Open BCM Report',
+};
+
 const target = (routeKey: string, label: string, search?: string): ActivityTarget => ({
   routeKey,
   label,
@@ -64,6 +76,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'emerging_risk') return target('risks', 'Open Emerging Risk', id ? `tab=intelligence&signalType=emerging_risk&signal=${id}` : 'tab=intelligence');
   if (aiLabels[entry.targetType]) return target('ai-governance', aiLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (privacyLabels[entry.targetType]) return target('privacy-data-governance', privacyLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
+  if (businessContinuityLabels[entry.targetType]) return target('business-continuity', businessContinuityLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (entry.targetType === 'governance_document') return target('governance-documents', 'Open Governance Document', id ? `source=${id}` : undefined);
   if (entry.targetType === 'vendor') return target('vendors', 'Open Supplier', id ? `record=${id}` : undefined);
   if (entry.targetType === 'vendor_subprocessor') return target('tprm-subprocessors', 'Open Subprocessor', id ? `record=${id}` : undefined);

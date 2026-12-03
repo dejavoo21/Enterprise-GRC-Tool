@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ActivityFeed,
   BcmEntryModal,
@@ -86,6 +87,8 @@ function formatPercent(value: number | null) {
 
 export function BusinessContinuity() {
   const { currentWorkspace } = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const [state, setState] = useState<BusinessContinuityState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -101,6 +104,16 @@ export function BusinessContinuity() {
   const [entryKind, setEntryKind] = useState<BcmEntryKind | null>(null);
   const [closureTarget, setClosureTarget] = useState<BcmCorrectiveActionRecord | null>(null);
   const [selectedBia, setSelectedBia] = useState<BiaProcessRecord | null>(null);
+  const requestedRecordType = searchParams.get('recordType');
+  const requestedRecordId = searchParams.get('record');
+
+  const clearRequestedRecord = useCallback(() => {
+    if (!searchParams.has('record') && !searchParams.has('recordType')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    next.delete('recordType');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const loadState = useCallback(async () => {
     const sequence = ++stateRequestSequence.current;
@@ -234,6 +247,46 @@ export function BusinessContinuity() {
 
   const readinessByPlan = useMemo(() => (state?.recoveryPlans || []).map((plan) => plan.recoveryReadinessPercent), [state]);
 
+  const requestedRecord = useMemo(() => {
+    if (!state || stateWorkspaceId !== currentWorkspace.id || !requestedRecordType || !requestedRecordId) return null;
+    const recordsByType: Record<string, Array<{ id: string }>> = {
+      bia_process: state.biaProcesses,
+      critical_service: state.criticalServices,
+      recovery_plan: state.recoveryPlans,
+      recovery_exercise: state.exercises,
+      bcm_corrective_action: state.correctiveActions,
+      crisis_event: state.crisisEvents,
+      dependency: state.dependencies,
+      resilience_scenario: state.resilienceScenarios,
+      bcm_report: state.reports,
+    };
+    return recordsByType[requestedRecordType]?.find((record) => record.id === requestedRecordId) || null;
+  }, [currentWorkspace.id, requestedRecordId, requestedRecordType, state, stateWorkspaceId]);
+
+  const requestedRecordUnavailable = Boolean(requestedRecordType && requestedRecordId && state && stateWorkspaceId === currentWorkspace.id && !requestedRecord);
+  const isRequestedRecord = (recordType: string, recordId: string) => requestedRecordType === recordType && requestedRecordId === recordId && Boolean(requestedRecord);
+  const requestedCardStyle = (recordType: string, recordId: string) => isRequestedRecord(recordType, recordId)
+    ? { borderColor: theme.colors.primary, boxShadow: `0 0 0 2px ${theme.colors.primaryLight}` }
+    : {};
+  const requestedAttributes = (recordType: string, recordId: string) => ({
+    'data-bcm-record-type': recordType,
+    'data-bcm-record-id': recordId,
+  });
+  const includeRequested = <T extends { id: string },>(records: T[], recordType: string, limit: number) => {
+    const visible = records.slice(0, limit);
+    if (requestedRecordType !== recordType || !requestedRecordId || visible.some((record) => record.id === requestedRecordId)) return visible;
+    const requested = records.find((record) => record.id === requestedRecordId);
+    return requested ? [...visible, requested] : visible;
+  };
+
+  useEffect(() => {
+    if (!requestedRecord || !requestedRecordType || !requestedRecordId || stateWorkspaceId !== currentWorkspace.id) return;
+    if (requestedRecordType === 'bia_process') setSelectedBia(state?.biaProcesses.find((record) => record.id === requestedRecordId) || null);
+    const target = Array.from(pageRef.current?.querySelectorAll<HTMLElement>('[data-bcm-record-id]') || []).find((element) => element.dataset.bcmRecordType === requestedRecordType && element.dataset.bcmRecordId === requestedRecordId);
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  }, [currentWorkspace.id, requestedRecord, requestedRecordId, requestedRecordType, state, stateWorkspaceId]);
+
   if (loading || stateWorkspaceId !== currentWorkspace.id) {
     return (
       <div style={pageStyle}>
@@ -262,7 +315,7 @@ export function BusinessContinuity() {
   }
 
   return (
-    <div style={pageStyle}>
+    <div ref={pageRef} style={pageStyle}>
       <PageHeader
         title="Business Continuity Dashboard"
         description="Coordinate BCM, disaster recovery, DORA resilience, crisis response, and testing from one integrated operating console."
@@ -292,6 +345,15 @@ export function BusinessContinuity() {
         <Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.warningLight, color: theme.colors.text.main }}>
           {error}
         </Card>
+      ) : null}
+
+      {requestedRecordUnavailable ? (
+        <EmptyStatePanel
+          eyebrow="Business Continuity record unavailable"
+          title="The requested continuity record is not available"
+          description="The record may have been removed, may belong to another workspace, or may not be available under your current permissions."
+          actions={<Button variant="outline" onClick={clearRequestedRecord}>Return to Business Continuity</Button>}
+        />
       ) : null}
 
       {state ? (
@@ -335,8 +397,8 @@ export function BusinessContinuity() {
                     </div>
                   </Card>
                 ))}
-                {state.dependencies.slice(0, 4).map((dependency) => (
-                  <div key={dependency.id} style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
+                {includeRequested(state.dependencies, 'dependency', 4).map((dependency) => (
+                  <div key={dependency.id} {...requestedAttributes('dependency', dependency.id)} tabIndex={isRequestedRecord('dependency', dependency.id) ? -1 : undefined} style={{ padding: isRequestedRecord('dependency', dependency.id) ? theme.spacing[2] : undefined, borderRadius: theme.borderRadius.md, backgroundColor: isRequestedRecord('dependency', dependency.id) ? theme.colors.primaryLight : undefined, fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
                     {dependency.sourceName} <strong style={{ color: theme.colors.text.main }}>→</strong> {dependency.targetName}
                   </div>
                 ))}
@@ -372,7 +434,7 @@ export function BusinessContinuity() {
               </thead>
               <tbody>
                 {state.biaProcesses.map((process) => (
-                  <tr key={process.id} tabIndex={0} onClick={() => setSelectedBia(process)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedBia(process); } }} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, cursor: 'pointer' }}>
+                  <tr key={process.id} {...requestedAttributes('bia_process', process.id)} tabIndex={0} onClick={() => { clearRequestedRecord(); setSelectedBia(process); }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); clearRequestedRecord(); setSelectedBia(process); } }} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, cursor: 'pointer', backgroundColor: isRequestedRecord('bia_process', process.id) ? theme.colors.primaryLight : undefined }}>
                     <td style={{ padding: theme.spacing[3], verticalAlign: 'top' }}>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold, color: theme.colors.text.main }}>{process.processName}</div>
                       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{process.processOwner} · {process.businessUnit}</div>
@@ -394,7 +456,7 @@ export function BusinessContinuity() {
           </DataTableShell>
 
           {selectedBia ? (
-            <PageSectionCard title={selectedBia.processName} subtitle="Selected BIA process and its persisted control governance context." action={<Button variant="ghost" onClick={() => setSelectedBia(null)}>Close</Button>}>
+            <PageSectionCard title={selectedBia.processName} subtitle="Selected BIA process and its persisted control governance context." action={<Button variant="ghost" onClick={() => { clearRequestedRecord(); setSelectedBia(null); }}>Close</Button>}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: theme.spacing[4] }}>
                 <div style={{ display: 'grid', gap: theme.spacing[2], alignContent: 'start' }}>
                   <div><strong>Owner</strong><div>{selectedBia.processOwner}</div></div>
@@ -415,7 +477,7 @@ export function BusinessContinuity() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {state.criticalServices.map((service) => (
-                  <Card key={service.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <Card key={service.id} {...requestedAttributes('critical_service', service.id)} tabIndex={isRequestedRecord('critical_service', service.id) ? -1 : undefined} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...requestedCardStyle('critical_service', service.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{service.serviceName}</div>
@@ -442,7 +504,7 @@ export function BusinessContinuity() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {state.resilienceScenarios.map((scenario) => (
-                  <Card key={scenario.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <Card key={scenario.id} {...requestedAttributes('resilience_scenario', scenario.id)} tabIndex={isRequestedRecord('resilience_scenario', scenario.id) ? -1 : undefined} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...requestedCardStyle('resilience_scenario', scenario.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{scenario.title}</div>
                       <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
@@ -470,7 +532,7 @@ export function BusinessContinuity() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {state.recoveryPlans.map((plan) => (
-                  <Card key={plan.id} style={{ padding: theme.spacing[3] }}>
+                  <Card key={plan.id} {...requestedAttributes('recovery_plan', plan.id)} tabIndex={isRequestedRecord('recovery_plan', plan.id) ? -1 : undefined} style={{ padding: theme.spacing[3], ...requestedCardStyle('recovery_plan', plan.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{plan.title}</div>
@@ -504,8 +566,8 @@ export function BusinessContinuity() {
               subtitle="Testing performance, open crisis response, and corrective-action signals."
               countLabel={`${state.exercises.length + state.crisisEvents.length} events · ${state.correctiveActions.filter((item) => item.status !== 'closed').length} open actions`}
             >
-              {state.exercises.slice(0, 4).map((exercise) => (
-                <Card key={exercise.id} style={{ padding: theme.spacing[3] }}>
+              {includeRequested(state.exercises, 'recovery_exercise', 4).map((exercise) => (
+                <Card key={exercise.id} {...requestedAttributes('recovery_exercise', exercise.id)} tabIndex={isRequestedRecord('recovery_exercise', exercise.id) ? -1 : undefined} style={{ padding: theme.spacing[3], ...requestedCardStyle('recovery_exercise', exercise.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                     <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{exercise.title}</div>
                     <Badge variant={exercise.performanceScore >= 75 ? 'success' : 'warning'} size="sm">{exercise.performanceScore || 0}%</Badge>
@@ -514,8 +576,8 @@ export function BusinessContinuity() {
                   <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{exercise.resultSummary}</div>
                 </Card>
               ))}
-              {state.correctiveActions.slice(0, 6).map((action) => (
-                <Card key={action.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+              {includeRequested(state.correctiveActions, 'bcm_corrective_action', 6).map((action) => (
+                <Card key={action.id} {...requestedAttributes('bcm_corrective_action', action.id)} tabIndex={isRequestedRecord('bcm_corrective_action', action.id) ? -1 : undefined} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...requestedCardStyle('bcm_corrective_action', action.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                     <div><div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{action.title}</div><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{action.owner} · Due {formatDate(action.dueDate)}</div></div>
                     <div style={{ display: 'flex', gap: theme.spacing[1] }}><Badge variant={criticalityVariant(action.priority)} size="sm">{action.priority}</Badge><Badge variant={statusVariant(action.status)} size="sm">{action.status.replace(/_/g, ' ')}</Badge></div>
@@ -528,8 +590,8 @@ export function BusinessContinuity() {
                   </div> : <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Closed with {action.evidenceIds.length} evidence reference(s).</div>}
                 </Card>
               ))}
-              {state.crisisEvents.slice(0, 3).map((event) => (
-                <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+              {includeRequested(state.crisisEvents, 'crisis_event', 3).map((event) => (
+                <Card key={event.id} {...requestedAttributes('crisis_event', event.id)} tabIndex={isRequestedRecord('crisis_event', event.id) ? -1 : undefined} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...requestedCardStyle('crisis_event', event.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                     <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{event.eventTitle}</div>
                     <div style={{ display: 'flex', gap: theme.spacing[2] }}>
@@ -596,7 +658,7 @@ export function BusinessContinuity() {
               </div>
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {state.reports.map((report) => (
-                  <Card key={report.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <Card key={report.id} {...requestedAttributes('bcm_report', report.id)} tabIndex={isRequestedRecord('bcm_report', report.id) ? -1 : undefined} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...requestedCardStyle('bcm_report', report.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{report.title}</div>
                       <Badge variant={statusVariant(report.status)} size="sm">{report.status}</Badge>

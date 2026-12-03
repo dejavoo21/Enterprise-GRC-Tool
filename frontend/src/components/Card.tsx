@@ -1,7 +1,7 @@
 import React from 'react';
 import { theme } from '../theme';
 
-interface CardProps {
+interface CardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onClick'> {
   children: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
@@ -13,11 +13,12 @@ interface CardProps {
   role?: React.AriaRole;
 }
 
-export function Card({ children, className, style, noPadding = false, hover = false, onClick, onKeyDown, tabIndex, role }: CardProps) {
+export function Card({ children, className, style, noPadding = false, hover = false, onClick, onKeyDown, tabIndex, role, ...rest }: CardProps) {
   const [isHovered, setIsHovered] = React.useState(false);
 
   return (
     <div
+      {...rest}
       className={className}
       onClick={onClick}
       onKeyDown={onKeyDown}
