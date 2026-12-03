@@ -845,6 +845,7 @@ function TeamAccessContent() {
   const { state, actions, loading, error } = useAccessGovernanceStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedAccessRequestId = searchParams.get('request') || '';
+  const requestedUserId = searchParams.get('user') || '';
   const [requestFilter, setRequestFilter] = useState('');
   const [requestStatus, setRequestStatus] = useState('');
   const [requestRole, setRequestRole] = useState('');
@@ -872,6 +873,12 @@ function TeamAccessContent() {
     next.delete('request');
     setSearchParams(next, { replace: true });
   };
+  const clearRequestedUser = () => {
+    if (!requestedUserId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('user');
+    setSearchParams(next, { replace: true });
+  };
   useEffect(() => {
     if (!requestedAccessRequestId || loading) return;
     const requested = state.accessRequests.find((request) => request.id === requestedAccessRequestId);
@@ -879,6 +886,15 @@ function TeamAccessContent() {
     setRequestFilter(''); setRequestStatus(''); setRequestRole(''); setRequestWorkspace(''); setRequestFrom(''); setRequestTo('');
     setSelectedRequest(requested);
   }, [loading, requestedAccessRequestId, state.accessRequests]);
+  useEffect(() => {
+    if (!requestedUserId || loading) return;
+    const requested = state.users.find((user) => user.id === requestedUserId);
+    if (!requested) return;
+    setUserFilter(''); setUserStatus(''); setUserRole(''); setUserScope('');
+    setSelectedUserId(requested.id);
+    const frame = requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-admin-user="${requested.id}"]`)?.focus({ preventScroll: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [loading, requestedUserId, state.users]);
   const selectedUser = state.users.find(user => user.id === (selectedUserId || state.users[0]?.id)) || null;
   const selectedUserConflicts = state.sodConflicts.filter(conflict => conflict.userId === (editingUser?.id || selectedUser?.id)).map(conflict => conflict.ruleTitle);
   const runAction = async (operation: () => Promise<void>) => {
@@ -903,6 +919,7 @@ function TeamAccessContent() {
     <AdminMetrics metrics={requestMetrics} />
     {(error || actionError) && <AdminNotice error>{error || actionError}</AdminNotice>}
     {requestedAccessRequestId && !loading && !state.accessRequests.some((request) => request.id === requestedAccessRequestId) ? <AdminNotice error>The requested access request is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
+    {requestedUserId && !loading && !state.users.some((user) => user.id === requestedUserId) ? <AdminNotice error>The requested user is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
     <div className="adminSplit">
       <div className="adminStack">
         <AdminCard title="Access Requests Queue" description="Review the business reason, role and scope before making a decision." action={<Badge size="sm" variant="warning">{filteredRequests.length} requests</Badge>}>
@@ -918,10 +935,10 @@ function TeamAccessContent() {
           </tr>)}{!filteredRequests.length && <tr><td colSpan={5} className="adminEmpty">{loading ? 'Loading requests...' : error ? 'Requests are unavailable.' : 'No access requests match these filters.'}</td></tr>}</tbody></table></div>
         </AdminCard>
         <AdminCard title="User Access Management" description="Select a user to inspect access, review findings and perform governed actions." action={<Badge size="sm">{filteredUsers.length} users</Badge>}>
-          <div className="adminToolbar"><label>Search users<input type="search" placeholder="Name, email, or access scope" value={userFilter} onChange={event => setUserFilter(event.target.value)} /></label><label>User status<select value={userStatus} onChange={event => setUserStatus(event.target.value)}><option value="">All statuses</option>{['active','pending','suspended','revoked'].map(status => <option key={status}>{status}</option>)}</select></label><label>Assigned role<select value={userRole} onChange={event => setUserRole(event.target.value)}><option value="">All roles</option>{state.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label></div>
-          <div className="adminToolbar"><label>Access scope<select value={userScope} onChange={event => setUserScope(event.target.value)}><option value="">All available scopes</option>{[...new Set(state.users.map(user => user.accessScope))].map(scope => <option key={scope}>{scope}</option>)}</select></label></div>
+          <div className="adminToolbar"><label>Search users<input type="search" placeholder="Name, email, or access scope" value={userFilter} onChange={event => { clearRequestedUser(); setUserFilter(event.target.value); }} /></label><label>User status<select value={userStatus} onChange={event => { clearRequestedUser(); setUserStatus(event.target.value); }}><option value="">All statuses</option>{['active','pending','suspended','revoked'].map(status => <option key={status}>{status}</option>)}</select></label><label>Assigned role<select value={userRole} onChange={event => { clearRequestedUser(); setUserRole(event.target.value); }}><option value="">All roles</option>{state.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label></div>
+          <div className="adminToolbar"><label>Access scope<select value={userScope} onChange={event => { clearRequestedUser(); setUserScope(event.target.value); }}><option value="">All available scopes</option>{[...new Set(state.users.map(user => user.accessScope))].map(scope => <option key={scope}>{scope}</option>)}</select></label></div>
           <div className="adminTableScroll" role="region" aria-label="User access" tabIndex={0}><table className="adminTable"><thead><tr>{['User','Role / Status','MFA','Last Login'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{filteredUsers.map(user => <tr key={user.id} data-selected={selectedUser?.id === user.id}>
-            <td><button className="adminRowAction" onClick={() => setSelectedUserId(user.id)} aria-label={`View access for ${user.fullName}`}>{user.fullName}</button><div className="adminHelp">{user.email}</div></td><td><Badge size="sm" variant={roleBadgeVariant(user.assignedRoleId)}>{user.assignedRoleName}</Badge><div><Badge size="sm" variant={statusBadgeVariant(user.status)}>{user.status}</Badge></div></td><td><Badge size="sm" variant={mfaBadgeVariant(user.mfaStatus)}>{user.mfaStatus.replaceAll('_',' ')}</Badge></td><td>{formatDateTime(user.lastLogin)}</td>
+            <td><button className="adminRowAction" data-admin-user={user.id} onClick={() => { clearRequestedUser(); setSelectedUserId(user.id); }} aria-label={`View access for ${user.fullName}`}>{user.fullName}</button><div className="adminHelp">{user.email}</div></td><td><Badge size="sm" variant={roleBadgeVariant(user.assignedRoleId)}>{user.assignedRoleName}</Badge><div><Badge size="sm" variant={statusBadgeVariant(user.status)}>{user.status}</Badge></div></td><td><Badge size="sm" variant={mfaBadgeVariant(user.mfaStatus)}>{user.mfaStatus.replaceAll('_',' ')}</Badge></td><td>{formatDateTime(user.lastLogin)}</td>
           </tr>)}{!filteredUsers.length && <tr><td colSpan={4} className="adminEmpty">{loading ? 'Loading users...' : error ? 'Users are unavailable.' : 'No users match these filters.'}</td></tr>}</tbody></table></div>
         </AdminCard>
       </div>
@@ -932,7 +949,7 @@ function TeamAccessContent() {
           <div><strong>Segregation of Duties</strong>{selectedUserConflicts.length ? selectedUserConflicts.map(conflict => <p key={conflict}><Badge size="sm" variant="danger">{conflict}</Badge></p>) : <p className="adminHelp">No recorded SoD conflicts for this user.</p>}</div>
           <div><strong>Recent activity</strong><ul className="adminEventList">{userEvents.map(entry => <li key={entry.id}>{entry.action.replaceAll('_',' ')}<small>{formatDateTime(entry.timestamp)} / {entry.outcome}</small></li>)}</ul>{!userEvents.length && <p className="adminHelp">No matching user activity in the loaded audit trail.</p>}</div>
           <p className="adminHelp">Account creation dates and MFA reset are not provided by this workflow. Require MFA enforces enrollment; it does not reset credentials.</p>
-          <div className="adminRowButtons"><Button size="sm" disabled={busy} onClick={() => setEditingUser(selectedUser)}>Edit Role</Button><Button size="sm" variant="outline" disabled={busy || selectedUser.mfaStatus === 'required'} onClick={() => void runAction(() => actions.requireMfa(selectedUser.id))}>Require MFA</Button></div>
+          <div className="adminRowButtons"><Button size="sm" disabled={busy} onClick={() => { clearRequestedUser(); setEditingUser(selectedUser); }}>Edit Role</Button><Button size="sm" variant="outline" disabled={busy || selectedUser.mfaStatus === 'required'} onClick={() => { clearRequestedUser(); void runAction(() => actions.requireMfa(selectedUser.id)); }}>Require MFA</Button></div>
           <div className="adminRowButtons">{selectedUser.status === 'suspended' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setPendingSensitiveAction({ kind: 'access_status', run: token => actions.setUserStatus(selectedUser.id, 'active', 'Security Office', 'Workspace access reactivated after review.', token), title: 'Reactivate Workspace Access', description: 'Reactivating workspace access requires step-up verification.' })}>Reactivate Access</Button> : <Button size="sm" variant="outline" disabled={busy || selectedUser.status !== 'active'} onClick={() => setPendingSensitiveAction({ kind: 'access_status', run: token => actions.setUserStatus(selectedUser.id, 'suspended', 'Security Office', 'Suspended during access review.', token), title: 'Suspend Workspace Access', description: 'Suspending workspace access requires step-up verification.' })}>Suspend User</Button>}<Button size="sm" variant="danger" disabled={busy || selectedUser.status === 'revoked'} onClick={() => setPendingSensitiveAction({ kind: 'revoke', run: token => actions.setUserStatus(selectedUser.id, 'revoked', 'Security Office', 'Access revoked from Team Access page.', token), title: 'Revoke User Access', description: 'Revoking user access requires step-up verification.' })}>Revoke Access</Button></div>
         </div>}
       </AdminCard>

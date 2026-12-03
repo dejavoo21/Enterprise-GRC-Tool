@@ -118,6 +118,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'risk_report' && id) return target('risks', 'Open Risk Report', `tab=reports&report=${id}`);
   if (entry.targetType === 'access_review') return target('access-review', 'Open Access Review', id ? `record=${id}` : undefined);
   if (entry.targetType === 'access_request') return target('admin-users', 'Open Access Request', id ? `request=${id}` : undefined);
+  if (entry.targetType === 'user') return target('admin-users', 'Open User Access', id ? `user=${id}` : undefined);
   if (entry.targetType === 'workflow') return target('workflow-management', 'Open Workflow', id ? `workflow=${id}` : undefined);
   if (entry.targetType === 'workflow_assignment') return target('workflow-management', 'Open Workflow Assignment', id ? `assignment=${id}` : undefined);
   if (entry.targetType === 'workflow_notification') return target('workflow-management', 'Open Workflow Notification', id ? `notification=${id}` : undefined);

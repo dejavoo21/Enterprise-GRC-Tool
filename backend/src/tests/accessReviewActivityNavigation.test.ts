@@ -20,6 +20,15 @@ test('access request activity resolves to the governed request review', () => {
   assert.match(page, /clearRequestedAccessRequest\(\)/);
 });
 
+test('user activity resolves to the guarded Team Access detail', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+  const page = read('frontend/src/pages/admin/AccessGovernanceViews.tsx');
+  assert.match(resolver, /targetType === 'user'[\s\S]*admin-users[\s\S]*user=/);
+  assert.match(page, /state\.users\.find\(\(user\) => user\.id === requestedUserId\)/);
+  assert.match(page, /data-admin-user=\{user\.id\}/);
+  assert.match(page, /requested user is unavailable in this workspace or outside your permitted scope/);
+});
+
 test('access governance state rejects stale workspace responses', () => {
   const store = read('frontend/src/lib/accessGovernanceStore.ts');
   assert.match(store, /requestedWorkspaceId !== activeWorkspaceIdRef\.current/);
