@@ -92,6 +92,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'risk_capacity_profile') return target('risks', 'Open Risk Capacity Profile', id ? `tab=intelligence&configType=risk_capacity_profile&config=${id}` : 'tab=intelligence');
   if (entry.targetType === 'risk_quantification_weights') return target('risks', 'Open Risk Weight Model', id ? `tab=intelligence&configType=risk_quantification_weights&config=${id}` : 'tab=intelligence');
   if (entry.targetType === 'workspace') return target('workspace-management', 'Open Workspace', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'workspace_membership') return target('workspace-management', 'Open Workspace Access', id ? `record=${id}` : undefined);
   if (entry.targetType === 'delegation') return target('group-governance', 'Open Delegated Access', id ? `delegation=${id}` : undefined);
   if (entry.targetType === 'passkey') return target('admin-authentication', 'Open Passkey', id ? `passkey=${id}` : undefined);
   if (entry.targetType === 'enterprise_relationship') return target('relationships', 'Open Relationship', id ? `record=${id}` : undefined);
