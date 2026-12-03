@@ -60,6 +60,12 @@ test('governance import decisions validate and normalize rationale before persis
   assert.match(source, /decision_reason=\$5[\s\S]+?decisionReason[\s\S]+?JSON\.stringify\(\{reason:decisionReason\}\)/);
 });
 
+test('approved RACI imports revalidate and normalize role assignments during apply', async () => {
+  const source = await readFile(repositoryUrl, 'utf8');
+  assert.match(source, /applyImportBatch[\s\S]+?normalizeRaciImportRoles\(row\.responsible\)[\s\S]+?validateRaciAssignment\(raciInput\)/);
+  assert.match(source, /normalizedResponsible[\s\S]+?normalizedConsulted[\s\S]+?normalizedInformed[\s\S]+?JSON\.stringify\(normalizedResponsible\)/);
+});
+
 test('external SoA export remains separately publication-gated and redacted', async () => {
   const source = await readFile(repositoryUrl, 'utf8');
   assert.match(source, /publication_status!=='approved'/);

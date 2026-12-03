@@ -146,6 +146,12 @@ export function redactSoaControl<T extends Record<string, unknown>>(control: T) 
   return publicFields;
 }
 
+export function normalizeRaciImportRoles(value: unknown): unknown {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') return value.split(',').map(item => item.trim()).filter(Boolean);
+  return value;
+}
+
 export function validateImportRows(rows: Array<Record<string, unknown>>, kind: 'raci' | 'soa') {
   const seen = new Set<string>();
   return rows.map((row, index) => {
@@ -157,8 +163,10 @@ export function validateImportRows(rows: Array<Record<string, unknown>>, kind: '
     if (!scope) errors.push('Scope is required.');
     if (seen.has(key)) errors.push('Duplicate control and scope assignment.');
     seen.add(key);
-    if (kind === 'raci' && !String(row.accountable || '').trim()) errors.push('Accountable is required.');
-    if (kind === 'raci' && !(Array.isArray(row.responsible) ? row.responsible : String(row.responsible || '').split(',')).some(value=>String(value).trim())) errors.push('Responsible is required.');
+    if (kind === 'raci') {
+      const validation = validateRaciAssignment({ accountable: row.accountable, responsible: normalizeRaciImportRoles(row.responsible), consulted: normalizeRaciImportRoles(row.consulted ?? []), informed: normalizeRaciImportRoles(row.informed ?? []), frameworkCode: row.frameworkCode ?? row.framework_code, frameworkVersion: row.frameworkVersion ?? row.framework_version, businessUnit: row.businessUnit ?? row.business_unit, location: row.location, controlOwner: row.controlOwner ?? row.control_owner, reviewFrequency: row.reviewFrequency ?? row.review_frequency, lastReview: row.lastReview ?? row.last_review, nextReview: row.nextReview ?? row.next_review, status: 'draft' });
+      if (validation) errors.push(validation);
+    }
     if (kind === 'soa' && !String(row.documentId || row.document_id || '').trim()) errors.push('SoA document ID is required.');
     if (kind === 'soa' && !String(row.justification || '').trim()) errors.push('Justification is required.');
     if (kind === 'soa' && !String(row.implementationStatus || row.implementation_status || '').trim()) errors.push('Implementation status is required.');

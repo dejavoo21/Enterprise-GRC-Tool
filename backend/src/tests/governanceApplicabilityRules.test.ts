@@ -39,6 +39,13 @@ describe('governance applicability rules', () => {
     const result = validateImportRows([{ controlId: 'A.5.1', scope: 'London', accountable: 'CISO', responsible:['Security'] }, { controlId: 'A.5.1', scope: 'Paris', accountable: 'CISO', responsible:['Security'] }, { controlId: 'A.5.1', scope: 'London', accountable: 'CISO', responsible:['Security'] }], 'raci');
     assert.deepEqual(result.map(item => item.valid), [true, true, false]);
   });
+  it('normalizes and validates imported RACI role context', () => {
+    const valid = validateImportRows([{ controlId: 'A.5.1', scope: 'London', accountable: 'CISO', responsible: 'Security, Operations', consulted: 'Legal', informed: ['Board'], reviewFrequency: 'quarterly' }], 'raci');
+    assert.equal(valid[0].valid, true);
+    const invalid = validateImportRows([{ controlId: 'A.5.2', scope: 'London', accountable: 'CISO', responsible: 'Security', consulted: {}, reviewFrequency: 'weekly' }], 'raci');
+    assert.equal(invalid[0].valid, false);
+    assert.ok(invalid[0].errors.some(error => /Consulted assignments must be an array|Review frequency/.test(error)));
+  });
   it('enforces applicability and implementation integrity', () => {
     assert.match(validateSoaControl({ applicable: 'true', justification: 'Required', implementationStatus: 'implemented' }) || '', /true or false/);
     assert.match(validateSoaControl({ applicable: true, justification: 'Required', implementationStatus: 'unknown' }) || '', /valid implementation status/);
