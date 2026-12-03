@@ -45,7 +45,8 @@ test('audit workspace rejects stale state and verification outcomes', () => {
   assert.match(page, /const requestedWorkspaceId=currentWorkspaceIdRef\.current/);
   assert.match(page, /sequence!==stateRequestSequence\.current\|\|requestedWorkspaceId!==currentWorkspaceIdRef\.current/);
   assert.match(page, /const activeWorkspaceId=workspaceId\|\|''/);
-  assert.match(page, /\[activeWorkspaceId, loadState, actionFilter\]/);
+  assert.match(page, /\[activeWorkspaceId, loadState\]/);
+  assert.match(page, /setSelectedActionId\(actionFilter\)[\s\S]*\[actionFilter\]/);
   assert.match(page, /setVerificationEvidence\(\[\]\);setVerificationComments\(''\);setEntryKind\(null\);setBusyAction\(null\)/);
   assert.match(page, /const verificationSequence=useRef\(0\)/);
   assert.match(page, /const entrySequence=useRef\(0\)/);

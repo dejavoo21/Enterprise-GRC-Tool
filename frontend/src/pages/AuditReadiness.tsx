@@ -30,10 +30,13 @@ import { getAuditAssuranceReadiness } from '../services/continuousAssurance/cont
 import { theme } from '../theme';
 import type {
   AnnualAuditPlanItem,
+  AuditEngagementRecord,
   AuditFindingRecord,
   AuditManagementState,
   AuditPriority,
+  AuditRecommendationRecord,
   AuditStatus,
+  AuditWorkpaperRecord,
 } from '../types/auditManagement';
 import type { ApiResponse, EvidenceItem } from '../types/evidence';
 import { FrameworkAssessmentScopePanel } from '../components/FrameworkAssessmentScopePanel';
@@ -71,6 +74,16 @@ const priorityBadge: Record<AuditPriority, 'default' | 'warning' | 'danger' | 's
   high: 'warning',
   critical: 'danger',
 };
+
+type DirectAuditRecordType = 'audit_plan_item' | 'audit_engagement' | 'audit_workpaper' | 'audit_finding' | 'audit_recommendation';
+const directAuditRecordTypes: DirectAuditRecordType[] = ['audit_plan_item','audit_engagement','audit_workpaper','audit_finding','audit_recommendation'];
+
+interface DirectAuditRecord {
+  id: string;
+  type: DirectAuditRecordType;
+  title: string;
+  details: Array<{ label: string; value: string | number }>;
+}
 
 function formatDate(value?: string | null) {
   return value ? new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Not scheduled';
@@ -127,6 +140,9 @@ export function AuditReadiness() {
   const typeFilter = searchParams.get('type') === 'audit-blocker' ? 'audit-blocker' : null;
   const requestFilter = searchParams.get('request');
   const actionFilter = searchParams.get('action');
+  const requestedRecordType = searchParams.get('recordType');
+  const directRecordType = directAuditRecordTypes.includes(requestedRecordType as DirectAuditRecordType) ? requestedRecordType as DirectAuditRecordType : null;
+  const directRecordId = searchParams.get('record');
   const blockerMode = Boolean(typeFilter);
   const { workspaceId } = useWorkspace();
   const activeWorkspaceId=workspaceId||'';
@@ -145,6 +161,8 @@ export function AuditReadiness() {
   const [entryKind,setEntryKind]=useState<AuditEntryKind|null>(null);
   const actionTriggerRef=useRef<HTMLElement|null>(null);
   const actionDetailRef=useRef<HTMLDivElement|null>(null);
+  const pageRef=useRef<HTMLDivElement|null>(null);
+  const directDetailRef=useRef<HTMLDivElement|null>(null);
   const verificationLock=useRef(false);
   const verificationSequence=useRef(0);
   const entrySequence=useRef(0);
@@ -152,8 +170,10 @@ export function AuditReadiness() {
   const selectedEvidenceRequest=state?.evidenceRequests.find(item=>item.id===requestFilter) || null;
   const evidenceIds=verificationEvidence;
   const runVerificationAction=async(action:()=>Promise<unknown>)=>{if(verificationLock.current)return;verificationLock.current=true;const sequence=++verificationSequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;try{setBusyAction('verification');setError(null);await action();if(sequence===verificationSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();}catch(err){if(sequence===verificationSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Verification action failed');}finally{if(sequence===verificationSequence.current){verificationLock.current=false;if(requestedWorkspaceId===currentWorkspaceIdRef.current)setBusyAction(null);}}};
-  const selectAction=(id:string,target:HTMLElement)=>{if(verificationLock.current)return;actionTriggerRef.current=target;setVerificationEvidence([]);setVerificationComments('');setSelectedActionId(id);};
-  const closeAction=()=>{if(busyAction||verificationLock.current)return;setSelectedActionId(null);setVerificationEvidence([]);setVerificationComments('');requestAnimationFrame(()=>actionTriggerRef.current?.focus());};
+  const selectAction=(id:string,target:HTMLElement)=>{if(verificationLock.current)return;actionTriggerRef.current=target;setVerificationEvidence([]);setVerificationComments('');setSelectedActionId(id);setSearchParams(updateQueryFilters(searchParams,{action:id,recordType:null,record:null,request:null}));};
+  const closeAction=()=>{if(busyAction||verificationLock.current)return;setSelectedActionId(null);setVerificationEvidence([]);setVerificationComments('');setSearchParams(updateQueryFilters(searchParams,{action:null}));requestAnimationFrame(()=>actionTriggerRef.current?.focus());};
+  const selectDirectRecord=(type:DirectAuditRecordType,id:string)=>setSearchParams(updateQueryFilters(searchParams,{recordType:type,record:id,action:null,request:null}));
+  const closeDirectRecord=()=>setSearchParams(updateQueryFilters(searchParams,{recordType:null,record:null}));
 
   const saveEntry=async(payload:Record<string,unknown>)=>{const sequence=++entrySequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;const reviewedEntryKind=entryKind;if(reviewedEntryKind==='plan')await createAuditPlanItem(payload);if(reviewedEntryKind==='engagement')await createAuditEngagement(payload);if(reviewedEntryKind==='finding')await createAuditFinding(payload);if(reviewedEntryKind==='recommendation')await createAuditRecommendation(payload);if(reviewedEntryKind==='action')await createAuditCorrectiveAction(payload);if(reviewedEntryKind==='evidence')await createAuditEvidenceRequest(payload);if(sequence===entrySequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();};
 
@@ -180,11 +200,12 @@ export function AuditReadiness() {
   useEffect(() => {
     const sequenceRef=stateRequestSequence;
     verificationSequence.current+=1;verificationLock.current=false;entrySequence.current+=1;
-    setState(null);setStateWorkspaceId('');setSearch('');setSelectedActionId(actionFilter);
+    setState(null);setStateWorkspaceId('');setSearch('');setSelectedActionId(null);
     setVerificationEvidence([]);setVerificationComments('');setEntryKind(null);setBusyAction(null);
     void loadState();
     return()=>{sequenceRef.current++;};
-  }, [activeWorkspaceId, loadState, actionFilter]);
+  }, [activeWorkspaceId, loadState]);
+  useEffect(()=>{if(!verificationLock.current){setSelectedActionId(actionFilter);setVerificationEvidence([]);setVerificationComments('');}},[actionFilter]);
   useEffect(()=>{if(selectedAction)actionDetailRef.current?.focus();},[selectedAction]);
 
   const metrics = useMemo(() => {
@@ -225,6 +246,45 @@ export function AuditReadiness() {
     ? state?.correctiveActions.filter((item) => blockerFindingIds.has(item.findingRecordId)) ?? []
     : state?.correctiveActions ?? [];
 
+  const directRecord = useMemo<DirectAuditRecord | null>(() => {
+    if (!state || stateWorkspaceId !== activeWorkspaceId || !directRecordType || !directRecordId) return null;
+    if (directRecordType === 'audit_plan_item') {
+      const item = state.annualPlan.find(record => record.id === directRecordId);
+      return item ? { id:item.id,type:directRecordType,title:item.auditName,details:[{label:'Audit ID',value:item.auditId},{label:'Type',value:item.auditType.replaceAll('_',' ')},{label:'Framework',value:item.framework},{label:'Owner',value:item.owner},{label:'Status',value:item.status.replaceAll('_',' ')},{label:'Window',value:`${formatDate(item.startDate)} - ${formatDate(item.endDate)}`}] } : null;
+    }
+    if (directRecordType === 'audit_engagement') {
+      const item = state.engagements.find(record => record.id === directRecordId);
+      return item ? { id:item.id,type:directRecordType,title:item.auditName,details:[{label:'Type',value:item.auditType.replaceAll('_',' ')},{label:'Framework',value:item.auditFramework},{label:'Lead auditor',value:item.leadAuditor},{label:'Status',value:item.status.replaceAll('_',' ')},{label:'Objectives',value:item.objectives.join(', ')||'Not recorded'},{label:'Scope',value:item.scope.join(', ')||'Not recorded'}] } : null;
+    }
+    if (directRecordType === 'audit_workpaper') {
+      const item = state.workpapers.find(record => record.id === directRecordId);
+      return item ? { id:item.id,type:directRecordType,title:item.title,details:[{label:'Engagement',value:item.engagementId},{label:'Version',value:item.versionTag},{label:'Reviewer sign-off',value:item.reviewerSignoff||'Not recorded'},{label:'Testing procedures',value:item.testingProcedures.join(', ')||'Not recorded'},{label:'Evidence references',value:item.evidenceCollection.length},{label:'Observations',value:item.observations.length}] } : null;
+    }
+    if (directRecordType === 'audit_finding') {
+      const item = state.findings.find(record => record.id === directRecordId);
+      return item ? { id:item.id,type:directRecordType,title:item.title,details:[{label:'Finding ID',value:item.findingId},{label:'Risk',value:item.riskLevel},{label:'Owner',value:item.owner},{label:'Status',value:item.status.replaceAll('_',' ')},{label:'Root cause',value:item.rootCause},{label:'Target date',value:formatDate(item.targetDate)}] } : null;
+    }
+    const item = state.recommendations.find(record => record.id === directRecordId);
+    return item ? { id:item.id,type:'audit_recommendation',title:item.recommendation,details:[{label:'Finding',value:item.findingRecordId},{label:'Owner',value:item.owner},{label:'Priority',value:item.priority},{label:'Status',value:item.status.replaceAll('_',' ')},{label:'Completion',value:`${item.completionPercent}%`},{label:'Due date',value:formatDate(item.dueDate)}] } : null;
+  }, [activeWorkspaceId, directRecordId, directRecordType, state, stateWorkspaceId]);
+  const directRecordUnavailable=Boolean(directRecordType&&directRecordId&&state&&stateWorkspaceId===activeWorkspaceId&&!directRecord);
+  const isDirectRecord=(type:DirectAuditRecordType,id:string)=>directRecord?.type===type&&directRecord.id===id;
+  const includeDirect=<T extends {id:string},>(records:T[],type:DirectAuditRecordType,limit:number)=>{
+    const visible=records.slice(0,limit);
+    if(directRecordType!==type||!directRecordId||visible.some(item=>item.id===directRecordId))return visible;
+    const requested=records.find(item=>item.id===directRecordId);
+    return requested?[...visible,requested]:visible;
+  };
+
+  useEffect(()=>{
+    if(!directRecord||stateWorkspaceId!==activeWorkspaceId)return;
+    const target=Array.from(pageRef.current?.querySelectorAll<HTMLElement>('[data-audit-record-id]')||[]).find(element=>element.dataset.auditRecordType===directRecord.type&&element.dataset.auditRecordId===directRecord.id);
+    target?.scrollIntoView({block:'center'});
+    target?.focus({preventScroll:true});
+    requestAnimationFrame(()=>directDetailRef.current?.focus({preventScroll:true}));
+  },[activeWorkspaceId,directRecord,stateWorkspaceId]);
+  useEffect(()=>{if(directRecordType&&directRecordId)setSearch('');},[directRecordId,directRecordType]);
+
   if (loading || stateWorkspaceId !== activeWorkspaceId) {
     return (
       <div style={pageStyle}>
@@ -251,7 +311,7 @@ export function AuditReadiness() {
   }
 
   return (
-    <div style={pageStyle}>
+    <div ref={pageRef} style={pageStyle}>
       <PageHeader
         title="Audit Command Center"
         description="Run internal, external, certification, regulatory, supplier, operational, and AI audits from one enterprise audit management platform."
@@ -265,6 +325,8 @@ export function AuditReadiness() {
       />
 
       {typeFilter ? <AppliedQueryFilter label="Audit blockers" description={`Showing ${visibleFindings.length} open audit finding${visibleFindings.length === 1 ? '' : 's'} and their linked corrective actions.`} onRemove={() => setSearchParams(updateQueryFilters(searchParams, { type: null }))} /> : null}
+
+      {directRecordUnavailable ? <EmptyStatePanel eyebrow="Audit record unavailable" title="The requested audit record is not available" description="The record may have been removed, may belong to another workspace, or may not be available under your current permissions." actions={<Button variant="outline" onClick={closeDirectRecord}>Return to Audit Command Center</Button>} /> : null}
 
       <SummaryMetricStrip metrics={metrics} />
 
@@ -369,7 +431,7 @@ export function AuditReadiness() {
               </thead>
               <tbody>
                 {filteredPlan.map((item: AnnualAuditPlanItem) => (
-                  <tr key={item.id} style={{ borderTop: `1px solid ${theme.colors.border}` }}>
+                  <tr key={item.id} data-audit-record-type="audit_plan_item" data-audit-record-id={item.id} tabIndex={0} onClick={()=>selectDirectRecord('audit_plan_item',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_plan_item',item.id);}}} style={{ borderTop: `1px solid ${theme.colors.border}`, cursor:'pointer', backgroundColor:isDirectRecord('audit_plan_item',item.id)?theme.colors.primaryLight:undefined }}>
                     <td style={{ padding: `${theme.spacing[3]} 0`, fontSize: theme.typography.sizes.sm }}>{item.auditId}</td>
                     <td style={{ padding: `${theme.spacing[3]} ${theme.spacing[2]} ${theme.spacing[3]} 0` }}>
                       <div style={{ display: 'grid', gap: theme.spacing[1] }}>
@@ -407,6 +469,16 @@ export function AuditReadiness() {
         </PageSectionCard>
       </div>
 
+      {directRecord ? <div ref={directDetailRef} tabIndex={-1}><PageSectionCard title={directRecord.title} subtitle={`Selected ${directRecord.type.replaceAll('_',' ')} · ${directRecord.id}`} action={<Button variant="outline" onClick={closeDirectRecord}>Close</Button>}><dl style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,180px),1fr))',gap:theme.spacing[3],margin:0}}>{directRecord.details.map(detail=><div key={detail.label}><dt style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.muted}}>{detail.label}</dt><dd style={{margin:0,overflowWrap:'anywhere'}}>{detail.value}</dd></div>)}</dl>{directRecord.type==='audit_workpaper'?<p style={{margin:`${theme.spacing[3]} 0 0`,fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Evidence references and attachment metadata do not prove that a binary workpaper file is stored.</p>:null}</PageSectionCard></div>:null}
+
+      <PageSectionCard title="Audit Execution Records" subtitle="Persisted engagements, workpapers, and recommendations. Select a record to review its exact audit context.">
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:theme.spacing[3]}}>
+          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Engagements</strong>{includeDirect(state.engagements,'audit_engagement',5).map((item:AuditEngagementRecord)=><Card key={item.id} data-audit-record-type="audit_engagement" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_engagement',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_engagement',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_engagement',item.id)?theme.colors.primary:undefined}}><strong>{item.auditName}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.leadAuditor} · {item.status.replaceAll('_',' ')}</div></Card>)}{!state.engagements.length?<span>No engagements recorded.</span>:null}</div>
+          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Workpapers</strong>{includeDirect(state.workpapers,'audit_workpaper',5).map((item:AuditWorkpaperRecord)=><Card key={item.id} data-audit-record-type="audit_workpaper" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_workpaper',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_workpaper',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_workpaper',item.id)?theme.colors.primary:undefined}}><strong>{item.title}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Version {item.versionTag} · {item.reviewerSignoff?'reviewed':'review pending'}</div></Card>)}{!state.workpapers.length?<span>No workpapers recorded.</span>:null}</div>
+          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Recommendations</strong>{includeDirect(state.recommendations,'audit_recommendation',5).map((item:AuditRecommendationRecord)=><Card key={item.id} data-audit-record-type="audit_recommendation" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_recommendation',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_recommendation',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_recommendation',item.id)?theme.colors.primary:undefined}}><strong>{item.recommendation}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.owner} · {item.completionPercent}% complete</div></Card>)}{!state.recommendations.length?<span>No recommendations recorded.</span>:null}</div>
+        </div>
+      </PageSectionCard>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: theme.spacing[4] }}>
         <DataTableShell
           title="Audit Findings Management"
@@ -435,8 +507,8 @@ export function AuditReadiness() {
               </tr>
             </thead>
             <tbody>
-              {visibleFindings.slice(0, 10).map((item: AuditFindingRecord) => (
-                <tr key={item.id} style={{ borderTop: `1px solid ${theme.colors.border}` }}>
+              {includeDirect(visibleFindings,'audit_finding',10).map((item: AuditFindingRecord) => (
+                <tr key={item.id} data-audit-record-type="audit_finding" data-audit-record-id={item.id} tabIndex={0} onClick={()=>selectDirectRecord('audit_finding',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_finding',item.id);}}} style={{ borderTop: `1px solid ${theme.colors.border}`, cursor:'pointer', backgroundColor:isDirectRecord('audit_finding',item.id)?theme.colors.primaryLight:undefined }}>
                   <td style={{ padding: `${theme.spacing[3]} 0`, fontSize: theme.typography.sizes.sm }}>{item.findingId}</td>
                   <td style={{ padding: `${theme.spacing[3]} ${theme.spacing[2]} ${theme.spacing[3]} 0` }}>
                     <div style={{ display: 'grid', gap: theme.spacing[1] }}>
@@ -522,7 +594,7 @@ export function AuditReadiness() {
             <DataTableShell title="Evidence requests" subtitle={`${state.evidenceRequests.length} persisted audit requests`}>
               <table>
                 <thead><tr><th scope="col">Request</th><th scope="col">Owner</th><th scope="col">Due date</th><th scope="col">Status</th></tr></thead>
-                <tbody>{state.evidenceRequests.map((item) => <tr key={item.id}><th scope="row"><button type="button" onClick={() => setSearchParams(updateQueryFilters(searchParams, { request: item.id }))}>{item.requestTitle}</button><small style={{ display: 'block' }}>{item.id}</small></th><td>{item.owner}</td><td>{formatDate(item.dueDate)}</td><td><Badge variant={item.status === 'approved' ? 'success' : item.status === 'expired' ? 'danger' : 'warning'}>{item.status}</Badge></td></tr>)}</tbody>
+                <tbody>{state.evidenceRequests.map((item) => <tr key={item.id}><th scope="row"><button type="button" onClick={() => setSearchParams(updateQueryFilters(searchParams, { request: item.id, action: null, recordType: null, record: null }))}>{item.requestTitle}</button><small style={{ display: 'block' }}>{item.id}</small></th><td>{item.owner}</td><td>{formatDate(item.dueDate)}</td><td><Badge variant={item.status === 'approved' ? 'success' : item.status === 'expired' ? 'danger' : 'warning'}>{item.status}</Badge></td></tr>)}</tbody>
               </table>
             </DataTableShell>
             {selectedEvidenceRequest ? <Card style={{ padding: theme.spacing[4], display: 'grid', gap: theme.spacing[3] }}>

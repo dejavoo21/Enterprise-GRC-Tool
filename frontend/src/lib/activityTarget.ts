@@ -79,6 +79,11 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (businessContinuityLabels[entry.targetType]) return target('business-continuity', businessContinuityLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (entry.targetType === 'audit_action') return target('audit-readiness', 'Open Audit Corrective Action', id ? `action=${id}` : undefined);
   if (entry.targetType === 'audit_evidence_request') return target('audit-readiness', 'Open Audit Evidence Request', id ? `request=${id}` : undefined);
+  if (entry.targetType === 'audit_plan_item') return target('audit-readiness', 'Open Audit Plan Item', id ? `recordType=audit_plan_item&record=${id}` : undefined);
+  if (entry.targetType === 'audit_engagement') return target('audit-readiness', 'Open Audit Engagement', id ? `recordType=audit_engagement&record=${id}` : undefined);
+  if (entry.targetType === 'audit_workpaper') return target('audit-readiness', 'Open Audit Workpaper', id ? `recordType=audit_workpaper&record=${id}` : undefined);
+  if (entry.targetType === 'audit_finding') return target('audit-readiness', 'Open Audit Finding', id ? `recordType=audit_finding&record=${id}` : undefined);
+  if (entry.targetType === 'audit_recommendation') return target('audit-readiness', 'Open Audit Recommendation', id ? `recordType=audit_recommendation&record=${id}` : undefined);
   if (entry.targetType === 'governance_document') return target('governance-documents', 'Open Governance Document', id ? `source=${id}` : undefined);
   if (entry.targetType === 'vendor') return target('vendors', 'Open Supplier', id ? `record=${id}` : undefined);
   if (entry.targetType === 'vendor_subprocessor') return target('tprm-subprocessors', 'Open Subprocessor', id ? `record=${id}` : undefined);
