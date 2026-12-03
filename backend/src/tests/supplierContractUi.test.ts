@@ -51,7 +51,14 @@ test('supplier register details are keyboard accessible and lock lifecycle actio
   assert.match(page, /requestAnimationFrame\(\(\)=>selectedTriggerRef\.current\?\.focus\(\)\)/);
   assert.match(page, /className="supplierButton" disabled=\{busy\} onClick=\{onEdit\}/);
   assert.match(page, /const lifecycleLock=useRef\(false\)/);
-  assert.match(page, /if\(!selected\|\|lifecycleLock\.current\)return/);
+  assert.match(page, /const requestTransition=\(next:string\)=>\{if\(!selected\|\|lifecycleLock\.current\)return/);
+  assert.match(page, /<Modal accessibleDialog isOpen onClose=\{closeTransitionReview\} title="Review lifecycle change"/);
+  assert.match(page, /Current status/);
+  assert.match(page, /Proposed status/);
+  assert.match(page, /transitionAcknowledged/);
+  assert.match(page, /disabled=\{busy\|\|!transitionAcknowledged\|\|!transitionReason\.trim\(\)\}/);
+  assert.match(page, /body:JSON\.stringify\(\{status:review\.next,reason\}\)/);
+  assert.doesNotMatch(page, /reason:'Recorded through Supplier and Contract Management'/);
   assert.match(page, /lifecycleLock\.current=true/);
   assert.match(page, /lifecycleLock\.current=false/);
   assert.match(page, /if\(busy\|\|lifecycleLock\.current\)return/);
@@ -67,7 +74,7 @@ test('supplier and contract reads and mutations reject stale workspace context',
   assert.match(page, /if\(request!==loadSequence\.current\)return/);
   assert.match(page, /if\(request===historySequence\.current\)setHistory/);
   assert.match(page, /const operation=\+\+lifecycleSequence\.current/);
-  assert.match(page, /const reviewedMode=mode;const reviewedId=selected\.id/);
+  assert.match(page, /const reviewedMode=review\.mode;const reviewedId=review\.recordId/);
   assert.match(page, /if\(operation===lifecycleSequence\.current\)\{lifecycleLock\.current=false;setBusy\(false\);\}/);
   assert.match(page, /const submitSequence = useRef\(0\);/);
   assert.match(page, /if \(submission !== submitSequence\.current\) return;/);
