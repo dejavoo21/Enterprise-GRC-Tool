@@ -19,6 +19,13 @@ export interface WorkspaceInvitation {
   createdAt: string;
 }
 
+export type WorkspaceInvitationSummary = Omit<WorkspaceInvitation, 'token'>;
+
+export function toInvitationSummary(invitation: WorkspaceInvitation): WorkspaceInvitationSummary {
+  const { token: _token, ...summary } = invitation;
+  return summary;
+}
+
 export interface CreateInvitationInput {
   workspaceId: string;
   email: string;
@@ -136,10 +143,10 @@ export async function markInvitationAccepted(id: string): Promise<void> {
 /**
  * Delete an invitation
  */
-export async function deleteInvitation(id: string): Promise<boolean> {
+export async function deleteInvitation(workspaceId: string, id: string): Promise<boolean> {
   const result = await pool.query(
-    `DELETE FROM workspace_invitations WHERE id = $1`,
-    [id]
+    `DELETE FROM workspace_invitations WHERE workspace_id = $1 AND id = $2`,
+    [workspaceId, id]
   );
 
   return (result.rowCount || 0) > 0;

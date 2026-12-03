@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pool } from '../db.js';
+import { deleteInvitation, toInvitationSummary, type WorkspaceInvitation } from '../repositories/workspaceInvitesRepo.js';
+
+test('invitation summaries never expose bearer tokens', () => {
+  const invitation: WorkspaceInvitation = {
+    id: 'invite-one',
+    workspaceId: 'workspace-one',
+    email: 'reviewer@example.invalid',
+    role: 'auditor',
+    token: 'sensitive-bearer-token',
+    expiresAt: '2026-12-10T00:00:00.000Z',
+    acceptedAt: null,
+    createdBy: 'user-one',
+    createdAt: '2026-12-03T00:00:00.000Z',
+  };
+
+  const summary = toInvitationSummary(invitation);
+  assert.equal('token' in summary, false);
+  assert.equal(summary.id, invitation.id);
+  assert.equal(summary.workspaceId, invitation.workspaceId);
+});
+
+test('invitation revocation is constrained to the authorised workspace', async () => {
+  const original = pool.query;
+  const calls: Array<{ text: string; values: unknown[] }> = [];
+  pool.query = (async (text: string, values: unknown[] = []) => {
+    calls.push({ text, values });
+    return { rows: [], rowCount: 0 } as never;
+  }) as typeof pool.query;
+
+  try {
+    assert.equal(await deleteInvitation('workspace-one', 'invite-from-workspace-two'), false);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].text, /WHERE workspace_id = \$1 AND id = \$2/);
+    assert.deepEqual(calls[0].values, ['workspace-one', 'invite-from-workspace-two']);
+  } finally {
+    pool.query = original;
+  }
+});
+
+test('workspace invitation route applies summaries, bounded expiry and scoped revocation', async () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/routes/workspaces.ts'), 'utf8');
+  assert.match(source, /getInvitationsForWorkspace\(workspaceId\)\)\.map\(invitesRepo\.toInvitationSummary\)/);
+  assert.match(source, /Number\.isInteger\(days\)[\s\S]*days < 1[\s\S]*days > 30/);
+  assert.match(source, /deleteInvitation\(workspaceId, invitationId\)/);
+});

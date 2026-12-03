@@ -386,7 +386,7 @@ router.get('/:workspaceId/invitations', requireAuth, async (req: Request, res: R
       return res.status(403).json(response);
     }
 
-    const invitations = await invitesRepo.getInvitationsForWorkspace(workspaceId);
+    const invitations = (await invitesRepo.getInvitationsForWorkspace(workspaceId)).map(invitesRepo.toInvitationSummary);
 
     const response: ApiResponse<typeof invitations> = {
       data: invitations,
@@ -449,7 +449,14 @@ router.post('/:workspaceId/invitations', requireAuth, async (req: Request, res: 
     }
 
     // Calculate expiry date
-    const days = typeof expiresInDays === 'number' ? expiresInDays : 7;
+    const days = expiresInDays === undefined ? 7 : expiresInDays;
+    if (!Number.isInteger(days) || days < 1 || days > 30) {
+      const response: ApiResponse<null> = {
+        data: null,
+        error: { code: 'VALIDATION_ERROR', message: 'Invitation expiry must be a whole number from 1 to 30 days' },
+      };
+      return res.status(400).json(response);
+    }
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
     const invitation = await invitesRepo.createInvitation({
@@ -520,7 +527,7 @@ router.delete('/:workspaceId/invitations/:invitationId', requireAuth, async (req
       return res.status(403).json(response);
     }
 
-    const deleted = await invitesRepo.deleteInvitation(invitationId);
+    const deleted = await invitesRepo.deleteInvitation(workspaceId, invitationId);
     if (!deleted) {
       const response: ApiResponse<null> = {
         data: null,
