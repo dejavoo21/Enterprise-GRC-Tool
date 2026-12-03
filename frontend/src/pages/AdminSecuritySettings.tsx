@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -40,6 +41,8 @@ type SecurityConfirmation =
   | { kind: 'logout-all' };
 
 export function AdminSecuritySettings() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedPasskeyId = searchParams.get('passkey')?.trim() || '';
   const { token, refreshAuth, logout } = useAuth();
   const [settings, setSettings] = useState<SecuritySettingsResponse | null>(null);
   const [mfaSetup, setMfaSetup] = useState<MfaSetupResponse | null>(null);
@@ -55,6 +58,14 @@ export function AdminSecuritySettings() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<SecurityConfirmation | null>(null);
   const mutationLock = useRef(false);
+  const requestedPasskeyRef = useRef<HTMLDivElement | null>(null);
+
+  const clearPasskeyIntent = useCallback(() => {
+    if (!requestedPasskeyId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('passkey');
+    setSearchParams(next, { replace: true });
+  }, [requestedPasskeyId, searchParams, setSearchParams]);
 
   const beginMutation = (key: string) => {
     if (mutationLock.current) return false;
@@ -100,6 +111,15 @@ export function AdminSecuritySettings() {
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
+
+  const requestedPasskey = requestedPasskeyId
+    ? settings?.authenticationMethods.passkeys.find(passkey => passkey.id === requestedPasskeyId) || null
+    : null;
+  useEffect(() => {
+    if (!requestedPasskey) return;
+    requestedPasskeyRef.current?.scrollIntoView({ block: 'center' });
+    requestedPasskeyRef.current?.focus();
+  }, [requestedPasskey]);
 
   const metrics = useMemo(() => {
     if (!settings) return [];
@@ -259,6 +279,7 @@ export function AdminSecuritySettings() {
 
   const addPasskey = async () => {
     if (!token || !beginMutation('passkey')) return;
+    clearPasskeyIntent();
     try {
       const optionsResponse = await fetch(`${API_BASE}/api/v1/auth/passkeys/register/options`, {
         method: 'POST',
@@ -401,6 +422,7 @@ export function AdminSecuritySettings() {
 
       {message ? <Card role="status" aria-live="polite" style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.successLight, color: theme.colors.text.main }}>{message}</Card> : null}
       {error ? <Card role="alert" style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.dangerLight, color: theme.colors.semantic.danger }}>{error}</Card> : null}
+      {requestedPasskeyId && !requestedPasskey ? <Card role="status" style={{ padding: theme.spacing[3] }}>The recorded passkey is unavailable for this account. It may have been removed, or the activity belongs to another user. No other account's credential metadata was opened. <Button variant="ghost" onClick={clearPasskeyIntent}>Return to security settings</Button></Card> : null}
 
       <PageSectionCard title="Authentication Methods" subtitle="Password, authenticator app, passkeys, and recovery controls.">
         <div style={{ display: 'grid', gap: theme.spacing[5] }}>
@@ -482,14 +504,14 @@ export function AdminSecuritySettings() {
               <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold, color: theme.colors.text.main, marginBottom: theme.spacing[3] }}>Registered Passkeys</div>
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {settings.authenticationMethods.passkeys.map((passkey) => (
-                  <div key={passkey.id} style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], alignItems: 'center', padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.lg }}>
+                  <div key={passkey.id} ref={passkey.id === requestedPasskeyId ? requestedPasskeyRef : undefined} tabIndex={passkey.id === requestedPasskeyId ? -1 : undefined} aria-current={passkey.id === requestedPasskeyId ? 'true' : undefined} style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], alignItems: 'center', padding: theme.spacing[3], border: `1px solid ${passkey.id === requestedPasskeyId ? theme.colors.primary : theme.colors.border}`, borderRadius: theme.borderRadius.lg, outline: passkey.id === requestedPasskeyId ? `2px solid ${theme.colors.primaryLight}` : undefined }}>
                     <div>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.medium, color: theme.colors.text.main }}>{passkey.name}</div>
                       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
                         {passkey.deviceType || 'Passkey'} · Created {new Date(passkey.createdAt).toLocaleDateString()}
                       </div>
                     </div>
-                    <Button variant="outline" onClick={() => requestConfirmation({ kind: 'remove-passkey', passkeyId: passkey.id, passkeyName: passkey.name })} disabled={busyKey === `passkey-${passkey.id}`}>Remove</Button>
+                    <Button variant="outline" onClick={() => { clearPasskeyIntent(); requestConfirmation({ kind: 'remove-passkey', passkeyId: passkey.id, passkeyName: passkey.name }); }} disabled={busyKey === `passkey-${passkey.id}`}>Remove</Button>
                   </div>
                 ))}
               </div>
