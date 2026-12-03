@@ -109,6 +109,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'training_assignment') return target('training-assignments', 'Open Training Assignment', id ? `record=${id}` : undefined);
   if (entry.targetType === 'awareness_campaign') return target('training', 'Open Awareness Campaign', id ? `tab=awareness&record=${id}` : 'tab=awareness');
   if (entry.targetType === 'data_quality_issue') return target('data-quality', 'Open Data Quality Issue', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'data_quality_workspace') return target('data-quality', 'Open Data Quality Workspace', id ? `workspace=${id}` : undefined);
   if (entry.targetType === 'regulation_requirement') return target('regulatory-change', 'Open Regulatory Requirement', id ? `recordType=regulation_requirement&record=${id}` : undefined);
   if (entry.targetType === 'obligation') return target('regulatory-change', 'Open Regulatory Obligation', id ? `recordType=obligation&record=${id}` : undefined);
   if (entry.targetType === 'regulatory_change') return target('regulatory-change', 'Open Regulatory Change', id ? `recordType=regulatory_change&record=${id}` : undefined);
