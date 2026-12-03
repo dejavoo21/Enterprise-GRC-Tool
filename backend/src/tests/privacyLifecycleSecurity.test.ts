@@ -100,11 +100,13 @@ test('DPIA rejection requires rationale in an accessible reviewed dialog', () =>
 });
 
 test('data inventory and RoPA entry use governed persisted workflows', () => {
+  const repository = read('src/repositories/privacyRepo.ts');
   const routes = read('src/routes/privacy.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/data-inventory', requirePermission\('Reports', 'create'\)/);
   assert.match(routes, /router\.post\('\/ropa', requirePermission\('Reports', 'create'\)/);
+  assert.match(repository, /normalizeRopaIntake\(input\)/);
   assert.match(routes, /required\.some\(\(field\) => !String\(req\.body\?\.\[field\]/);
   assert.match(page, /createDataInventoryEntry\(draft\)/);
   assert.match(page, /createRopaEntry\(draft\)/);

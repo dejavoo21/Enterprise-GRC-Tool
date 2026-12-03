@@ -37,6 +37,7 @@ import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
+import { PrivacyRopaValidationError } from '../services/privacyRopaRules.js';
 import { PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
 import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
@@ -142,7 +143,8 @@ router.post('/ropa', requirePermission('Reports', 'create'), async (req, res) =>
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_ROPA_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create RoPA record' } });
+    const validation = error instanceof PrivacyRopaValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_ROPA_CREATE_FAILED', message: validation ? error.message : 'Failed to create RoPA record' } });
   }
 });
 

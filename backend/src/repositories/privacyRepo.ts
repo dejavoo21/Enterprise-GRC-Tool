@@ -10,6 +10,7 @@ import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRule
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
 import { normalizePrivacyRiskIntake } from '../services/privacyRiskRules.js';
+import { normalizeRopaIntake } from '../services/privacyRopaRules.js';
 import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
 import { normalizeThirdPartyPrivacyIntake } from '../services/privacyThirdPartyRules.js';
 import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
@@ -485,12 +486,13 @@ export async function reviseDataClassification(workspaceId: string, id: string, 
   }
 }
 export async function createRopaRecord(workspaceId: string, input: Partial<RopaRecord>) {
+  const reviewed = normalizeRopaIntake(input);
   const result = await query(
     `INSERT INTO privacy_ropa
      (id, workspace_id, processing_activity, purpose, legal_basis, data_categories, data_subjects, recipients, cross_border_transfers, retention_period, security_measures, controllers, processors, review_date, status)
      VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15)
      RETURNING *`,
-    [generateId('ropa'), workspaceId, input.processingActivity, input.purpose, input.legalBasis, JSON.stringify(input.dataCategories || []), JSON.stringify(input.dataSubjects || []), JSON.stringify(input.recipients || []), JSON.stringify(input.crossBorderTransfers || []), input.retentionPeriod, JSON.stringify(input.securityMeasures || []), JSON.stringify(input.controllers || []), JSON.stringify(input.processors || []), input.reviewDate || new Date().toISOString(), input.status || 'planned'],
+    [generateId('ropa'), workspaceId, reviewed.processingActivity, reviewed.purpose, reviewed.legalBasis, JSON.stringify(reviewed.dataCategories), JSON.stringify(reviewed.dataSubjects), JSON.stringify(reviewed.recipients), JSON.stringify(reviewed.crossBorderTransfers), reviewed.retentionPeriod, JSON.stringify(reviewed.securityMeasures), JSON.stringify(reviewed.controllers), JSON.stringify(reviewed.processors), reviewed.reviewDate, reviewed.status],
   );
   return mapRopa(result.rows[0] as Row);
 }
