@@ -8,6 +8,7 @@ import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleActio
 import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
+import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
 import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
 import { normalizeThirdPartyPrivacyIntake } from '../services/privacyThirdPartyRules.js';
 import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
@@ -791,10 +792,11 @@ export async function createPrivacyAuditRecord(workspaceId: string, input: Parti
   return mapAudit(result.rows[0] as Row);
 }
 export async function createPrivacyReportRecord(workspaceId: string, input: Partial<PrivacyReportRecord>) {
+  const reviewed = normalizePrivacyReportSnapshot(input);
   const result = await query(
     `INSERT INTO privacy_reports (id, workspace_id, report_type, title, status, generated_by, summary, generated_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING *`,
-    [generateId('prpt'), workspaceId, input.reportType, input.title, input.status || 'generated', input.generatedBy || 'System', JSON.stringify(input.summary || []), input.generatedAt || new Date().toISOString()],
+    [generateId('prpt'), workspaceId, reviewed.reportType, reviewed.title, reviewed.status, reviewed.generatedBy, JSON.stringify(reviewed.summary), reviewed.generatedAt],
   );
   return mapReport(result.rows[0] as Row);
 }

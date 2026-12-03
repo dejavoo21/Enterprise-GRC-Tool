@@ -33,6 +33,7 @@ import { PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
+import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
 import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
@@ -593,7 +594,8 @@ router.post('/reports/:reportType', requirePermission('Reports', 'export'), asyn
     }));
     res.status(201).json({ data: report, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_REPORT_FAILED', message: error instanceof Error ? error.message : 'Failed to generate privacy report' } });
+    const validation = error instanceof PrivacyReportValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_REPORT_FAILED', message: validation ? error.message : 'Failed to generate privacy report' } });
   }
 });
 
