@@ -25,6 +25,13 @@ test('governance document filters ignore stale responses', async () => {
   assert.match(page, /return \(\) => \{ sequenceRef\.current\+\+; \}/);
 });
 
+test('pending attestation KPI matches the canonical lifecycle filter', async () => {
+  const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceDocuments.tsx'), 'utf8');
+  assert.match(page, /pendingAttestation: documents\.filter\(d => d\.status === 'pending_attestation'\)\.length/);
+  assert.doesNotMatch(page, /pendingAttestation:[^\n]*attestationRequired/);
+  assert.match(page, /<option value="pending_attestation">Pending Attestation<\/option>/);
+});
+
 test('governance document relationships use authenticated requests and safe errors', async () => {
   const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceDocuments.tsx'), 'utf8');
   assert.doesNotMatch(page, /await fetch\(`\$\{API_BASE\}\/links\/documents/);

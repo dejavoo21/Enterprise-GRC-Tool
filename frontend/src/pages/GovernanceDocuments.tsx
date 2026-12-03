@@ -1939,7 +1939,7 @@ export function GovernanceDocuments() {
     total: documents.length,
     active: documents.filter(d => d.status === 'active' || d.status === 'published' || d.status === 'approved').length,
     underReview: documents.filter(d => d.status === 'under_review').length,
-    pendingAttestation: documents.filter(d => d.status === 'pending_attestation' || d.attestationRequired).length,
+    pendingAttestation: documents.filter(d => d.status === 'pending_attestation').length,
     dueForReview: documents.filter(d => {
       if (!d.nextReviewDate) return false;
       return new Date(d.nextReviewDate) <= new Date();
