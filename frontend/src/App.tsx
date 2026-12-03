@@ -43,6 +43,7 @@ const TPRMDashboard = lazy(() => import('./pages/TPRMDashboard').then((module) =
 const SupplierContractManagement = lazy(() => import('./pages/SupplierContractManagement').then((module) => ({ default: module.SupplierContractManagement })));
 const SupplierQuestionnaires = lazy(() => import('./pages/SupplierQuestionnaires').then((module) => ({ default: module.SupplierQuestionnaires })));
 const SupplierIncidents = lazy(() => import('./pages/SupplierIncidents').then((module) => ({ default: module.SupplierIncidents })));
+const SupplierSubprocessors = lazy(() => import('./pages/SupplierSubprocessors').then((module) => ({ default: module.SupplierSubprocessors })));
 const AdminUsers = lazy(() => import('./pages/AdminUsers').then((module) => ({ default: module.AdminUsers })));
 const AdminRoles = lazy(() => import('./pages/AdminRoles').then((module) => ({ default: module.AdminRoles })));
 const AdminPermissions = lazy(() => import('./pages/AdminPermissions').then((module) => ({ default: module.AdminPermissions })));
@@ -171,6 +172,7 @@ const pageKeyToPath: Record<string, string> = {
   'tprm-questionnaires': '/tprm-questionnaires',
   'tprm-contracts': '/tprm-contracts',
   'tprm-incidents': '/tprm-incidents',
+  'tprm-subprocessors': '/tprm-subprocessors',
   'admin-users': '/admin/users',
   'admin-roles': '/admin/roles',
   'admin-permissions': '/admin/permissions',
@@ -266,6 +268,7 @@ function getDocumentTitle(activeKey: string): string {
     'workspace-management': 'Workspace Management',
     'workspace-members': 'Team Access',
     'tprm-dashboard': 'TPRM Dashboard',
+    'tprm-subprocessors': 'Subprocessor Register',
     'admin-users': 'User Management',
     'admin-roles': 'Role Management',
     'admin-permissions': 'Permission Matrix',
@@ -490,6 +493,8 @@ function AppContent() {
         return <SupplierContractManagement initialMode="contracts" onNavigate={handleNavigate} />;
       case 'tprm-incidents':
         return <SupplierIncidents />;
+      case 'tprm-subprocessors':
+        return <SupplierSubprocessors />;
       default:
         return <Dashboard onNavigate={handleNavigate} variant="dashboard" />;
     }

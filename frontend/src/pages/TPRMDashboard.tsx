@@ -6,12 +6,14 @@ import {
   fetchVendorAssessments,
   fetchVendorIncidents,
   fetchVendorContracts,
+  fetchVendorSubprocessors,
 } from '../lib/api';
 import type {
   TPRMSummary,
   VendorRiskAssessment,
   VendorIncident,
   VendorContract,
+  VendorSubprocessor,
 } from '../types/tprm';
 import { useWorkspace } from '../context/WorkspaceContext';
 
@@ -162,6 +164,7 @@ export function TPRMDashboard({ onNavigate }: TPRMDashboardProps) {
   const [recentAssessments, setRecentAssessments] = useState<VendorRiskAssessment[]>([]);
   const [recentIncidents, setRecentIncidents] = useState<VendorIncident[]>([]);
   const [expiringContracts, setExpiringContracts] = useState<VendorContract[]>([]);
+  const [subprocessors, setSubprocessors] = useState<VendorSubprocessor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -172,15 +175,17 @@ export function TPRMDashboard({ onNavigate }: TPRMDashboardProps) {
     setRecentAssessments([]);
     setRecentIncidents([]);
     setExpiringContracts([]);
+    setSubprocessors([]);
     setError(null);
     const loadData = async () => {
       try {
         setLoading(true);
-        const [summaryData, assessments, incidents, contracts] = await Promise.all([
+        const [summaryData, assessments, incidents, contracts, subprocessorRecords] = await Promise.all([
           fetchTPRMSummary(),
           fetchVendorAssessments(),
           fetchVendorIncidents(),
           fetchVendorContracts({ status: 'active' }),
+          fetchVendorSubprocessors(),
         ]);
 
         if (sequence !== requestSequence.current || requestedWorkspace !== workspaceRef.current) return;
@@ -193,6 +198,7 @@ export function TPRMDashboard({ onNavigate }: TPRMDashboardProps) {
           .filter(c => c.expirationDate && new Date(c.expirationDate) <= new Date(Date.now() + 60 * 24 * 60 * 60 * 1000))
           .slice(0, 5);
         setExpiringContracts(soon);
+        setSubprocessors(subprocessorRecords);
       } catch (err) {
         if (sequence === requestSequence.current && requestedWorkspace === workspaceRef.current) {
           setError(err instanceof Error ? err.message : 'Failed to load TPRM data');
@@ -347,6 +353,13 @@ export function TPRMDashboard({ onNavigate }: TPRMDashboardProps) {
           value={summary.pendingQuestionnaires}
           color={summary.pendingQuestionnaires > 0 ? '#3b82f6' : '#10b981'}
           onClick={() => onNavigate?.('tprm-questionnaires')}
+        />
+        <MetricCard
+          label="Subprocessors"
+          value={subprocessors.length}
+          color={subprocessors.some(record => ['high', 'critical'].includes(record.riskTier)) ? '#f59e0b' : '#10b981'}
+          subtext={`${subprocessors.filter(record => record.status === 'pending_review').length} pending review`}
+          onClick={() => onNavigate?.('tprm-subprocessors')}
         />
       </div>
 
