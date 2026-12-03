@@ -13,6 +13,13 @@ test('workflow assignment activity resolves to the canonical exact-record route'
   assert.match(resolver, /target\('workflow-management', 'Open Workflow Assignment', id \? `assignment=\$\{id\}`/);
 });
 
+test('workflow activity resolves to the canonical exact-record route', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+
+  assert.match(resolver, /targetType === 'workflow'/);
+  assert.match(resolver, /target\('workflow-management', 'Open Workflow', id \? `workflow=\$\{id\}`/);
+});
+
 test('workflow assignment deep links open only records returned by guarded workspace state', () => {
   const page = read('frontend/src/pages/WorkflowManagement.tsx');
 
@@ -25,8 +32,18 @@ test('workflow assignment deep links open only records returned by guarded works
 test('manual workflow selection and detail close consume stale assignment intent', () => {
   const page = read('frontend/src/pages/WorkflowManagement.tsx');
 
-  assert.match(page, /const clearAssignmentIntent = \(\) =>/);
+  assert.match(page, /const clearWorkflowIntent = \(\) =>/);
   assert.match(page, /next\.delete\('assignment'\)/);
+  assert.match(page, /next\.delete\('workflow'\)/);
   assert.match(page, /AssignmentTable rows=\{assignments\} onSelect=\{selectWorkflow\}/);
   assert.match(page, /onClick=\{closeSelectedWorkflow\} aria-label="Close details"/);
+});
+
+test('workflow deep links open only records returned by guarded workspace state', () => {
+  const page = read('frontend/src/pages/WorkflowManagement.tsx');
+
+  assert.match(page, /const workflowFilter = searchParams\.get\('workflow'\)/);
+  assert.match(page, /if\(!workflowFilter\|\|loading\)return/);
+  assert.match(page, /state\.workflows\.some\(item=>item\.id===workflowFilter\)\?workflowFilter:null/);
+  assert.match(page, /Workflow unavailable in this workspace or outside your permitted scope/);
 });
