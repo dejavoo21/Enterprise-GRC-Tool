@@ -170,6 +170,10 @@ export async function getKpiSnapshots(
     if (filters?.engagementId) {
       whereClause += ' AND ks.engagement_id = $' + (params.length + 1);
       params.push(filters.engagementId);
+      whereClause += ` AND EXISTS (
+        SELECT 1 FROM training_engagements te
+        WHERE te.workspace_id = $1 AND te.id = ks.engagement_id
+      )`;
     }
     if (filters?.kpiId) {
       whereClause += ' AND ks.kpi_id = $' + (params.length + 1);
@@ -227,7 +231,12 @@ export async function createKpiSnapshot(
     const result = await query<any>(
       `INSERT INTO kpi_snapshots (
         id, workspace_id, engagement_id, kpi_id, period_start, period_end, value
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      )
+      SELECT $1,$2,$3,$4,$5,$6,$7
+      WHERE EXISTS (SELECT 1 FROM kpi_definitions WHERE id=$4)
+        AND ($3::text IS NULL OR EXISTS (
+          SELECT 1 FROM training_engagements WHERE workspace_id=$2 AND id=$3
+        ))
       RETURNING *`,
       [
         id,
@@ -240,6 +249,9 @@ export async function createKpiSnapshot(
       ]
     );
 
+    if (!result.rows[0]) {
+      throw new Error('KPI definition or training engagement is unavailable in this workspace.');
+    }
     return rowToKpiSnapshot(result.rows[0]);
   } catch (error) {
     console.error('Error creating KPI snapshot:', error);
@@ -297,6 +309,7 @@ export async function getKpiSummaryForEngagement(
           ROW_NUMBER() OVER (PARTITION BY ks.kpi_id ORDER BY ks.period_end DESC) as rn
         FROM kpi_snapshots ks
         JOIN kpi_definitions kd ON ks.kpi_id = kd.id
+        JOIN training_engagements te ON te.id=ks.engagement_id AND te.workspace_id=ks.workspace_id
         WHERE ks.workspace_id = $1 AND ks.engagement_id = $2
       )
       SELECT * FROM ranked_snapshots WHERE rn <= 2 ORDER BY kpi_id, rn`,
