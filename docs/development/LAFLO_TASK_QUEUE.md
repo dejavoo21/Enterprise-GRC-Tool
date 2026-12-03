@@ -233,4 +233,12 @@ For each completed task, append or update its row with:
 - Scope: authenticated users can submit a bounded role-change request from Team Access into the existing independent approval queue. Workspace and requester identity are session-derived; the requested role must be active in the current workspace; duplicate open requests are serialized and rejected; successful submission records governance activity.
 - Security: the browser cannot choose requester or workspace, the canonical active user is revalidated, and approval remains protected by the existing `Users.approve` permission, step-up verification and requester/approver segregation.
 - Validation: backend TypeScript PASS; frontend production build PASS (244 modules); scoped frontend ESLint PASS; 13/13 focused Access Governance tests PASS; whitespace and added-line credential checks PASS.
-- Remaining: expose a suitable self-service entry point if users without Team Access visibility must submit requests; verify PostgreSQL advisory locking and persistence, authenticated requester/approver RBAC, activity retrieval and responsive browser behavior. No source push, deployment, migration or production operation performed.
+- Remaining: verify PostgreSQL advisory locking and persistence, authenticated requester/approver RBAC, activity retrieval and responsive browser behavior. The self-service entry point is completed in `203325b`. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: My GRC Self-Service Access Requests
+
+- Status: implemented and offline validated in `203325b` (`Add self-service access requests`).
+- Scope: My GRC users can review their own current-workspace access requests and submit a bounded request for a different active role without requiring Team Access visibility. Current-role choices are removed and rejected server-side; request submission remains non-granting and enters the existing independent review lifecycle.
+- Security: self-service reads are session-derived and limited to active role metadata plus the current user's own requests. Workspace changes invalidate stale state, browser-supplied requester/workspace remain unsupported, and approval permission, step-up and segregation remain unchanged.
+- Validation: backend TypeScript PASS; frontend production build PASS (246 modules); scoped frontend ESLint PASS; 14/14 focused Access Governance tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated requester/reviewer browser and RBAC acceptance, PostgreSQL advisory-lock/persistence verification, activity retrieval and responsive visual acceptance. No source push, deployment, migration or production operation performed.
