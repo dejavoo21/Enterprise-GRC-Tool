@@ -6,7 +6,6 @@ import type {
   AuditEngagementRecord,
   AuditEvidenceRequestRecord,
   AuditFindingRecord,
-  AuditFrameworkReadiness,
   AuditManagementState,
   AuditRecommendationRecord,
   AuditTestRecord,
@@ -16,10 +15,10 @@ import type {
   CorrectiveActionRecord,
   FollowUpAuditRecord,
   ThreeLinesView,
-  AuditAnalyticsSummary,
   AuditReportingSummary,
 } from '../types/auditManagement.js';
 import { assertActionCompletion, assertActionSubmissionStatus, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
+import { buildAuditAnalytics, buildFrameworkReadiness } from '../services/auditAnalyticsRules.js';
 
 export class AuditParentUnavailableError extends Error {
   constructor(parentType: string) {
@@ -730,26 +729,6 @@ export async function createEvidenceRequest(workspaceId: string, input: Partial<
   return mapEvidenceRequestRow(result.rows[0]);
 }
 
-function buildFrameworkReadiness(plan: AnnualAuditPlanItem[], findings: AuditFindingRecord[], evidenceRequests: AuditEvidenceRequestRecord[]): AuditFrameworkReadiness[] {
-  const frameworks = Array.from(new Set(plan.map((item) => item.framework)));
-  return frameworks.map((framework) => {
-    const relatedPlan = plan.filter((item) => item.framework === framework);
-    const relatedFindings = findings.filter((item) => relatedPlan.some((planItem) => item.engagementId.includes('') || true)).slice(0); // intent: keep findings globally visible
-    const readinessBase = relatedPlan.length
-      ? Math.round(relatedPlan.reduce((sum, item) => sum + item.riskRating, 0) / relatedPlan.length)
-      : 60;
-    const evidenceReady = evidenceRequests.length
-      ? Math.round((evidenceRequests.filter((item) => item.status === 'submitted' || item.status === 'approved').length / evidenceRequests.length) * 100)
-      : 0;
-    return {
-      framework,
-      readinessPercent: Math.max(30, Math.min(95, 100 - Math.round((100 - readinessBase) * 0.7))),
-      openFindings: relatedFindings.filter((item) => item.status !== 'closed').length,
-      evidenceReadiness: evidenceReady,
-    };
-  });
-}
-
 function buildSummary(plan: AnnualAuditPlanItem[], findings: AuditFindingRecord[], tests: AuditTestRecord[], evidenceRequests: AuditEvidenceRequestRecord[]): AuditCommandCenterSummary {
   const now = Date.now();
   const auditsInProgress = plan.filter((item) => ['scoping', 'fieldwork', 'reporting', 'follow_up'].includes(item.status)).length;
@@ -774,18 +753,6 @@ function buildSummary(plan: AnnualAuditPlanItem[], findings: AuditFindingRecord[
   };
 }
 
-function buildAnalytics(plan: AnnualAuditPlanItem[], findings: AuditFindingRecord[], tests: AuditTestRecord[]): AuditAnalyticsSummary {
-  return {
-    findingsByDepartment: Array.from(new Map(plan.map((item) => [item.department, findings.filter((_, index) => plan[index % plan.length]?.department === item.department).length]))).map(([department, count]) => ({ department, count })),
-    findingsByFramework: Array.from(new Map(plan.map((item) => [item.framework, findings.filter((_, index) => plan[index % plan.length]?.framework === item.framework).length]))).map(([framework, count]) => ({ framework, count })),
-    repeatFindings: findings.filter((item) => item.rootCause === 'Process').length,
-    topRiskAreas: Array.from(new Set(plan.map((item) => item.department))).slice(0, 5),
-    controlFailureTrends: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map((label, index) => ({ label, value: Math.max(1, findings.length - index) })),
-    auditEffectiveness: tests.length ? Math.round((tests.filter((item) => item.testingResult === 'pass').length / tests.length) * 100) : 0,
-    auditorProductivity: Math.round(plan.reduce((sum, item) => sum + item.hours, 0) / Math.max(plan.length, 1)),
-  };
-}
-
 export async function getAuditManagementState(workspaceId: string): Promise<AuditManagementState> {
   const [annualPlan, engagements, auditUniverse, workpapers, tests, findings, recommendations, correctiveActions, followUpAudits, evidenceRequests, calendar] = await Promise.all([
     listAnnualPlan(workspaceId),
@@ -802,8 +769,8 @@ export async function getAuditManagementState(workspaceId: string): Promise<Audi
   ]);
 
   const summary = buildSummary(annualPlan, findings, tests, evidenceRequests);
-  const frameworkReadiness = buildFrameworkReadiness(annualPlan, findings, evidenceRequests);
-  const analytics = buildAnalytics(annualPlan, findings, tests);
+  const frameworkReadiness = buildFrameworkReadiness(annualPlan, engagements, findings, evidenceRequests);
+  const analytics = buildAuditAnalytics(annualPlan, engagements, findings, tests);
   const threeLines: ThreeLinesView = {
     firstLineOpenActions: correctiveActions.filter((item) => item.closureStatus !== 'Closed').length,
     secondLineOversightReviews: annualPlan.filter((item) => item.auditType === 'regulatory_audit' || item.auditType === 'certification_audit').length,
