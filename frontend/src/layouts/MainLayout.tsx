@@ -114,7 +114,7 @@ function getActivityRouteKey(entry: ActivityLedgerEntry) {
   if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') return 'incidents';
   if (entry.targetType === 'soa_document') return 'soa';
   if (entry.targetType === 'asset') return 'assets';
-  if (entry.targetType === 'ai_system') return 'ai-governance';
+  if (['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report'].includes(entry.targetType)) return 'ai-governance';
   if (entry.targetType === 'vendor') return 'vendors';
   if (entry.targetType === 'vendor_subprocessor') return 'tprm-subprocessors';
   if (entry.targetType === 'vendor_assessment') return 'tprm-assessments';
@@ -154,7 +154,8 @@ function getActivityRouteKey(entry: ActivityLedgerEntry) {
 
 function getActivitySearch(entry: ActivityLedgerEntry) {
   if (!entry.targetId) return undefined;
-  if (entry.targetType === 'soa_document' || entry.targetType === 'control' || entry.targetType === 'asset' || entry.targetType === 'ai_system') return `record=${encodeURIComponent(entry.targetId)}`;
+  if (entry.targetType === 'soa_document' || entry.targetType === 'control' || entry.targetType === 'asset') return `record=${encodeURIComponent(entry.targetId)}`;
+  if (['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report'].includes(entry.targetType)) return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'governance_document') return `source=${encodeURIComponent(entry.targetId)}`;
   if (['vendor', 'vendor_subprocessor', 'vendor_assessment', 'vendor_contract', 'vendor_questionnaire'].includes(entry.targetType)) return `record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'vendor_incident') return `incident=${encodeURIComponent(entry.targetId)}`;

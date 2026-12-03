@@ -59,6 +59,29 @@ import type {
 import './AiGovernance.css';
 
 type AiWorkspaceSection = 'overview' | 'inventory' | 'assurance' | 'controls' | 'providers' | 'reports';
+type AiActivityTargetType = 'ai_system' | 'ai_model' | 'ai_assessment' | 'ai_control' | 'ai_incident' | 'ai_vendor' | 'ai_training_program' | 'ai_framework_program' | 'ai_report';
+
+const aiActivitySections: Record<AiActivityTargetType, AiWorkspaceSection> = {
+  ai_system: 'inventory', ai_model: 'assurance', ai_assessment: 'assurance', ai_control: 'controls', ai_incident: 'controls',
+  ai_vendor: 'providers', ai_training_program: 'providers', ai_framework_program: 'providers', ai_report: 'reports',
+};
+const aiActivityTargetTypes = Object.keys(aiActivitySections) as AiActivityTargetType[];
+
+function isAiActivityTargetType(value: string | null): value is AiActivityTargetType {
+  return Boolean(value && aiActivityTargetTypes.includes(value as AiActivityTargetType));
+}
+
+function hasAiActivityRecord(state: AiGovernanceState, type: AiActivityTargetType, id: string) {
+  if (type === 'ai_system') return state.inventory.some((item) => item.id === id);
+  if (type === 'ai_model') return state.models.some((item) => item.id === id);
+  if (type === 'ai_assessment') return state.assessments.some((item) => item.id === id);
+  if (type === 'ai_control') return state.controls.some((item) => item.id === id);
+  if (type === 'ai_incident') return state.incidents.some((item) => item.id === id);
+  if (type === 'ai_vendor') return state.vendors.some((item) => item.id === id);
+  if (type === 'ai_training_program') return state.trainingPrograms.some((item) => item.id === id);
+  if (type === 'ai_framework_program') return state.compliancePrograms.some((item) => item.id === id);
+  return state.reports.some((item) => item.id === id);
+}
 
 const pageStyle = {
   maxWidth: '1400px',
@@ -180,11 +203,14 @@ export function AiGovernance() {
   const [entryKind, setEntryKind] = useState<AiEntryKind | null>(null);
   const [modelHistory, setModelHistory] = useState<Record<string, AiModelEvent[]>>({});
   const [selectedSystem, setSelectedSystem] = useState<AiSystemRecord | null>(null);
+  const [activityTarget, setActivityTarget] = useState<{ type: AiActivityTargetType; id: string } | null>(null);
   const [routeRecordUnavailable, setRouteRecordUnavailable] = useState(false);
   const [rejectedModel, setRejectedModel] = useState<AiModelRecord | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [complianceProgram, setComplianceProgram] = useState<AiComplianceProgramRecord | null>(null);
   const routeRecordId = searchParams.get('record') || '';
+  const requestedRecordType = searchParams.get('recordType');
+  const routeRecordType = isAiActivityTargetType(requestedRecordType) ? requestedRecordType : routeRecordId ? 'ai_system' : null;
 
   const loadState = useCallback(async () => {
     const sequence = ++stateRequestSequence.current;
@@ -220,6 +246,7 @@ export function AiGovernance() {
     setEntryKind(null);
     setModelHistory({});
     setSelectedSystem(null);
+    setActivityTarget(null);
     setRouteRecordUnavailable(false);
     setRejectedModel(null);
     setRejectionReason('');
@@ -229,18 +256,28 @@ export function AiGovernance() {
   }, [currentWorkspace.id, loadState]);
 
   useEffect(() => {
-    if (!routeRecordId || !state || stateWorkspaceId !== currentWorkspace.id) return;
-    const requestedSystem = state.inventory.find((system) => system.id === routeRecordId) || null;
-    setActiveSection('inventory');
-    setSelectedSystem(requestedSystem);
-    setRouteRecordUnavailable(!requestedSystem);
-  }, [currentWorkspace.id, routeRecordId, state, stateWorkspaceId]);
+    if (!routeRecordId || !routeRecordType || !state || stateWorkspaceId !== currentWorkspace.id) return;
+    const available = hasAiActivityRecord(state, routeRecordType, routeRecordId);
+    setActiveSection(aiActivitySections[routeRecordType]);
+    setActivityTarget(available ? { type: routeRecordType, id: routeRecordId } : null);
+    setSelectedSystem(routeRecordType === 'ai_system' && available ? state.inventory.find((system) => system.id === routeRecordId) || null : null);
+    setRouteRecordUnavailable(!available);
+  }, [currentWorkspace.id, routeRecordId, routeRecordType, state, stateWorkspaceId]);
+
+  useEffect(() => {
+    if (!activityTarget) return;
+    const frame = requestAnimationFrame(() => document.getElementById(`ai-activity-${activityTarget.type}-${activityTarget.id}`)?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, [activityTarget]);
 
   const clearRouteRecord = () => {
     if (!routeRecordId) return;
     const next = new URLSearchParams(searchParams);
     next.delete('record');
+    next.delete('recordType');
     setSearchParams(next, { replace: true });
+    setActivityTarget(null);
+    setRouteRecordUnavailable(false);
   };
 
   const selectSystem = (system: AiSystemRecord | null) => {
@@ -455,6 +492,13 @@ export function AiGovernance() {
   const selectedProviders = selectedSystem ? stateData.vendors.filter((item) => selectedSystem.linkedVendorIds.includes(item.id) || item.vendorName === selectedSystem.vendor) : [];
   const clearInventoryFilters = () => { setInventorySearch(''); setClassificationFilter('all'); setLifecycleFilter('all'); setCiaFilter('all'); setProviderFilter('all'); };
   const inventoryFiltered = Boolean(inventorySearch || classificationFilter !== 'all' || lifecycleFilter !== 'all' || ciaFilter !== 'all' || providerFilter !== 'all');
+  const activityStyle = (type: AiActivityTargetType, id: string) => activityTarget?.type === type && activityTarget.id === id ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2 } : {};
+  const displayedVendors = stateData.vendors.slice(0, 3);
+  const requestedVendor = activityTarget?.type === 'ai_vendor' ? stateData.vendors.find((item) => item.id === activityTarget.id) : null;
+  if (requestedVendor && !displayedVendors.some((item) => item.id === requestedVendor.id)) displayedVendors.push(requestedVendor);
+  const displayedTrainingPrograms = stateData.trainingPrograms.slice(0, 3);
+  const requestedTraining = activityTarget?.type === 'ai_training_program' ? stateData.trainingPrograms.find((item) => item.id === activityTarget.id) : null;
+  if (requestedTraining && !displayedTrainingPrograms.some((item) => item.id === requestedTraining.id)) displayedTrainingPrograms.push(requestedTraining);
 
   return (
     <div style={pageStyle}>
@@ -684,7 +728,7 @@ export function AiGovernance() {
               </thead>
               <tbody>
                 {filteredInventory.map((system) => (
-                  <tr key={system.id} tabIndex={0} onClick={() => selectSystem(system)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSystem(system); } }} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, cursor: 'pointer' }}>
+                  <tr id={`ai-activity-ai_system-${system.id}`} key={system.id} tabIndex={0} onClick={() => selectSystem(system)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSystem(system); } }} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, cursor: 'pointer', ...activityStyle('ai_system', system.id) }}>
                     <td style={{ padding: theme.spacing[3], verticalAlign: 'top' }}>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold, color: theme.colors.text.main }}>{system.systemName}</div>
                       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{system.businessUnit} · {system.vendor}</div>
@@ -747,7 +791,7 @@ export function AiGovernance() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.models.map((model) => (
-                  <Card key={model.id} style={{ padding: theme.spacing[3] }}>
+                  <div id={`ai-activity-ai_model-${model.id}`} key={model.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('ai_model', model.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{model.modelName}</div>
@@ -771,7 +815,7 @@ export function AiGovernance() {
                       {model.approvalStatus === 'in_review' ? <><Button variant="primary" onClick={() => void transitionModel(model, 'approved')} disabled={Boolean(working)}>Approve</Button><Button variant="outline" onClick={() => openModelRejection(model)} disabled={Boolean(working)}>Reject</Button></> : null}
                     </div>
                     {modelHistory[model.id] ? <div style={{ marginTop: theme.spacing[2], display: 'grid', gap: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{modelHistory[model.id].length ? modelHistory[model.id].map((event) => <div key={event.id}><strong>{event.eventType.replaceAll('_', ' ')}</strong> · {new Date(event.createdAt).toLocaleString('en-GB')}{event.notes ? ` · ${event.notes}` : ''}</div>) : <div>No lifecycle events recorded.</div>}</div> : null}
-                  </Card>
+                  </Card></div>
                 ))}
                 <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                   <Button variant="outline" onClick={() => setEntryKind('model')} disabled={Boolean(working) || !stateData.inventory.length}>Add Model</Button>
@@ -786,7 +830,7 @@ export function AiGovernance() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.assessments.map((assessment) => (
-                  <Card key={assessment.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <div id={`ai-activity-ai_assessment-${assessment.id}`} key={assessment.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('ai_assessment', assessment.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{assessment.assessmentName}</div>
@@ -809,7 +853,7 @@ export function AiGovernance() {
                       {['under_review', 'in_review'].includes(assessment.status) ? <><Button variant="primary" onClick={() => void transitionAssessment(assessment, 'approved')} disabled={Boolean(working)}>Approve</Button><Button variant="outline" onClick={() => void transitionAssessment(assessment, 'rejected')} disabled={Boolean(working)}>Reject</Button></> : null}
                       {['approved', 'completed'].includes(assessment.status) ? <Button variant="outline" onClick={() => void transitionAssessment(assessment, 'reassess')} disabled={Boolean(working)}>Request reassessment</Button> : null}
                     </div>
-                  </Card>
+                  </Card></div>
                 ))}
               </div>
             </PageSectionCard>
@@ -842,7 +886,7 @@ export function AiGovernance() {
                 </thead>
                 <tbody>
                   {stateData.controls.map((control) => (
-                    <tr key={control.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
+                    <tr id={`ai-activity-ai_control-${control.id}`} key={control.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, ...activityStyle('ai_control', control.id) }}>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm, color: theme.colors.text.main }}>
                         <div>{control.controlName}</div>
                         <div style={{ marginTop: theme.spacing[1], display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}>
@@ -871,7 +915,7 @@ export function AiGovernance() {
               countLabel={`${stateData.incidents.length} incidents`}
             >
               {stateData.incidents.map((incident) => (
-                <Card key={incident.id} style={{ padding: theme.spacing[3] }}>
+                <div id={`ai-activity-ai_incident-${incident.id}`} key={incident.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('ai_incident', incident.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                     <div>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{incident.title}</div>
@@ -888,7 +932,7 @@ export function AiGovernance() {
                     {incident.status === 'investigating' || incident.status === 'reported' ? <Button variant="primary" onClick={() => void transitionIncident(incident, 'resolved')} disabled={Boolean(working)}>Resolve</Button> : null}
                     {incident.status !== 'resolved' && incident.status !== 'reported' ? <Button variant="outline" onClick={() => void transitionIncident(incident, 'reported')} disabled={Boolean(working)}>Mark reported</Button> : null}
                   </div>
-                </Card>
+                </Card></div>
               ))}
               <div style={{ marginTop: theme.spacing[1] }}>
                 <Button variant="outline" onClick={() => setEntryKind('incident')} disabled={Boolean(working) || !stateData.inventory.length}>Raise Incident</Button>
@@ -904,7 +948,7 @@ export function AiGovernance() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.compliancePrograms.map((program) => (
-                  <Card key={program.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <div id={`ai-activity-ai_framework_program-${program.id}`} key={program.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('ai_framework_program', program.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{program.frameworkName}</div>
@@ -922,7 +966,7 @@ export function AiGovernance() {
                       <div>Docs {program.documentationCoveragePercent}%</div>
                       <div>Training {program.trainingCoveragePercent}%</div>
                     </div>
-                  </Card>
+                  </Card></div>
                 ))}
               </div>
             </PageSectionCard>
@@ -933,8 +977,8 @@ export function AiGovernance() {
               action={<Badge variant="default" size="sm">{stateData.vendors.length + stateData.trainingPrograms.length} records</Badge>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-                {stateData.vendors.slice(0, 3).map((vendor) => (
-                  <Card key={vendor.id} style={{ padding: theme.spacing[3] }}>
+                {displayedVendors.map((vendor) => (
+                  <div id={`ai-activity-ai_vendor-${vendor.id}`} key={vendor.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('ai_vendor', vendor.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{vendor.vendorName}</div>
@@ -942,10 +986,10 @@ export function AiGovernance() {
                       </div>
                       <Badge variant={criticalityVariant(vendor.riskRating)} size="sm">{vendor.riskRating}</Badge>
                     </div>
-                  </Card>
+                  </Card></div>
                 ))}
-                {stateData.trainingPrograms.slice(0, 3).map((program) => (
-                  <Card key={program.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                {displayedTrainingPrograms.map((program) => (
+                  <div id={`ai-activity-ai_training_program-${program.id}`} key={program.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('ai_training_program', program.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{program.programName}</div>
@@ -953,7 +997,7 @@ export function AiGovernance() {
                       </div>
                       <Badge variant={statusVariant(program.certificationStatus)} size="sm">{program.completionRate}%</Badge>
                     </div>
-                  </Card>
+                  </Card></div>
                 ))}
                 <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                   <Button variant="outline" onClick={() => setEntryKind('vendor')} disabled={Boolean(working)}>Record AI Vendor</Button>
@@ -976,7 +1020,7 @@ export function AiGovernance() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: theme.spacing[3] }}>
               {stateData.reports.map((report) => (
-                <Card key={report.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                <div id={`ai-activity-ai_report-${report.id}`} key={report.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('ai_report', report.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                     <div>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{report.title}</div>
@@ -989,7 +1033,7 @@ export function AiGovernance() {
                       <div key={line} style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{line}</div>
                     ))}
                   </div>
-                </Card>
+                </Card></div>
               ))}
             </div>
           </PageSectionCard> : null}

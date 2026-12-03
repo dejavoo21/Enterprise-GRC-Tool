@@ -5,20 +5,30 @@ import path from 'node:path';
 
 const root = path.resolve(__dirname, '../../..');
 
-test('AI system activity opens the exact current-workspace inventory record', async () => {
+test('AI Governance activity opens exact current-workspace records in canonical sections', async () => {
   const layout = await readFile(path.join(root, 'frontend/src/layouts/MainLayout.tsx'), 'utf8');
   const ledger = await readFile(path.join(root, 'frontend/src/pages/ActivityLedger.tsx'), 'utf8');
   const page = await readFile(path.join(root, 'frontend/src/pages/AiGovernance.tsx'), 'utf8');
 
-  assert.match(layout, /entry\.targetType === 'ai_system'\) return 'ai-governance'/);
-  assert.match(layout, /entry\.targetType === 'asset' \|\| entry\.targetType === 'ai_system'/);
-  assert.match(ledger, /entry\.targetType === 'ai_system' \? `\/ai-governance/);
-  assert.match(ledger, /Open AI System/);
+  for (const target of ['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report']) {
+    assert.match(layout, new RegExp(`'${target}'`));
+    assert.match(ledger, new RegExp(`${target}`));
+  }
+  assert.match(layout, /recordType=\$\{encodeURIComponent\(entry\.targetType\)\}&record=/);
+  assert.match(ledger, /recordType=\$\{encodeURIComponent\(entry\.targetType\)\}&record=/);
+  assert.match(ledger, /Open AI Compliance Program/);
   assert.match(page, /searchParams\.get\('record'\)/);
-  assert.match(page, /state\.inventory\.find\(\(system\) => system\.id === routeRecordId\)/);
-  assert.match(page, /setActiveSection\('inventory'\)/);
-  assert.match(page, /setRouteRecordUnavailable\(!requestedSystem\)/);
+  assert.match(page, /searchParams\.get\('recordType'\)/);
+  assert.match(page, /hasAiActivityRecord\(state, routeRecordType, routeRecordId\)/);
+  assert.match(page, /setActiveSection\(aiActivitySections\[routeRecordType\]\)/);
+  assert.match(page, /setRouteRecordUnavailable\(!available\)/);
   assert.match(page, /requested AI system is not available in this workspace/);
   assert.match(page, /next\.delete\('record'\)/);
-  assert.match(page, /selectSystem\(system\)/);
+  assert.match(page, /next\.delete\('recordType'\)/);
+  assert.match(page, /scrollIntoView\(\{ block: 'center' \}\)/);
+  assert.match(page, /displayedVendors\.push\(requestedVendor\)/);
+  assert.match(page, /displayedTrainingPrograms\.push\(requestedTraining\)/);
+  for (const target of ['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report']) {
+    assert.match(page, new RegExp(`ai-activity-${target}`));
+  }
 });
