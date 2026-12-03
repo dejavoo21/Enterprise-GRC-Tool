@@ -266,6 +266,7 @@ router.post('/dsars', requirePermission('Users', 'edit'), async (req, res) => {
     const validRequestTypes = ['access', 'correction', 'deletion', 'portability', 'restriction', 'objection'];
     if (!validRequestTypes.includes(req.body.requestType)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported DSAR request type.' } });
     if (Number.isNaN(Date.parse(req.body.dueDate))) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid DSAR due date is required.' } });
+    if (req.body.status !== 'submitted' || req.body.completionDate || Object.hasOwn(req.body, 'slaCompliant')) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'New DSARs must begin submitted without a completion date or caller-assessed SLA outcome.' } });
     const record = await createDsarRecord(getWorkspaceId(req), req.body || {});
     await recordActivity(buildActivityFromRequest(req, {
       action: 'DSAR created',

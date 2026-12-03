@@ -1,6 +1,7 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
+import { isDsarWithinSla } from '../services/privacyDsarRules.js';
 import type {
   ConsentRecord,
   DataDiscoveryRecord,
@@ -597,11 +598,12 @@ export async function createConsentRecord(workspaceId: string, input: Partial<Co
   return mapConsent(result.rows[0] as Row);
 }
 export async function createDsarRecord(workspaceId: string, input: Partial<DsarRecord>) {
+  const dueDate = input.dueDate || new Date().toISOString();
   const result = await query(
     `INSERT INTO privacy_dsars
      (id, workspace_id, request_id, request_type, data_subject, submission_date, due_date, status, owner, evidence, completion_date, sla_compliant)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12) RETURNING *`,
-    [generateId('dsar'), workspaceId, input.requestId, input.requestType, input.dataSubject, input.submissionDate || new Date().toISOString(), input.dueDate || new Date().toISOString(), input.status || 'submitted', input.owner || '', JSON.stringify(input.evidence || []), input.completionDate || null, input.slaCompliant ?? true],
+    [generateId('dsar'), workspaceId, input.requestId, input.requestType, input.dataSubject, input.submissionDate || new Date().toISOString(), dueDate, 'submitted', input.owner || '', JSON.stringify(input.evidence || []), null, isDsarWithinSla(dueDate)],
   );
   return mapDsar(result.rows[0] as Row);
 }
