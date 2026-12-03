@@ -29,7 +29,8 @@ test('risk library binds reads, preparation and mutations to the active workspac
   assert.match(page, /loadSequence=useRef\(0\),preparationSequence=useRef\(0\),mutationSequence=useRef\(0\)/);
   assert.match(page, /const sequence=\+\+loadSequence\.current,requestedWorkspaceId=workspaceIdRef\.current/);
   assert.match(page, /\[currentWorkspace\.id,load\]/);
-  assert.match(page, /setItems\(\[\]\);setSelectedId\(null\);setCreating\(false\);setEditingId\(null\);setSource\(null\)/);
+  assert.match(page, /setItems\(\[\]\);setItemsWorkspaceId\(''\);setSelectedId\(null\);setCreating\(false\);setEditingId\(null\);setSource\(null\)/);
+  assert.match(page, /setItems\(next\);setItemsWorkspaceId\(requestedWorkspaceId\)/);
   assert.match(page, /const sequence=\+\+preparationSequence\.current,requestedWorkspaceId=workspaceIdRef\.current/);
   assert.equal((page.match(/sequence=\+\+mutationSequence\.current,requestedWorkspaceId=workspaceIdRef\.current/g) || []).length, 4);
   assert.match(page, /if\(sequence!==mutationSequence\.current\|\|workspaceIdRef\.current!==requestedWorkspaceId\)return;const riskRef/);

@@ -113,6 +113,7 @@ function isBusinessActivity(entry: ActivityLedgerEntry) {
 function getActivityRouteKey(entry: ActivityLedgerEntry) {
   if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') return 'incidents';
   if (entry.targetType === 'soa_document') return 'soa';
+  if (entry.targetType === 'risk_library_template') return 'risk-library';
   if (entry.targetType === 'asset') return 'assets';
   if (['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report'].includes(entry.targetType)) return 'ai-governance';
   if (['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_report'].includes(entry.targetType)) return 'privacy-data-governance';
@@ -156,7 +157,7 @@ function getActivityRouteKey(entry: ActivityLedgerEntry) {
 function getActivitySearch(entry: ActivityLedgerEntry) {
   if (!entry.targetId) return undefined;
   if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
-  if (entry.targetType === 'soa_document' || entry.targetType === 'control' || entry.targetType === 'asset' || entry.targetType === 'evidence' || entry.targetType === 'risk') return `record=${encodeURIComponent(entry.targetId)}`;
+  if (entry.targetType === 'soa_document' || entry.targetType === 'control' || entry.targetType === 'asset' || entry.targetType === 'evidence' || entry.targetType === 'risk' || entry.targetType === 'risk_library_template') return `record=${encodeURIComponent(entry.targetId)}`;
   if (['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report'].includes(entry.targetType)) return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
   if (['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_report'].includes(entry.targetType)) return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'governance_document') return `source=${encodeURIComponent(entry.targetId)}`;
