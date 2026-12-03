@@ -134,7 +134,10 @@ test('risk operations KPI navigation carries the reviewed scope into its destina
   assert.match(overview, /\{ tab: 'overdue' \}/);
   assert.match(overview, /\{ tab: 'reports' \}/);
   assert.match(overview, /Review priority actions/);
+  assert.match(overview, /priorityGroup: 'critical-high'/);
   assert.match(page, /const openOverviewTab = \(tab: OperationsTab, intent: OverviewNavigationIntent = \{\}\)/);
+  assert.match(page, /priorityGroup === 'critical-high'/);
+  assert.match(page, /Priority: Critical and High/);
   assert.match(page, /priority: intent\.priority \?\? null/);
   assert.match(page, /setSort\(intent\.sort \?\? 'source'\)/);
   assert.match(page, /setSelectedIssueId\(null\)/);

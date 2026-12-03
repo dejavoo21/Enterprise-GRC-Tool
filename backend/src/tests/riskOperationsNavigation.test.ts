@@ -21,5 +21,6 @@ test('Risk Operations URL state preserves reviewed query-driven destinations', (
   assert.equal(resolveTab('type=evidence'), 'evidence');
   assert.equal(resolveTab('type=audit-blocker'), 'tracker');
   assert.equal(resolveTab('priority=Critical'), 'tracker');
+  assert.equal(resolveTab('priorityGroup=critical-high'), 'tracker');
   assert.equal(resolveTab('tab=unsupported'), 'overview');
 });

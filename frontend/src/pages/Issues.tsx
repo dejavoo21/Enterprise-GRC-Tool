@@ -135,9 +135,13 @@ function WorkspaceIssues() {
   const requestedActionId = searchParams.get('record') || '';
   const statusFilter: 'ALL' | IssueStatus = readAllowedFilter(searchParams, 'status', ISSUE_STATUSES) ?? 'ALL';
   const priorityFilter: 'ALL' | IssuePriority = readAllowedFilter(searchParams, 'priority', issuePriorities) ?? 'ALL';
+  const priorityGroup = searchParams.get('priorityGroup') === 'critical-high' ? 'critical-high' : null;
   const setQueryFilter = (key: string, value: string | null) => setSearchParams(updateQueryFilters(searchParams, { [key]: value }));
   const setStatusFilter = (value: 'ALL' | IssueStatus) => setQueryFilter('status', value === 'ALL' ? null : value);
-  const setPriorityFilter = (value: 'ALL' | IssuePriority) => setQueryFilter('priority', value === 'ALL' ? null : value);
+  const setPriorityFilter = (value: 'ALL' | IssuePriority) => setSearchParams(updateQueryFilters(searchParams, {
+    priority: value === 'ALL' ? null : value,
+    priorityGroup: null,
+  }));
 
   const fetchIssues = useCallback(async () => {
     const sequence = ++issueRequestSequence.current;
@@ -186,7 +190,8 @@ function WorkspaceIssues() {
     return sortIssues(issues.filter((issue) => {
       if (ownerFilter && issue.owner !== ownerFilter) return false;
       if (statusFilter !== 'ALL' && issue.status !== statusFilter) return false;
-      if (priorityFilter !== 'ALL' && issue.priority !== priorityFilter) return false;
+      if (priorityGroup === 'critical-high' && issue.priority !== 'Critical' && issue.priority !== 'High') return false;
+      if (!priorityGroup && priorityFilter !== 'ALL' && issue.priority !== priorityFilter) return false;
       if (sourceFilter !== 'ALL' && issue.sourceType !== sourceFilter) return false;
       if (dueFilter === 'OVERDUE' && !issue.isOverdue) return false;
       if (dueFilter === 'NO_DATE' && issue.dueDate) return false;
@@ -194,9 +199,9 @@ function WorkspaceIssues() {
       if (!searchTerm) return true;
       return [issue.id, issue.actionRef ?? '', issue.linkedRiskRef ?? '', issue.linkedTreatmentPlanId ?? '', issue.title, issue.owner, issue.domain, issue.sourceType, issue.description ?? ''].some((value) => value.toLowerCase().includes(searchTerm));
     }), sort);
-  }, [issues, priorityFilter, search, sourceFilter, statusFilter, ownerFilter, dueFilter, sort]);
+  }, [issues, priorityFilter, priorityGroup, search, sourceFilter, statusFilter, ownerFilter, dueFilter, sort]);
 
-  useEffect(() => { setPage(1); }, [search, statusFilter, priorityFilter, sourceFilter, ownerFilter, dueFilter, pageSize, sort]);
+  useEffect(() => { setPage(1); }, [search, statusFilter, priorityFilter, priorityGroup, sourceFilter, ownerFilter, dueFilter, pageSize, sort]);
 
   const totalPages = Math.max(1, Math.ceil(filteredIssues.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -261,7 +266,7 @@ function WorkspaceIssues() {
     return result.data?.activityHistory || [];
   };
 
-  const resetFilters = () => { setOwnerFilter(''); setDueFilter('ALL'); setSearch(''); setSearchParams(updateQueryFilters(searchParams, { status: null, priority: null, source: null, type: null })); };
+  const resetFilters = () => { setOwnerFilter(''); setDueFilter('ALL'); setSearch(''); setSearchParams(updateQueryFilters(searchParams, { status: null, priority: null, priorityGroup: null, source: null, type: null })); };
   const selectIssue = (id: string) => { setSearchParams(current => updateQueryFilters(current, { record:null })); setSelectedIssueId(id); };
   const updateSelectedAction = async (updates: Partial<IssueRecord>) => {
     if (actionUpdateLock.current) return;
@@ -311,6 +316,7 @@ function WorkspaceIssues() {
       source,
       status: null,
       priority: intent.priority ?? null,
+      priorityGroup: intent.priorityGroup ?? null,
       type: null,
       record: null,
     }));
@@ -341,10 +347,11 @@ function WorkspaceIssues() {
       <div className="roHeroRight"><div className="roHeroActions"><Button variant="outline" onClick={() => void fetchIssues()}><RefreshIcon size={16} /> Refresh</Button><span>Detect. Escalate. Resolve. Evidence.</span></div></div>
     </header>
 
-    {queryType || statusFilter !== 'ALL' || priorityFilter !== 'ALL' || sourceFilter !== 'ALL' ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} aria-label="Applied Risk Operations filters">
+    {queryType || statusFilter !== 'ALL' || priorityFilter !== 'ALL' || priorityGroup || sourceFilter !== 'ALL' ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} aria-label="Applied Risk Operations filters">
       {queryType ? <AppliedQueryFilter label={ISSUE_QUERY_VIEWS[queryType].label} description={`Showing persisted ${ISSUE_QUERY_VIEWS[queryType].source} actions in this workspace.`} onRemove={() => setQueryFilter('type', null)} /> : null}
       {statusFilter !== 'ALL' ? <AppliedQueryFilter label={`Status: ${statusFilter}`} onRemove={() => setStatusFilter('ALL')} /> : null}
       {priorityFilter !== 'ALL' ? <AppliedQueryFilter label={`Priority: ${priorityFilter}`} onRemove={() => setPriorityFilter('ALL')} /> : null}
+      {priorityGroup === 'critical-high' ? <AppliedQueryFilter label="Priority: Critical and High" onRemove={() => setSearchParams(updateQueryFilters(searchParams, { priorityGroup: null }))} /> : null}
       {explicitSourceFilter && !queryType ? <AppliedQueryFilter label={`Source: ${explicitSourceFilter}`} onRemove={() => setSourceFilter('ALL')} /> : null}
     </div> : null}
     {requestedActionId && !loading && issuesWorkspaceId === currentWorkspace.id && !requestedAction ? <div className="riskActionFeedback riskActionFeedback-error" role="alert">The requested Risk Action is not available in this workspace. <Button variant="ghost" size="sm" onClick={() => setSearchParams(current => updateQueryFilters(current, { record:null }))}>Return to the action tracker</Button></div> : null}
