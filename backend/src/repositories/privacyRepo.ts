@@ -4,6 +4,7 @@ import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js'
 import { validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
+import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
@@ -755,11 +756,12 @@ export async function createDataQualityRecord(workspaceId: string, input: Partia
   return mapQuality(result.rows[0] as Row);
 }
 export async function createDataDiscoveryRecord(workspaceId: string, input: Partial<DataDiscoveryRecord>) {
+  const reviewed = normalizeDataDiscoveryIntake(input);
   const result = await query(
     `INSERT INTO data_discovery_records
      (id, workspace_id, repository_name, repository_type, pii_locations, sensitive_data_locations, data_flow_mapping, owner, status)
      VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9) RETURNING *`,
-    [generateId('discover'), workspaceId, input.repositoryName, input.repositoryType || 'application', JSON.stringify(input.piiLocations || []), JSON.stringify(input.sensitiveDataLocations || []), JSON.stringify(input.dataFlowMapping || []), input.owner || '', input.status || 'planned'],
+    [generateId('discover'), workspaceId, reviewed.repositoryName, reviewed.repositoryType, JSON.stringify(reviewed.piiLocations), JSON.stringify(reviewed.sensitiveDataLocations), JSON.stringify(reviewed.dataFlowMapping), reviewed.owner, reviewed.status],
   );
   return mapDiscovery(result.rows[0] as Row);
 }

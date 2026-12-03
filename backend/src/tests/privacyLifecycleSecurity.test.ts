@@ -296,11 +296,13 @@ test('privacy risk intake begins identified without fabricated scoring or links'
 });
 
 test('discovery intake registers scope without claiming an automated scan', () => {
+  const repository = read('src/repositories/privacyRepo.ts');
   const routes = read('src/routes/privacy.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/discovery', requirePermission\('Reports', 'create'\)/);
   assert.match(routes, /New discovery scopes must begin planned without inferred locations or data flows/);
+  assert.match(repository, /normalizeDataDiscoveryIntake\(input\)/);
   assert.match(page, /createDataDiscoveryEntry\(draft\)/);
   assert.match(page, /setRegisterEntry\('discovery'\)/);
   assert.match(page, /Register Discovery Scope/);

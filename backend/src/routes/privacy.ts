@@ -30,6 +30,7 @@ import {
 } from '../repositories/privacyRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
+import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
 import { PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
 import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
@@ -535,7 +536,8 @@ router.post('/discovery', requirePermission('Reports', 'create'), async (req, re
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_DISCOVERY_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create discovery record' } });
+    const validation = error instanceof PrivacyDiscoveryValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_DISCOVERY_CREATE_FAILED', message: validation ? error.message : 'Failed to create discovery record' } });
   }
 });
 
