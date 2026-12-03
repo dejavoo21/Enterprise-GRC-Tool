@@ -175,6 +175,7 @@ export async function updateAssessment(
   id: string,
   input: Partial<VendorRiskAssessment>
 ): Promise<VendorRiskAssessment | null> {
+  if (input.status !== undefined) throw new Error('Assessment status can only be changed through the lifecycle transition endpoint.');
   const fields: string[] = [];
   const params: unknown[] = [id, workspaceId];
   let paramCount = 3;
@@ -182,7 +183,6 @@ export async function updateAssessment(
 
   const fieldMap: Record<string, string> = {
     assessmentType: 'assessment_type',
-    status: 'status',
     riskTier: 'risk_tier',
     inherentRiskScore: 'inherent_risk_score',
     residualRiskScore: 'residual_risk_score',
@@ -922,6 +922,7 @@ export async function updateContract(
   id: string,
   input: Partial<VendorContract>
 ): Promise<VendorContract | null> {
+  if (input.status !== undefined) throw new Error('Contract status can only be changed through the lifecycle transition endpoint.');
   const fields: string[] = [];
   const params: unknown[] = [id, workspaceId];
   let paramCount = 3;
@@ -929,7 +930,6 @@ export async function updateContract(
   const fieldMap: Record<string, string> = {
     contractName: 'contract_name',
     contractType: 'contract_type',
-    status: 'status',
     effectiveDate: 'effective_date',
     expirationDate: 'expiration_date',
     renewalDate: 'renewal_date',

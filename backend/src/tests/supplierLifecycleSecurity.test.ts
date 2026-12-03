@@ -42,3 +42,29 @@ test('vendor creation uses a responsive accessible dialog with retained failures
   assert.match(page, /<fieldset[\s\S]*disabled=\{isSubmitting\}[\s\S]*aria-busy=\{isSubmitting\}/);
   assert.doesNotMatch(page, /position: 'fixed'/);
 });
+
+test('generic supplier mutations cannot bypass lifecycle transition controls', () => {
+  const vendorsRepository = source('repositories/vendorsRepo.ts');
+  const tprmRepository = source('repositories/tprmRepo.ts');
+  const managementPage = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/SupplierContractManagement.tsx'), 'utf8');
+  const vendorsPage = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/Vendors.tsx'), 'utf8');
+  const assessmentUpdate = tprmRepository.slice(
+    tprmRepository.indexOf('export async function updateAssessment'),
+    tprmRepository.indexOf('export async function deleteAssessment'),
+  );
+  const contractUpdate = tprmRepository.slice(
+    tprmRepository.indexOf('export async function updateContract'),
+    tprmRepository.indexOf('export async function deleteContract'),
+  );
+
+  assert.match(vendorsRepository, /input\.status !== 'onboarding'/);
+  assert.match(vendorsRepository, /Supplier status can only be changed through the lifecycle transition endpoint/);
+  assert.doesNotMatch(vendorsRepository, /fields\.push\(`status = \$/);
+  assert.match(tprmRepository, /Assessment status can only be changed through the lifecycle transition endpoint/);
+  assert.match(tprmRepository, /Contract status can only be changed through the lifecycle transition endpoint/);
+  assert.doesNotMatch(assessmentUpdate, /status: 'status'/);
+  assert.doesNotMatch(contractUpdate, /status: 'status'/);
+  assert.match(managementPage, /if \(record\) delete payload\.status/);
+  assert.doesNotMatch(vendorsPage, /status: 'active'/);
+  assert.match(vendorsPage, /status: 'onboarding'/);
+});

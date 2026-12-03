@@ -111,9 +111,11 @@ function RecordForm({ mode, vendors, record, onClose, onSaved }: { mode: Mode; v
       let url = '/api/v1/vendors';
       const method = record ? 'PATCH' : 'POST';
       let payload = { ...data };
+      if (record) delete payload.status;
       if (mode === 'suppliers') {
         url = record ? `/api/v1/vendors/${record.id}` : '/api/v1/vendors';
-        payload = { ...payload, status: payload.status || 'onboarding', riskLevel: payload.riskLevel || 'medium', nextReviewDate: payload.nextReviewDate || new Date().toISOString().slice(0, 10) };
+        payload = { ...payload, riskLevel: payload.riskLevel || 'medium', nextReviewDate: payload.nextReviewDate || new Date().toISOString().slice(0, 10) };
+        if (!record) payload.status = payload.status || 'onboarding';
       } else if (mode === 'assessments') {
         url = record ? `/api/v1/tprm/assessments/${record.id}` : '/api/v1/tprm/assessments';
         payload = { ...payload, assessmentType: payload.assessmentType || 'initial' };

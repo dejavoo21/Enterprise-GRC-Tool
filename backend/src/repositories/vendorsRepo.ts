@@ -93,6 +93,7 @@ export async function getVendorById(workspaceId: string, id: string): Promise<Ve
 }
 
 export async function createVendor(workspaceId: string, input: CreateVendorInput): Promise<Vendor> {
+  if (input.status !== 'onboarding') throw new Error('New suppliers must start in onboarding. Use the lifecycle transition endpoint for later states.');
   const id = uuidv4();
 
   const result = await query<any>(
@@ -129,6 +130,7 @@ export async function createVendor(workspaceId: string, input: CreateVendorInput
 }
 
 export async function updateVendor(workspaceId: string, id: string, input: Partial<CreateVendorInput>): Promise<Vendor | null> {
+  if (input.status !== undefined) throw new Error('Supplier status can only be changed through the lifecycle transition endpoint.');
   const fields: string[] = [];
   const params: any[] = [id, workspaceId];
   let paramCount = 3;
@@ -151,11 +153,6 @@ export async function updateVendor(workspaceId: string, id: string, input: Parti
   if (input.riskLevel !== undefined) {
     fields.push(`risk_level = $${paramCount}`);
     params.push(input.riskLevel);
-    paramCount++;
-  }
-  if (input.status !== undefined) {
-    fields.push(`status = $${paramCount}`);
-    params.push(input.status);
     paramCount++;
   }
   if (input.nextReviewDate !== undefined) {
