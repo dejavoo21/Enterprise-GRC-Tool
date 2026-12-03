@@ -19,6 +19,7 @@ import type {
 } from '../types/auditManagement.js';
 import { assertActionCompletion, assertActionSubmissionStatus, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
 import { buildAuditAnalytics, buildFrameworkReadiness } from '../services/auditAnalyticsRules.js';
+import type { ReadinessArea, ReadinessItem } from '../types/models.js';
 
 export class AuditParentUnavailableError extends Error {
   constructor(parentType: string) {
@@ -582,6 +583,78 @@ export async function listEvidenceRequests(workspaceId: string) {
 export async function listCalendar(workspaceId: string) {
   const result = await query<CalendarRow>('SELECT * FROM audit_calendar_events WHERE workspace_id = $1 ORDER BY event_date', [workspaceId]);
   return result.rows.map(mapCalendarRow);
+}
+
+export async function listReadinessAreas(workspaceId: string, framework?: string): Promise<ReadinessArea[]> {
+  const result = await query<{
+    id: string;
+    workspace_id: string;
+    framework: string;
+    domain: string;
+    score: number;
+    status: ReadinessArea['status'];
+    created_at: string;
+    updated_at: string;
+  }>(
+    `SELECT id, workspace_id, framework, domain, score, status, created_at, updated_at
+     FROM readiness_areas
+     WHERE workspace_id = $1 AND ($2::text IS NULL OR framework = $2)
+     ORDER BY framework, domain`,
+    [workspaceId, framework || null],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    workspaceId: row.workspace_id,
+    framework: row.framework,
+    domain: row.domain,
+    score: Number(row.score),
+    status: row.status,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  }));
+}
+
+export async function listReadinessItems(workspaceId: string, framework?: string): Promise<Array<ReadinessItem & { framework: string; domain: string }>> {
+  const result = await query<{
+    id: string;
+    workspace_id: string;
+    area_id: string;
+    control_id: string | null;
+    risk_id: string | null;
+    question: string;
+    status: ReadinessItem['status'];
+    owner: string;
+    due_date: string | null;
+    evidence_id: string | null;
+    created_at: string;
+    updated_at: string;
+    framework: string;
+    domain: string;
+  }>(
+    `SELECT ri.id, ri.workspace_id, ri.area_id, ri.control_id, ri.risk_id, ri.question, ri.status,
+            ri.owner, ri.due_date, ri.evidence_id, ri.created_at, ri.updated_at, ra.framework, ra.domain
+     FROM readiness_items ri
+     JOIN readiness_areas ra ON ra.id = ri.area_id AND ra.workspace_id = ri.workspace_id
+     WHERE ri.workspace_id = $1 AND ($2::text IS NULL OR ra.framework = $2)
+     ORDER BY ri.updated_at DESC, ri.id`,
+    [workspaceId, framework || null],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    workspaceId: row.workspace_id,
+    areaId: row.area_id,
+    controlId: row.control_id || undefined,
+    riskId: row.risk_id || undefined,
+    question: row.question,
+    status: row.status,
+    owner: row.owner,
+    dueDate: row.due_date ? new Date(row.due_date).toISOString() : undefined,
+    evidenceId: row.evidence_id || undefined,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+    framework: row.framework,
+    domain: row.domain,
+  }));
 }
 
 export async function createAnnualPlanItem(workspaceId: string, input: Partial<AnnualAuditPlanItem>) {

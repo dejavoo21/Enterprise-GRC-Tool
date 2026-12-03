@@ -174,3 +174,15 @@ test('audit parent races return a bounded unavailable-link response', () => {
   assert.match(routes, /INVALID_LINK_TARGET/);
   assert.equal([...routes.matchAll(/createWithValidParent\(res/g)].length, 6);
 });
+
+test('legacy readiness endpoints use canonical workspace readiness records', () => {
+  const repository = read('src/repositories/auditManagementRepo.ts');
+  const service = read('src/services/auditManagementService.ts');
+
+  assert.match(repository, /FROM readiness_areas[\s\S]*WHERE workspace_id = \$1/);
+  assert.match(repository, /JOIN readiness_areas ra ON ra\.id = ri\.area_id AND ra\.workspace_id = ri\.workspace_id/);
+  assert.match(repository, /WHERE ri\.workspace_id = \$1 AND \(\$2::text IS NULL OR ra\.framework = \$2\)/);
+  assert.match(service, /auditRepo\.listReadinessAreas\(workspaceId/);
+  assert.match(service, /auditRepo\.listReadinessItems\(workspaceId/);
+  assert.doesNotMatch(service, /findings\.slice|index % Math\.max|area\?\.id \|\| 'general'/);
+});
