@@ -37,9 +37,14 @@ test('supplier incident persistence validates ownership and prevents direct life
   assert.match(repo, /workspace_user_memberships WHERE workspace_id = \$2 AND user_id = \$14::uuid/);
   assert.match(repo, /assignedToParam/);
   assert.match(repo, /WHERE id = \$1 AND workspace_id = \$2 AND status = \$3/);
+  const transition = repo.slice(repo.indexOf('export async function transitionIncident'), repo.indexOf('export async function updateIncident'));
+  assert.ok(transition.indexOf('validateSupplierLifecycleReason(input.reason)') < transition.indexOf('pool.connect()'));
+  assert.match(transition, /FOR UPDATE OF i/);
+  assert.match(transition, /code: 'STALE_STATE'/);
   assert.doesNotMatch(fieldMap, /status:|resolvedAt/);
   assert.match(routes, /incidents\/:id\/transition', requirePermission\('Vendors', 'edit'\)/);
   assert.match(routes, /resolutionEvidenceRecorded/);
+  assert.match(routes, /reason: req\.body\?\.reason/);
   assert.match(routes, /clientError \? 400 : 500/);
   assert.match(routes, /validationError \? 400 : 500/);
 });
@@ -51,6 +56,9 @@ test('supplier incident destination renders a governed persisted workflow', () =
   assert.match(page, /Supplier Incidents/);
   assert.match(page, /fetchVendorIncidents/);
   assert.match(page, /Record supplier incident resolution/);
+  assert.match(page, /Review supplier incident lifecycle change/);
+  assert.match(page, /transitionReason\.trim\(\)\.length < 10/);
+  assert.match(page, /transitionAcknowledged/);
   assert.match(page, /setMetricView\('data'\)/);
   assert.match(page, /metricView === 'resolved'/);
   assert.match(page, /actionLock\.current/);

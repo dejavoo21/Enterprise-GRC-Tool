@@ -1087,13 +1087,13 @@ router.post('/incidents/:id/transition', requirePermission('Vendors', 'edit'), a
       getAuthenticatedWorkspaceId(req),
       req.params.id,
       req.body?.status,
-      { rootCause: req.body?.rootCause, remediation: req.body?.remediation, lessonsLearned: req.body?.lessonsLearned },
+      { rootCause: req.body?.rootCause, remediation: req.body?.remediation, lessonsLearned: req.body?.lessonsLearned, reason: req.body?.reason },
     );
     if (!incident) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Supplier incident not found.' } });
     await logActivity(buildLogInputFromRequest(req, {
       entityType: 'vendor_incident', entityId: incident.id, action: 'status_change',
       summary: `Supplier incident moved to ${incident.status}`,
-      details: { status: incident.status, resolutionEvidenceRecorded: Boolean(incident.rootCause && incident.remediation) },
+      details: { status: incident.status, reason: req.body?.reason?.trim(), resolutionEvidenceRecorded: Boolean(incident.rootCause && incident.remediation) },
     }));
     res.json({ data: incident, error: null });
   } catch (error) {

@@ -107,14 +107,14 @@ test('supplier records require bounded typed canonical input', () => {
   assert.equal(validateSupplierRecordInput({ owner: ' Risk Office ', regions: [' UK '] }, true), null);
 });
 
-test('assessment, contract and questionnaire lifecycle decisions lock the current workspace record', async () => {
+test('assessment, contract, questionnaire and incident lifecycle decisions lock the current workspace record', async () => {
   const repository = await readFile(path.resolve(process.cwd(), 'src/repositories/tprmRepo.ts'), 'utf8');
   for (const table of ['vendor_risk_assessments', 'vendor_contracts']) {
     assert.match(repository, new RegExp(`SELECT status,created_by FROM ${table} WHERE workspace_id=\\$1 AND id=\\$2 FOR UPDATE`));
   }
   assert.equal((repository.match(/const client = await pool\.connect\(\);/g) || []).length >= 2, true);
   assert.equal((repository.match(/await client\.query\('COMMIT'\);/g) || []).length >= 2, true);
-  assert.equal((repository.match(/validateSupplierLifecycleReason\(reason\)/g) || []).length, 3);
+  assert.equal((repository.match(/validateSupplierLifecycleReason\((?:reason|input\.reason)\)/g) || []).length, 4);
   assert.equal((repository.match(/lifecycleReason/g) || []).length >= 4, true);
 });
 

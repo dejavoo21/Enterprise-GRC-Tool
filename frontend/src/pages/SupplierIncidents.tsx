@@ -8,6 +8,7 @@ import type { IncidentStatus, VendorIncident } from '../types/tprm';
 import './SupplierIncidents.css';
 
 type Api<T> = { data: T; error: null };
+type TransitionReview = { id: string; title: string; current: IncidentStatus; next: IncidentStatus; evidence: Record<string, string> };
 const transitions: Record<IncidentStatus, IncidentStatus[]> = { open: ['investigating'], investigating: ['mitigating'], mitigating: ['resolved'], resolved: ['closed', 'investigating'], closed: [] };
 const clean = (value: string) => value.replace(/_/g, ' ');
 const message = (error: unknown) => error instanceof Error ? error.message : 'The supplier incident operation could not be completed.';
@@ -20,6 +21,7 @@ export function SupplierIncidents() {
   const [selected, setSelected] = useState<VendorIncident | null>(null), [search, setSearch] = useState(''), [status, setStatus] = useState(''), [severity, setSeverity] = useState('');
   const [metricView, setMetricView] = useState<'all' | 'open' | 'critical' | 'data' | 'resolved'>('all');
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [createOpen, setCreateOpen] = useState(false), [resolutionOpen, setResolutionOpen] = useState(false);
+  const [transitionReview, setTransitionReview] = useState<TransitionReview | null>(null), [transitionReason, setTransitionReason] = useState(''), [transitionAcknowledged, setTransitionAcknowledged] = useState(false);
   const workspaceRef = useRef(workspaceId); workspaceRef.current = workspaceId;
   const loadSequence = useRef(0), actionSequence = useRef(0), actionLock = useRef(false);
 
@@ -37,7 +39,7 @@ export function SupplierIncidents() {
   }, [incidentFilter, workspaceId]);
 
   useEffect(() => { void load(); return () => { loadSequence.current += 1; }; }, [load]);
-  useEffect(() => { actionSequence.current += 1; actionLock.current = false; setBusy(false); setSelected(null); setCreateOpen(false); setResolutionOpen(false); setError(''); }, [workspaceId]);
+  useEffect(() => { actionSequence.current += 1; actionLock.current = false; setBusy(false); setSelected(null); setCreateOpen(false); setResolutionOpen(false); setTransitionReview(null); setTransitionReason(''); setTransitionAcknowledged(false); setError(''); }, [workspaceId]);
 
   const runAction = async (work: () => Promise<void>) => {
     if (actionLock.current || !workspaceId) return;
@@ -48,11 +50,18 @@ export function SupplierIncidents() {
     finally { if (sequence === actionSequence.current) { actionLock.current = false; setBusy(false); } }
   };
 
-  const transition = (next: IncidentStatus, evidence: Record<string, string> = {}) => runAction(async () => {
-    const id = selected?.id; if (!id) return;
-    const result = await apiCall<Api<VendorIncident>>(`${API_BASE}/tprm/incidents/${encodeURIComponent(id)}/transition`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: next, ...evidence }) });
+  const openTransitionReview = (next: IncidentStatus, evidence: Record<string, string> = {}) => {
+    if (!selected || busy) return;
+    setResolutionOpen(false);
+    setTransitionReview({ id: selected.id, title: selected.title, current: selected.status, next, evidence });
+    setTransitionReason(''); setTransitionAcknowledged(false);
+  };
+  const closeTransitionReview = () => { if (!busy) { setTransitionReview(null); setTransitionReason(''); setTransitionAcknowledged(false); } };
+  const transition = () => runAction(async () => {
+    const review = transitionReview; if (!review || transitionReason.trim().length < 10 || !transitionAcknowledged) return;
+    const result = await apiCall<Api<VendorIncident>>(`${API_BASE}/tprm/incidents/${encodeURIComponent(review.id)}/transition`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: review.next, reason: transitionReason.trim(), ...review.evidence }) });
     if (workspaceRef.current !== workspaceId) return;
-    setSelected(result.data); setResolutionOpen(false); await load();
+    setSelected(result.data); setTransitionReview(null); setTransitionReason(''); setTransitionAcknowledged(false); await load();
   });
 
   const filtered = useMemo(() => incidents.filter(incident => {
@@ -71,10 +80,11 @@ export function SupplierIncidents() {
     {error ? <div className="supplierIncidentError" role="alert">{error}</div> : null}
     <section className="supplierIncidentToolbar"><input aria-label="Search supplier incidents" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search incident, supplier or type..."/><select aria-label="Incident status" value={status} onChange={event => { setMetricView('all'); setStatus(event.target.value); }}><option value="">All statuses</option>{Object.keys(transitions).map(value => <option key={value}>{clean(value)}</option>)}</select><select aria-label="Incident severity" value={severity} onChange={event => { setMetricView('all'); setSeverity(event.target.value); }}><option value="">All severities</option>{['critical', 'high', 'medium', 'low'].map(value => <option key={value}>{value}</option>)}</select><button className="supplierIncidentButton" onClick={() => { setSearch(''); setStatus(''); setSeverity(''); setMetricView('all'); }}>Clear filters</button></section>
     <div className="supplierIncidentWorkspace"><section className="supplierIncidentTable" aria-busy={loading}>{loading ? <div className="supplierIncidentEmpty">Loading persisted supplier incidents...</div> : filtered.length ? <table><thead><tr><th>Incident</th><th>Supplier</th><th>Type</th><th>Severity</th><th>Status</th><th>Detected</th></tr></thead><tbody>{filtered.map(incident => <tr key={incident.id} tabIndex={0} className={selected?.id === incident.id ? 'selected' : ''} onClick={() => { if (!actionLock.current) setSelected(incident); }} onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && !actionLock.current) { event.preventDefault(); setSelected(incident); } }}><td><strong>{incident.title}</strong><small>{incident.id.slice(0, 8)}</small></td><td>{incident.vendorName || incident.vendorId}</td><td>{clean(incident.incidentType)}</td><td><span className={`supplierIncidentBadge ${incident.severity}`}>{incident.severity}</span></td><td><span className={`supplierIncidentBadge ${incident.status}`}>{clean(incident.status)}</span></td><td>{incident.detectedAt ? new Date(incident.detectedAt).toLocaleDateString() : 'Not recorded'}</td></tr>)}</tbody></table> : <div className="supplierIncidentEmpty">No persisted supplier incidents match the selected filters.</div>}</section>
-      {selected ? <aside className="supplierIncidentDetail" aria-busy={busy}><button className="supplierIncidentClose" aria-label="Close incident detail" disabled={busy} onClick={() => setSelected(null)}>×</button><span>{selected.vendorName || 'SUPPLIER INCIDENT'}</span><h2>{selected.title}</h2><p>{selected.description || 'No description recorded.'}</p><div className="supplierIncidentFacts"><div><span>Impact</span><strong>{selected.impact || 'Not recorded'}</strong></div><div><span>Data affected</span><strong>{selected.dataAffected ? 'Yes' : 'No'}</strong></div><div><span>Records affected</span><strong>{selected.recordsAffected ?? 'Not recorded'}</strong></div><div><span>Assigned to</span><strong>{selected.assignedToName || 'Unassigned'}</strong></div><div><span>Root cause</span><strong>{selected.rootCause || 'Not recorded'}</strong></div><div><span>Remediation</span><strong>{selected.remediation || 'Not recorded'}</strong></div></div><div className="supplierIncidentActions">{transitions[selected.status].map(next => <button key={next} className="supplierIncidentButton primary" disabled={busy} onClick={() => next === 'resolved' ? setResolutionOpen(true) : void transition(next)}>{next === 'closed' ? 'Close incident' : `Move to ${clean(next)}`}</button>)}</div></aside> : <aside className="supplierIncidentDetail supplierIncidentEmpty">Select an incident to review recorded impact, ownership and authorised lifecycle actions.</aside>}
+      {selected ? <aside className="supplierIncidentDetail" aria-busy={busy}><button className="supplierIncidentClose" aria-label="Close incident detail" disabled={busy} onClick={() => setSelected(null)}>×</button><span>{selected.vendorName || 'SUPPLIER INCIDENT'}</span><h2>{selected.title}</h2><p>{selected.description || 'No description recorded.'}</p><div className="supplierIncidentFacts"><div><span>Impact</span><strong>{selected.impact || 'Not recorded'}</strong></div><div><span>Data affected</span><strong>{selected.dataAffected ? 'Yes' : 'No'}</strong></div><div><span>Records affected</span><strong>{selected.recordsAffected ?? 'Not recorded'}</strong></div><div><span>Assigned to</span><strong>{selected.assignedToName || 'Unassigned'}</strong></div><div><span>Root cause</span><strong>{selected.rootCause || 'Not recorded'}</strong></div><div><span>Remediation</span><strong>{selected.remediation || 'Not recorded'}</strong></div></div><div className="supplierIncidentActions">{transitions[selected.status].map(next => <button key={next} className="supplierIncidentButton primary" disabled={busy} onClick={() => next === 'resolved' ? setResolutionOpen(true) : openTransitionReview(next)}>{next === 'closed' ? 'Review closure' : `Review move to ${clean(next)}`}</button>)}</div></aside> : <aside className="supplierIncidentDetail supplierIncidentEmpty">Select an incident to review recorded impact, ownership and authorised lifecycle actions.</aside>}
     </div>
     {createOpen ? <IncidentForm vendors={vendors} busy={busy} onClose={() => { if (!busy) setCreateOpen(false); }} onSubmit={payload => runAction(async () => { await apiCall(`${API_BASE}/tprm/incidents`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); if (workspaceRef.current === workspaceId) { setCreateOpen(false); await load(); } })}/> : null}
-    {resolutionOpen ? <ResolutionForm busy={busy} onClose={() => { if (!busy) setResolutionOpen(false); }} onSubmit={payload => transition('resolved', payload)}/> : null}
+    {resolutionOpen ? <ResolutionForm busy={busy} onClose={() => { if (!busy) setResolutionOpen(false); }} onSubmit={payload => openTransitionReview('resolved', payload)}/> : null}
+    {transitionReview ? <Modal accessibleDialog isOpen onClose={closeTransitionReview} title="Review supplier incident lifecycle change" width="560px"><div className="supplierIncidentTransitionReview"><p>Confirm the exact incident and lifecycle change before submission.</p><dl><dt>Incident</dt><dd>{transitionReview.title}</dd><dt>Current status</dt><dd>{clean(transitionReview.current)}</dd><dt>Proposed status</dt><dd>{clean(transitionReview.next)}</dd><dt>Resolution evidence</dt><dd>{transitionReview.next === 'resolved' ? 'Root cause and remediation captured for submission' : 'Not required for this transition'}</dd></dl><label>Decision rationale<textarea value={transitionReason} onChange={event => setTransitionReason(event.target.value)} disabled={busy} required minLength={10} maxLength={1000} placeholder="Explain why this lifecycle change is appropriate." /></label><label className="supplierIncidentTransitionAcknowledge"><input type="checkbox" checked={transitionAcknowledged} onChange={event => setTransitionAcknowledged(event.target.checked)} disabled={busy}/>I have reviewed the incident, current status and proposed lifecycle change.</label><div className="supplierIncidentActions"><button type="button" className="supplierIncidentButton" disabled={busy} onClick={closeTransitionReview}>Cancel</button><button type="button" className="supplierIncidentButton primary" disabled={busy || !transitionAcknowledged || transitionReason.trim().length < 10} title={!transitionAcknowledged || transitionReason.trim().length < 10 ? 'Provide a substantive rationale and acknowledge the reviewed change before confirming.' : undefined} onClick={() => void transition()}>{busy ? 'Saving...' : `Confirm ${clean(transitionReview.next)}`}</button></div></div></Modal> : null}
   </div>;
 }
 

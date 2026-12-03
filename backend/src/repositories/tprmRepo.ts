@@ -1322,28 +1322,54 @@ export async function transitionIncident(
   workspaceId: string,
   id: string,
   nextStatus: SupplierIncidentStatus,
-  input: { rootCause?: string; remediation?: string; lessonsLearned?: string },
+  input: { rootCause?: string; remediation?: string; lessonsLearned?: string; reason?: string },
 ): Promise<VendorIncident | null> {
-  const current = await getIncidentById(workspaceId, id);
-  if (!current) return null;
-  assertSupplierIncidentTransition(current.status as SupplierIncidentStatus, nextStatus);
-  const rootCause = input.rootCause?.trim() || current.rootCause || null;
-  const remediation = input.remediation?.trim() || current.remediation || null;
-  assertSupplierIncidentResolution(nextStatus, rootCause, remediation);
-  const result = await query<Record<string, unknown>>(
-    `UPDATE vendor_incidents SET
-       status = $4,
-       root_cause = COALESCE($5, root_cause),
-       remediation = COALESCE($6, remediation),
-       lessons_learned = COALESCE($7, lessons_learned),
-       resolved_at = CASE WHEN $4 = 'resolved' THEN NOW() WHEN $4 = 'investigating' THEN NULL ELSE resolved_at END,
-       updated_at = NOW()
-     WHERE id = $1 AND workspace_id = $2 AND status = $3
-     RETURNING *`,
-    [id, workspaceId, current.status, nextStatus, rootCause, remediation, input.lessonsLearned?.trim() || null],
-  );
-  if (!result.rows[0]) throw new Error('Supplier incident status changed before this transition completed.');
-  return rowToIncident(result.rows[0]);
+  const reasonError = validateSupplierLifecycleReason(input.reason);
+  if (reasonError) throw Object.assign(new Error(reasonError), { code: 'VALIDATION_ERROR' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query<Record<string, unknown>>(
+      `SELECT i.*, v.name AS vendor_name,
+              u1.full_name AS reported_by_name, u2.full_name AS assigned_to_name
+       FROM vendor_incidents i
+       LEFT JOIN vendors v ON i.vendor_id = v.id AND v.workspace_id = i.workspace_id
+       LEFT JOIN users u1 ON i.reported_by = u1.id
+       LEFT JOIN users u2 ON i.assigned_to = u2.id
+       WHERE i.id = $1 AND i.workspace_id = $2
+       FOR UPDATE OF i`,
+      [id, workspaceId],
+    );
+    if (!currentResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const current = rowToIncident(currentResult.rows[0]);
+    assertSupplierIncidentTransition(current.status as SupplierIncidentStatus, nextStatus);
+    const rootCause = input.rootCause?.trim() || current.rootCause || null;
+    const remediation = input.remediation?.trim() || current.remediation || null;
+    assertSupplierIncidentResolution(nextStatus, rootCause, remediation);
+    const result = await client.query<Record<string, unknown>>(
+      `UPDATE vendor_incidents SET
+         status = $4,
+         root_cause = COALESCE($5, root_cause),
+         remediation = COALESCE($6, remediation),
+         lessons_learned = COALESCE($7, lessons_learned),
+         resolved_at = CASE WHEN $4 = 'resolved' THEN NOW() WHEN $4 = 'investigating' THEN NULL ELSE resolved_at END,
+         updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2 AND status = $3
+       RETURNING *`,
+      [id, workspaceId, current.status, nextStatus, rootCause, remediation, input.lessonsLearned?.trim() || null],
+    );
+    if (!result.rows[0]) throw Object.assign(new Error('Supplier incident status changed before this transition completed.'), { code: 'STALE_STATE' });
+    await client.query('COMMIT');
+    return rowToIncident(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function updateIncident(
