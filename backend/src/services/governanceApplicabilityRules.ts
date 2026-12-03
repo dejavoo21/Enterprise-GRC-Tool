@@ -91,6 +91,16 @@ export function validateGovernanceImportDecisionReason(reason: unknown) {
   return null;
 }
 
+export function validateGovernanceImportBatch(input: { kind?: unknown; sourceName?: unknown; rows?: unknown }) {
+  if (input.kind !== 'raci' && input.kind !== 'soa') return 'Import type must be raci or soa.';
+  if (typeof input.sourceName !== 'string' || !input.sourceName.trim()) return 'Import source name is required.';
+  if (input.sourceName.trim().length > 200) return 'Import source name must be 200 characters or fewer.';
+  if (!Array.isArray(input.rows) || input.rows.length === 0) return 'At least one import row is required.';
+  if (input.rows.length > 1000) return 'Import batches must contain 1000 rows or fewer.';
+  if (input.rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) return 'Every import row must be an object.';
+  return null;
+}
+
 export function assertIndependentApproval(createdBy: string, actor: string) {
   if (createdBy.trim().toLowerCase() === actor.trim().toLowerCase()) throw new Error('Independent approval is required; the author cannot approve this record.');
 }

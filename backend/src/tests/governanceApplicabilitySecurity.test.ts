@@ -24,6 +24,7 @@ test('governance persistence predicates all mutable records by workspace', async
   assert.match(source, /authenticated workspace/);
   assert.match(source, /validateGovernanceScope\(input\)/);
   assert.match(source, /input\.name\.trim\(\)/);
+  assert.match(source, /createImportBatch[\s\S]+?validateGovernanceImportBatch\(\{kind,sourceName,rows\}\)[\s\S]+?sourceName!\.trim\(\)/);
 });
 
 test('SoA lifecycle changes commit atomically with immutable history', async () => {

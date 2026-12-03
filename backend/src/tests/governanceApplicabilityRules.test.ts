@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceImportDecisionReason, validateGovernanceLifecycleReason, validateGovernanceScope, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft, validateSoaPublicationReason, validateSoaVersionJustification } from '../services/governanceApplicabilityRules.js';
+import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceImportBatch, validateGovernanceImportDecisionReason, validateGovernanceLifecycleReason, validateGovernanceScope, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft, validateSoaPublicationReason, validateSoaVersionJustification } from '../services/governanceApplicabilityRules.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -61,6 +61,14 @@ describe('governance applicability rules', () => {
     const result = validateImportRows([{ controlId: 'A.5.1', scope: 'ISMS', justification: '' }], 'soa');
     assert.equal(result[0].valid, false);
     assert.ok(result[0].errors.includes('Justification is required.'));
+  });
+  it('requires bounded, explicit governance import batch metadata', () => {
+    assert.match(validateGovernanceImportBatch({ kind: 'unknown', sourceName: 'Register', rows: [{}] }) || '', /raci or soa/);
+    assert.match(validateGovernanceImportBatch({ kind: 'raci', sourceName: ' ', rows: [{}] }) || '', /source name/);
+    assert.match(validateGovernanceImportBatch({ kind: 'soa', sourceName: 'Register', rows: [] }) || '', /At least one/);
+    assert.match(validateGovernanceImportBatch({ kind: 'soa', sourceName: 'Register', rows: ['invalid'] }) || '', /must be an object/);
+    assert.match(validateGovernanceImportBatch({ kind: 'soa', sourceName: 'Register', rows: Array.from({length:1001},()=>({})) }) || '', /1000/);
+    assert.equal(validateGovernanceImportBatch({ kind: 'raci', sourceName: ' Reviewed register ', rows: [{}] }), null);
   });
   it('requires controlled approval before import application',()=>{
     assert.doesNotThrow(()=>assertImportTransition('preview','pending_approval'));
