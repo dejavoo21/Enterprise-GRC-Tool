@@ -20,10 +20,21 @@ export function GovernanceControlSelect({ value, onChange, onSelect, disabled = 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const requestSequence = useRef(0);
+  const workspaceRef = useRef(currentWorkspace.id);
+  const selectionHandlersRef = useRef({ onChange, onSelect });
+
+  useEffect(() => {
+    selectionHandlersRef.current = { onChange, onSelect };
+  }, [onChange, onSelect]);
 
   useEffect(() => {
     const sequence = ++requestSequence.current;
     const workspaceId = currentWorkspace.id;
+    if (workspaceRef.current !== workspaceId) {
+      workspaceRef.current = workspaceId;
+      selectionHandlersRef.current.onChange('');
+      selectionHandlersRef.current.onSelect?.(null);
+    }
     void Promise.resolve().then(() => {
       if (sequence !== requestSequence.current || workspaceId !== currentWorkspace.id) return null;
       setLoading(true); setError(''); setControls([]); setSearch('');

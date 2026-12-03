@@ -141,6 +141,10 @@ describe('governance applicability rules', () => {
     const controlSelector = fs.readFileSync(path.join(frontendRoot, 'components/GovernanceControlSelect.tsx'), 'utf8');
     assert.match(page, /<SoaControlLinkSelector/);
     assert.match(page, /<GovernanceControlSelect value=\{raciControlId\}/);
+    assert.match(controlSelector, /const workspaceRef = useRef\(currentWorkspace\.id\)/);
+    assert.match(controlSelector, /if \(workspaceRef\.current !== workspaceId\)/);
+    assert.match(controlSelector, /selectionHandlersRef\.current\.onChange\(''\)/);
+    assert.match(controlSelector, /selectionHandlersRef\.current\.onSelect\?\.\(null\)/);
     assert.doesNotMatch(page, /name="(?:controlId|riskIds|policyIds|evidenceIds)"/);
     assert.ok(controlSelector.includes('/api/v1/controls'));
     for (const endpoint of ['/api/v1/risks', '/api/v1/governance-documents?docType=policy', '/api/v1/evidence']) assert.ok(selector.includes(endpoint));
