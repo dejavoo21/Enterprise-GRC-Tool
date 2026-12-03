@@ -298,3 +298,11 @@ For each completed task, append or update its row with:
 - Truthfulness: historical synthetic `link` targets are intentionally left as ledger-only history because the `source::training::target` format cannot safely distinguish Control from Governance Document sources.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); 17/17 focused Control/Governance tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated activity navigation, PostgreSQL activity persistence/retrieval and responsive visual verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Activity Target Coverage Guard
+
+- Status: implemented and offline validated in `6d05c8f` (`Guard activity target coverage`).
+- Scope: a server-free contract scans route/middleware activity emitters and fails when a statically emitted canonical target lacks a shared resolver destination. Explicit ledger-only targets must remain emitted and separately justified.
+- Current invariant: every static emitted target is actionable except aggregate `session`; all five session emitters are verified to omit a stable `targetId`. Dynamic target families remain covered by their focused module tests.
+- Validation: focused activity traceability suite PASS (8/8); whitespace check PASS.
+- Remaining: runtime/browser verification remains module-specific. No source push, deployment, migration or production operation performed.
