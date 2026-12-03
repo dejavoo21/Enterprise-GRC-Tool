@@ -290,3 +290,11 @@ For each completed task, append or update its row with:
 - Truthfulness: aggregate `session` activity remains ledger-only because emitted session failures and revocations do not carry a stable individual session ID.
 - Validation: frontend production build PASS (247 modules); scoped frontend ESLint PASS; 3/3 focused Workspace activity tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated re-login/navigation, removed-membership behavior, PostgreSQL activity retrieval and responsive visual verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Control Relationship Activity Traceability
+
+- Status: implemented and offline validated in `5d59bde` (`Link control relationship activity`).
+- Scope: Control/document and Control/training link lifecycle events now use the canonical source record as their activity target. Linked document/course IDs and relation type remain in event details, so exact Control or Governance Document navigation works without inventing a standalone legacy link record.
+- Truthfulness: historical synthetic `link` targets are intentionally left as ledger-only history because the `source::training::target` format cannot safely distinguish Control from Governance Document sources.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); 17/17 focused Control/Governance tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated activity navigation, PostgreSQL activity persistence/retrieval and responsive visual verification. No source push, deployment, migration or production operation performed.
