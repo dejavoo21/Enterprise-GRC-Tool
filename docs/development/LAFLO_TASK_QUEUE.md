@@ -314,3 +314,11 @@ For each completed task, append or update its row with:
 - Security and truthfulness: the five session emitters continue to omit `targetId`; navigation does not expose another account, infer a revoked record or perform logout/revocation. Manual return consumes the route intent.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 4/4 focused activity/passkey tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated activity navigation and focus, revoked-session behavior, PostgreSQL activity retrieval and responsive browser verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Authenticated Control Relationship Requests
+
+- Status: implemented and offline validated in `75fd158` (`Authenticate control relationship requests`).
+- Scope: the canonical Control detail drawer now uses the authenticated workspace-scoped API client for framework mappings, linked Evidence, linked Governance Documents, linked Training courses, candidate lists and every link/unlink/refresh mutation. Raw unauthenticated module requests have been removed.
+- Integrity: initial read completions are ignored after the selected Control or workspace changes. Existing relation locks, captured IDs/payloads, accessible link dialogs and truthful partial-refresh failures remain unchanged.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 14/14 focused Control/Governance tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated Control drawer/linking and denied-role acceptance, PostgreSQL relationship persistence/activity verification and responsive browser testing. No source push, deployment, migration or production operation performed.
