@@ -30,6 +30,7 @@ import {
 } from '../repositories/privacyRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
+import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
 import { PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
 import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
@@ -465,7 +466,8 @@ router.post('/governance', requirePermission('Policies', 'edit'), async (req, re
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_GOVERNANCE_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create governance record' } });
+    const validation = error instanceof PrivacyGovernanceValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_GOVERNANCE_CREATE_FAILED', message: validation ? error.message : 'Failed to create governance record' } });
   }
 });
 

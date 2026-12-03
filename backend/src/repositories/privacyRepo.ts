@@ -4,6 +4,7 @@ import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js'
 import { validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
+import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
 import { normalizeThirdPartyPrivacyIntake } from '../services/privacyThirdPartyRules.js';
@@ -725,11 +726,12 @@ export async function createPrivacyControlRecord(workspaceId: string, input: Par
   return mapControl(result.rows[0] as Row);
 }
 export async function createDataGovernanceRecord(workspaceId: string, input: Partial<DataGovernanceRecord>) {
+  const reviewed = normalizeDataGovernanceIntake(input);
   const result = await query(
     `INSERT INTO data_governance_center
      (id, workspace_id, data_domain, data_owner, data_steward, data_custodian, data_quality_score, lifecycle_stage, glossary_term, status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [generateId('dgov'), workspaceId, input.dataDomain, input.dataOwner, input.dataSteward, input.dataCustodian, input.dataQualityScore || 0, input.lifecycleStage || '', input.glossaryTerm || '', input.status || 'planned'],
+    [generateId('dgov'), workspaceId, reviewed.dataDomain, reviewed.dataOwner, reviewed.dataSteward, reviewed.dataCustodian, reviewed.dataQualityScore, reviewed.lifecycleStage, reviewed.glossaryTerm, reviewed.status],
   );
   return mapGovernance(result.rows[0] as Row);
 }
