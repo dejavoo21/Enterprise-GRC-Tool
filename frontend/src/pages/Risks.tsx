@@ -26,6 +26,7 @@ import {
   updateRiskTreatmentPlan,
   submitRiskTreatmentApproval,
   decideRiskTreatmentApproval,
+  completeRiskTreatmentPlan,
   getRiskTreatmentSummary,
 } from '../lib/api';
 import { readAllowedFilter, updateQueryFilters } from '../lib/queryFilters';
@@ -365,6 +366,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   };
   const handleSubmitTreatmentApproval = async (plan:RiskTreatmentPlan) => { if(treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);setTreatmentError(null);try{await submitRiskTreatmentApproval(plan.id);await fetchState(true);setActionFeedback({tone:'success',message:'Treatment submitted for independent approval.'});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to submit treatment approval.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);} };
   const handleDecideTreatmentApproval = async (plan:RiskTreatmentPlan,decision:'approved'|'rejected',rationale:string) => { if(treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);try{await decideRiskTreatmentApproval(plan.id,decision,rationale);await fetchState(true);setActionFeedback({tone:'success',message:`Treatment ${decision}.`});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to record approval decision.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);} };
+  const handleCompleteTreatment = async (plan:RiskTreatmentPlan) => {if(treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);try{await completeRiskTreatmentPlan(plan.id);await fetchState(true);setActionFeedback({tone:'success',message:'Approved treatment completed.'});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to complete treatment.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);}};
 
   const handleTightenTolerance = async (review: Extract<IntelligenceConfigReview, { kind: 'tolerance' }>) => {
     if (intelligenceConfigLock.current) return false;
@@ -707,6 +709,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
           onEditTreatment={(plan, focusProgress = false) => { const risk=state.risks.find((item)=>item.id===plan.riskId); if(risk) { handleCreateTreatment(risk,plan); setTreatmentProgressFocus(focusProgress); } else setActionFeedback({tone:'error',message:'The linked risk is unavailable in this workspace. Refresh the register before editing this treatment.'}); }}
           onSubmitTreatmentApproval={handleSubmitTreatmentApproval}
           onDecideTreatmentApproval={handleDecideTreatmentApproval}
+          onCompleteTreatment={handleCompleteTreatment}
           onRefresh={fetchState}
           onExport={handleExport}
           onRebalanceWeights={requestRebalanceWeights}

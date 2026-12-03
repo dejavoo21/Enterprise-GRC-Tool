@@ -1802,6 +1802,10 @@ export async function decideRiskTreatmentApproval(id: string, decision: 'approve
   const result = await apiCall<{data:RiskTreatmentPlan;error:null}>(`${API_BASE}/risk-treatments/${encodeURIComponent(id)}/approval-decision`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision,rationale})});
   return result.data;
 }
+export async function completeRiskTreatmentPlan(id:string):Promise<RiskTreatmentPlan>{
+  const result=await apiCall<{data:RiskTreatmentPlan;error:null}>(`${API_BASE}/risk-treatments/${encodeURIComponent(id)}/complete`,{method:'POST'});
+  return result.data;
+}
 export async function getRiskTreatmentSummary(): Promise<RiskTreatmentSummary> {
   const result = await apiCall<{ data: RiskTreatmentSummary; error: null }>(`${API_BASE}/risk-treatments/summary`);
   return result.data;

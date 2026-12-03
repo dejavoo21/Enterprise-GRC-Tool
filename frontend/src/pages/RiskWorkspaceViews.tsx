@@ -60,6 +60,7 @@ export type RiskWorkspaceViewProps = {
   onEditTreatment: (treatment: RiskTreatmentPlan, focusProgress?: boolean) => void;
   onSubmitTreatmentApproval: (treatment: RiskTreatmentPlan) => Promise<boolean>;
   onDecideTreatmentApproval: (treatment: RiskTreatmentPlan, decision:'approved'|'rejected', rationale:string) => Promise<boolean>;
+  onCompleteTreatment: (treatment: RiskTreatmentPlan) => Promise<boolean>;
   onRefresh: () => void;
   onExport: (format?: 'json' | 'csv' | 'pdf', delivery?: 'download' | 'email') => void;
   onRebalanceWeights: () => void;

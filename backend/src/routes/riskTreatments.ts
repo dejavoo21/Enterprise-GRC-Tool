@@ -87,6 +87,7 @@ router.patch('/:treatmentId', requirePermission('Risks','edit'), async (req, res
     const workspaceId = getWorkspaceId(req); const existing = await repo.get(workspaceId, req.params.treatmentId);
     if (!existing) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Treatment plan not found' } });
     if (req.body?.approvalStatus !== undefined) return res.status(400).json({ data:null, error:{ code:'CONTROLLED_APPROVAL_REQUIRED', message:'Use the treatment approval workflow to change approval status.' } });
+    if (['pending_approval','approved'].includes(existing.approvalStatus)) return res.status(409).json({data:null,error:{code:'REVIEWED_CONTENT_LOCKED',message:'Submitted or approved treatment content is locked. Reject the submission for revision, or use the governed completion action.'}});
     const updates = { ...req.body, createdBy: req.authUser?.userId }; delete updates.id; delete updates.workspaceId; delete updates.riskId; delete updates.createdAt; delete updates.updatedAt; delete updates.riskTitle;
     const validationError = validateRiskTreatment(updates, existing);
     if (validationError) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: validationError } });
@@ -100,6 +101,19 @@ router.patch('/:treatmentId', requirePermission('Risks','edit'), async (req, res
     await logControlChanges(req, plan, existing);
     res.json({ data: plan, error: null });
   } catch (error) { if (error && typeof error === 'object' && 'code' in error && error.code === 'P0001' && 'message' in error) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: String(error.message) } }); if (error instanceof InvalidTreatmentControl) return res.status(400).json({ data: null, error: { code: 'INVALID_CONTROL', message: error.message } }); res.status(500).json({ data: null, error: { code: 'TREATMENT_UPDATE_FAILED', message: 'Failed to update treatment plan' } }); }
+});
+
+router.post('/:treatmentId/complete', requirePermission('Risks','edit'), async (req,res) => {
+  try {
+    const workspaceId=getWorkspaceId(req);const existing=await repo.get(workspaceId,req.params.treatmentId);
+    if(!existing)return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:'Treatment plan not found'}});
+    const validationError=validateRiskTreatment({status:'completed'},existing);
+    if(validationError)return res.status(409).json({data:null,error:{code:'COMPLETION_NOT_READY',message:validationError}});
+    const evidence=await getTreatmentEvidenceReviewState(workspaceId,existing.id);
+    if(!evidence.linkedCount||!evidence.reviewedCount)return res.status(409).json({data:null,error:{code:'EVIDENCE_REVIEW_REQUIRED',message:'Completion requires at least one linked evidence record with a recorded review.'}});
+    const plan=await repo.update(workspaceId,existing.id,{status:'completed',createdBy:req.authUser!.userId});
+    await log(req,'risk_treatment_completed',plan,existing);res.json({data:plan,error:null});
+  }catch(error){res.status(500).json({data:null,error:{code:'TREATMENT_COMPLETION_FAILED',message:'Unable to complete the treatment plan.'}});}
 });
 
 router.post('/:treatmentId/submit-approval', requirePermission('Risks','edit'), async (req,res) => {
