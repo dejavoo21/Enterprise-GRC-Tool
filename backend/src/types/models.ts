@@ -1118,6 +1118,7 @@ export type ActivityEntityType =
   | 'control'
   | 'risk'
   | 'governance_document'
+  | 'soa_document'
   | 'training_course'
   | 'training_engagement'
   | 'evidence'

@@ -40,6 +40,7 @@ function mapEntityToCategory(entityType: ActivityEntityType): ActivityLedgerCate
       return 'risk';
     case 'control':
     case 'link':
+    case 'soa_document':
       return 'control';
     case 'governance_document':
       return 'policy';
