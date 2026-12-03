@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+const root = path.resolve(__dirname, '../../..');
+const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
+
+test('workflow assignment activity resolves to the canonical exact-record route', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+
+  assert.match(resolver, /targetType === 'workflow_assignment'/);
+  assert.match(resolver, /target\('workflow-management', 'Open Workflow Assignment', id \? `assignment=\$\{id\}`/);
+});
+
+test('workflow assignment deep links open only records returned by guarded workspace state', () => {
+  const page = read('frontend/src/pages/WorkflowManagement.tsx');
+
+  assert.match(page, /const assignmentFilter = searchParams\.get\('assignment'\)/);
+  assert.match(page, /if\(!assignmentFilter\|\|loading\)return/);
+  assert.match(page, /state\.assignments\.some\(item=>item\.id===assignmentFilter\)\?assignmentFilter:null/);
+  assert.match(page, /Workflow assignment unavailable in this workspace or outside your permitted scope/);
+});
+
+test('manual workflow selection and detail close consume stale assignment intent', () => {
+  const page = read('frontend/src/pages/WorkflowManagement.tsx');
+
+  assert.match(page, /const clearAssignmentIntent = \(\) =>/);
+  assert.match(page, /next\.delete\('assignment'\)/);
+  assert.match(page, /AssignmentTable rows=\{assignments\} onSelect=\{selectWorkflow\}/);
+  assert.match(page, /onClick=\{closeSelectedWorkflow\} aria-label="Close details"/);
+});
