@@ -13,8 +13,8 @@ const categories = ['audit','ai','risk','control','evidence','issue','vendor','a
 const makeInitialFilters = (category: ActivityLedgerFilters['category'] = ''): ActivityLedgerFilters => ({ limit: 100, category, severity: '', outcome: '' });
 const stringify = (value: unknown) => value == null ? 'Not recorded' : JSON.stringify(value, null, 2);
 const outcomeTone = (outcome: string) => outcome === 'success' ? 'success' : outcome === 'pending' ? 'warning' : 'danger';
-const targetPath = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? `/soa${entry.targetId ? `?record=${encodeURIComponent(entry.targetId)}` : ''}` : entry.targetType === 'control' ? `/controls${entry.targetId ? `?record=${encodeURIComponent(entry.targetId)}` : ''}` : null;
-const targetLabel = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? 'Open Statement of Applicability' : entry.targetType === 'control' ? 'Open Control' : null;
+const targetPath = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? `/soa${entry.targetId ? `?record=${encodeURIComponent(entry.targetId)}` : ''}` : entry.targetType === 'control' ? `/controls${entry.targetId ? `?record=${encodeURIComponent(entry.targetId)}` : ''}` : entry.targetType === 'governance_document' ? `/governance-documents${entry.targetId ? `?source=${encodeURIComponent(entry.targetId)}` : ''}` : null;
+const targetLabel = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? 'Open Statement of Applicability' : entry.targetType === 'control' ? 'Open Control' : entry.targetType === 'governance_document' ? 'Open Governance Document' : null;
 
 export function ActivityLedger({
   initialCategory = '',

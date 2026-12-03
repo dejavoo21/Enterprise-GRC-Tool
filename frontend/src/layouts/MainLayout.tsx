@@ -147,6 +147,7 @@ function getActivityRouteKey(entry: ActivityLedgerEntry) {
 function getActivitySearch(entry: ActivityLedgerEntry) {
   if (!entry.targetId) return undefined;
   if (entry.targetType === 'soa_document' || entry.targetType === 'control') return `record=${encodeURIComponent(entry.targetId)}`;
+  if (entry.targetType === 'governance_document') return `source=${encodeURIComponent(entry.targetId)}`;
   return undefined;
 }
 

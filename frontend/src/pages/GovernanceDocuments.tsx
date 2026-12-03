@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { theme } from '../theme';
 import { PageHeader } from '../components';
 import { DataTable } from '../components/DataTable';
@@ -1810,6 +1811,8 @@ function DocumentDetailPanel({
 
 export function GovernanceDocuments() {
   const { currentWorkspace } = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedDocumentId = searchParams.get('source') || '';
   const [documents, setDocuments] = useState<GovernanceDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1817,10 +1820,14 @@ export function GovernanceDocuments() {
   const [selectedType, setSelectedType] = useState<GovernanceDocumentType | ''>('');
   const [selectedStatus, setSelectedStatus] = useState<GovernanceDocumentStatus | ''>('');
   const [selectedDocument, setSelectedDocument] = useState<GovernanceDocument | null>(null);
+  const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
   const documentRequestSequence = useRef(0);
+  const currentWorkspaceIdRef = useRef(currentWorkspace.id);
+  currentWorkspaceIdRef.current = currentWorkspace.id;
 
   const fetchDocuments = useCallback(async () => {
     const sequence = ++documentRequestSequence.current;
+    const workspaceId = currentWorkspace.id;
     try {
       setLoading(true);
       setError(null);
@@ -1833,7 +1840,7 @@ export function GovernanceDocuments() {
       const result: ApiResponse<GovernanceDocument[]> = await apiCall(url, {
         headers: { 'X-Workspace-Id': currentWorkspace.id },
       });
-      if (sequence !== documentRequestSequence.current) return;
+      if (sequence !== documentRequestSequence.current || workspaceId !== currentWorkspaceIdRef.current) return;
 
       if (result.error) {
         const errorMsg = typeof result.error === 'string' ? result.error : result.error.message;
@@ -1842,17 +1849,25 @@ export function GovernanceDocuments() {
 
       const loadedDocuments = result.data || [];
       setDocuments(loadedDocuments);
-      const sourceId = new URLSearchParams(window.location.search).get('source');
-      if (sourceId) setSelectedDocument(loadedDocuments.find((item) => item.id === sourceId) || null);
+      if (requestedDocumentId) {
+        const requestedDocument = loadedDocuments.find((item) => item.id === requestedDocumentId) || null;
+        setSelectedDocument(requestedDocument);
+        setDeepLinkError(requestedDocument ? null : 'The requested Governance Document is not available in this workspace.');
+      } else {
+        setDeepLinkError(null);
+      }
     } catch (err) {
-      if (sequence === documentRequestSequence.current) setError(err instanceof Error ? err.message : 'Failed to fetch documents');
+      if (sequence === documentRequestSequence.current && workspaceId === currentWorkspaceIdRef.current) setError(err instanceof Error ? err.message : 'Failed to fetch documents');
     } finally {
-      if (sequence === documentRequestSequence.current) setLoading(false);
+      if (sequence === documentRequestSequence.current && workspaceId === currentWorkspaceIdRef.current) setLoading(false);
     }
-  }, [currentWorkspace.id, selectedType, selectedStatus]);
+  }, [currentWorkspace.id, requestedDocumentId, selectedType, selectedStatus]);
 
   useEffect(() => {
     const sequenceRef = documentRequestSequence;
+    setDocuments([]);
+    setSelectedDocument(null);
+    setDeepLinkError(null);
     void fetchDocuments();
     return () => { sequenceRef.current++; };
   }, [fetchDocuments]);
@@ -2112,6 +2127,8 @@ export function GovernanceDocuments() {
         title="Policy and Document Management"
         description="Manage policy records, lifecycle states, review cycles, approvals, attestation readiness, and linked governance documents."
       />
+
+      {deepLinkError ? <div role="status" style={{ marginBottom: theme.spacing[4], padding: theme.spacing[4], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.lg, backgroundColor: theme.colors.surfaceHover }}><strong>Document unavailable</strong><p>{deepLinkError}</p><Button variant="outline" onClick={() => { const next = new URLSearchParams(searchParams); next.delete('source'); setSearchParams(next); setDeepLinkError(null); }}>Return to document register</Button></div> : null}
 
       {/* Summary Cards */}
       <div
