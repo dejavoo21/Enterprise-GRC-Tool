@@ -46,7 +46,7 @@ export function RiskOperationsOverview({ metrics, domains, statuses, total, esca
     </section>
     <div className="roCommandGrid">
       <section className="roCard roDomains" aria-labelledby="ro-domains-title">
-        <header><h2 id="ro-domains-title">Actions by Operational Domain</h2><p>Current concentration across live action sources.</p></header>
+        <header><h2 id="ro-domains-title">Actions by Operational Domain</h2><p>Current concentration across active action sources.</p></header>
         <div className="roDomainList">{domains.length ? domains.map(domain => <div className="roDomain" key={domain.label}>
           <div><span>{domain.label}</span><strong>{domain.value.toLocaleString()}</strong><small>{total && domain.value > 0 ? domain.value / total < 0.01 ? '<1%' : `${Math.round(domain.value / total * 100)}%` : '0%'}</small></div>
           <progress value={domain.value} max={Math.max(total, 1)} aria-label={`${domain.label}: ${domain.value} of ${total} actions`} />

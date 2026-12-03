@@ -146,7 +146,7 @@ function WorkspaceOverview({ onNavigate }: RiskWorkspaceLandingProps) {
         <div className="riskWsSummaries">
         <SummaryCard icon={<ReviewIcon size={24}/>} eyebrow="Review / Evidence Health" value={overdueReviews === undefined ? 'Not available' : `${overdueReviews} overdue reviews`} description={`${shell?.counts.expiredEvidence ?? 'Unknown'} expired evidence items require follow-up.`} action="Review evidence" onClick={() => routerNavigate('/evidence?status=expired')} tone="blue" />
         <SummaryCard icon={<TreatmentIcon size={24}/>} eyebrow="Treatment Flow" value={treatmentCount === null ? 'Not available' : `${treatmentCount} recorded plans`} description="Review accountable owners, delivery progress, controls and expected outcomes." action="View treatment plans" onClick={() => routerNavigate('/risks?tab=treatment-plans')} tone="amber" />
-        <SummaryCard icon={<ActivityIcon size={24}/>} eyebrow="Operating Status" value={workflowReady ? 'Ready' : 'Needs attention'} description={workflowReady ? "Risk workflows and live posture signals are available." : "Some risk or operational sources are unavailable. Missing data is not a healthy state."} action="Configure risk methodology" onClick={() => navigate('risk-methodology')} tone="green" />
+        <SummaryCard icon={<ActivityIcon size={24}/>} eyebrow="Operating Status" value={workflowReady ? 'Available' : 'Needs attention'} description={workflowReady ? "Risk workflows and recorded posture signals are available." : "Some risk or operational sources are unavailable. Missing data is not a healthy state."} action="Configure risk methodology" onClick={() => navigate('risk-methodology')} tone="green" />
         </div>
       </section>
 

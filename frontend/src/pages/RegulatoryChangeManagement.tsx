@@ -453,7 +453,7 @@ export function RegulatoryChangeManagement() {
             valueKey="value"
           />
         </PageSectionCard>
-        <PageSectionCard title="Obligation Status" subtitle="Live distribution across the obligations repository.">
+        <PageSectionCard title="Obligation Status" subtitle="Current recorded distribution across the obligations repository.">
           <MiniBarList items={state.dashboard.obligationStatusChart.map((item) => ({ label: item.status.replace('_', ' '), value: item.count }))} labelKey="label" valueKey="value" />
         </PageSectionCard>
         <PageSectionCard title="Executive Summary" subtitle="Board-ready talking points and exposure highlights.">
