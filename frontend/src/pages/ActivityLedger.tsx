@@ -13,7 +13,7 @@ const categories = ['audit','ai','risk','control','evidence','issue','vendor','a
 const makeInitialFilters = (category: ActivityLedgerFilters['category'] = ''): ActivityLedgerFilters => ({ limit: 100, category, severity: '', outcome: '' });
 const stringify = (value: unknown) => value == null ? 'Not recorded' : JSON.stringify(value, null, 2);
 const outcomeTone = (outcome: string) => outcome === 'success' ? 'success' : outcome === 'pending' ? 'warning' : 'danger';
-const targetPath = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? '/soa' : null;
+const targetPath = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? `/soa${entry.targetId ? `?record=${encodeURIComponent(entry.targetId)}` : ''}` : null;
 
 export function ActivityLedger({
   initialCategory = '',

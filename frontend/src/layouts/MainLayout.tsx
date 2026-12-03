@@ -34,7 +34,7 @@ import type { AssuranceNotification, NotificationPreference } from '../types/con
 interface MainLayoutProps {
   children: React.ReactNode;
   activeKey: string;
-  onNavigate: (key: string) => void;
+  onNavigate: (key: string, search?: string) => void;
 }
 
 interface LiveNotificationItem {
@@ -452,8 +452,8 @@ export function MainLayout({ children, activeKey, onNavigate }: MainLayoutProps)
     setSidebarOpen((current) => !current);
   };
 
-  const handleNavigate = (key: string) => {
-    onNavigate(key);
+  const handleNavigate = (key: string, search?: string) => {
+    onNavigate(key, search);
     if (searchQuery.trim()) registerSearch(searchQuery.trim());
     closePanel();
     if (isMobile) setSidebarOpen(false);
@@ -597,7 +597,7 @@ export function MainLayout({ children, activeKey, onNavigate }: MainLayoutProps)
             <button
               key={entry.id}
               type="button"
-              onClick={() => handleNavigate(getActivityRouteKey(entry))}
+              onClick={() => handleNavigate(getActivityRouteKey(entry), entry.targetType === 'soa_document' && entry.targetId ? `record=${encodeURIComponent(entry.targetId)}` : undefined)}
               style={{
                 border: 'none',
                 borderBottom: `1px solid ${theme.colors.border}`,
