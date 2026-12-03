@@ -215,10 +215,12 @@ test('consent withdrawal uses a reviewed terminal lifecycle and canonical activi
 
 test('processor intake starts unassessed without inferred assurance', () => {
   const routes = read('src/routes/privacy.ts');
+  const repository = read('src/repositories/privacyRepo.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/third-parties', requirePermission\('Vendors', 'assign'\)/);
   assert.match(routes, /New processor records must begin unassessed without inferred clauses, incidents, or compliance results/);
+  assert.match(repository, /normalizeThirdPartyPrivacyIntake\(input\)/);
   assert.match(page, /createThirdPartyPrivacyEntry\(draft\)/);
   assert.match(page, /setRegisterEntry\('processor'\)/);
   assert.match(modal, /privacyAssessmentStatus: 'planned', dpaStatus: 'watch', complianceRating: 0, privacyIncidentCount: 0, contractClauses: \[\]/);

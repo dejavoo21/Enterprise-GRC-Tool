@@ -31,6 +31,7 @@ import {
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
 import { PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
+import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
 import { getWorkspaceId } from '../workspace.js';
 import type { PrivacyReportType } from '../types/privacy.js';
@@ -440,7 +441,8 @@ router.post('/third-parties', requirePermission('Vendors', 'assign'), async (req
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_THIRD_PARTY_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create third-party privacy record' } });
+    const validation = error instanceof PrivacyThirdPartyValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_THIRD_PARTY_CREATE_FAILED', message: validation ? error.message : 'Failed to create third-party privacy record' } });
   }
 });
 

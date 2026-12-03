@@ -6,6 +6,7 @@ import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpi
 import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
+import { normalizeThirdPartyPrivacyIntake } from '../services/privacyThirdPartyRules.js';
 import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
 import type {
   ConsentRecord,
@@ -705,11 +706,12 @@ export async function createTransferRecord(workspaceId: string, input: Partial<D
   return mapTransfer(result.rows[0] as Row);
 }
 export async function createThirdPartyPrivacyRecord(workspaceId: string, input: Partial<ThirdPartyPrivacyRecord>) {
+  const reviewed = normalizeThirdPartyPrivacyIntake(input);
   const result = await query(
     `INSERT INTO privacy_third_parties
      (id, workspace_id, vendor_name, role, privacy_assessment_status, data_transfer_risk, dpa_status, compliance_rating, privacy_incident_count, contract_clauses)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING *`,
-    [generateId('ptp'), workspaceId, input.vendorName, input.role || 'processor', input.privacyAssessmentStatus || 'planned', input.dataTransferRisk || 'medium', input.dpaStatus || 'watch', input.complianceRating || 0, input.privacyIncidentCount || 0, JSON.stringify(input.contractClauses || [])],
+    [generateId('ptp'), workspaceId, reviewed.vendorName, reviewed.role, reviewed.privacyAssessmentStatus, reviewed.dataTransferRisk, reviewed.dpaStatus, reviewed.complianceRating, reviewed.privacyIncidentCount, JSON.stringify(reviewed.contractClauses)],
   );
   return mapThirdParty(result.rows[0] as Row);
 }
