@@ -56,6 +56,18 @@ test('audit analytics do not allocate unlinked findings or fabricate trends', ()
     { department: 'Security', count: 2 },
     { department: 'Technology', count: 1 },
   ]);
+  assert.equal(result.repeatFindings, null);
+  assert.deepEqual(result.topRiskAreas, ['Security', 'Technology']);
   assert.deepEqual(result.controlFailureTrends, []);
   assert.equal(result.auditEffectiveness, 50);
+  assert.equal(result.auditorProductivity, 30);
+});
+
+test('audit analytics expose unavailable states without recorded source evidence', () => {
+  const result = buildAuditAnalytics([], [], [], []);
+
+  assert.equal(result.repeatFindings, null);
+  assert.equal(result.auditEffectiveness, null);
+  assert.equal(result.auditorProductivity, null);
+  assert.deepEqual(result.topRiskAreas, []);
 });

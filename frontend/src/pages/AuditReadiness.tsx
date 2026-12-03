@@ -605,10 +605,10 @@ export function AuditReadiness() {
             <Card style={{ padding: theme.spacing[4] }}>
               <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Audit Analytics</div>
               <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[2], fontSize: theme.typography.sizes.sm }}>
-                <div>Repeat findings: {state.analytics.repeatFindings}</div>
-                <div>Audit effectiveness: {state.analytics.auditEffectiveness}%</div>
-                <div>Auditor productivity: {state.analytics.auditorProductivity} hrs average</div>
-                <div>Top risk areas: {state.analytics.topRiskAreas.join(', ')}</div>
+                <div>Repeat findings: {state.analytics.repeatFindings ?? 'Not assessed'}</div>
+                <div>Audit effectiveness: {state.analytics.auditEffectiveness == null ? 'Not assessed' : `${state.analytics.auditEffectiveness}%`}</div>
+                <div>Auditor productivity: {state.analytics.auditorProductivity == null ? 'Not assessed' : `${state.analytics.auditorProductivity} hrs average`}</div>
+                <div>Top risk areas: {state.analytics.topRiskAreas.join(', ') || 'No linked findings'}</div>
               </div>
             </Card>
           </div>

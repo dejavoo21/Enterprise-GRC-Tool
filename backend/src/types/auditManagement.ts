@@ -230,11 +230,11 @@ export interface AuditFrameworkReadiness {
 export interface AuditAnalyticsSummary {
   findingsByDepartment: Array<{ department: string; count: number }>;
   findingsByFramework: Array<{ framework: string; count: number }>;
-  repeatFindings: number;
+  repeatFindings: number | null;
   topRiskAreas: string[];
   controlFailureTrends: Array<{ label: string; value: number }>;
-  auditEffectiveness: number;
-  auditorProductivity: number;
+  auditEffectiveness: number | null;
+  auditorProductivity: number | null;
 }
 
 export interface ThreeLinesView {

@@ -50,20 +50,25 @@ export function buildAuditAnalytics(
     const engagementIds = engagementIdsForPlanItems(engagements, new Set(items.map((item) => item.id)));
     return findings.filter((item) => engagementIds.has(item.engagementId)).length;
   };
+  const findingsByDepartment = Array.from(new Set(plan.map((item) => item.department))).map((department) => ({
+    department,
+    count: countFindings(plan.filter((item) => item.department === department)),
+  }));
 
   return {
-    findingsByDepartment: Array.from(new Set(plan.map((item) => item.department))).map((department) => ({
-      department,
-      count: countFindings(plan.filter((item) => item.department === department)),
-    })),
+    findingsByDepartment,
     findingsByFramework: Array.from(new Set(plan.map((item) => item.framework))).map((framework) => ({
       framework,
       count: countFindings(plan.filter((item) => item.framework === framework)),
     })),
-    repeatFindings: findings.filter((item) => item.rootCause === 'Process').length,
-    topRiskAreas: Array.from(new Set(plan.map((item) => item.department))).slice(0, 5),
+    repeatFindings: null,
+    topRiskAreas: findingsByDepartment
+      .filter((item) => item.count > 0)
+      .sort((left, right) => right.count - left.count || left.department.localeCompare(right.department))
+      .slice(0, 5)
+      .map((item) => item.department),
     controlFailureTrends: [],
-    auditEffectiveness: tests.length ? Math.round((tests.filter((item) => item.testingResult === 'pass').length / tests.length) * 100) : 0,
-    auditorProductivity: Math.round(plan.reduce((sum, item) => sum + item.hours, 0) / Math.max(plan.length, 1)),
+    auditEffectiveness: tests.length ? Math.round((tests.filter((item) => item.testingResult === 'pass').length / tests.length) * 100) : null,
+    auditorProductivity: plan.length ? Math.round(plan.reduce((sum, item) => sum + item.hours, 0) / plan.length) : null,
   };
 }
