@@ -14,6 +14,14 @@ describe('governance applicability rules', () => {
     assert.match(validateRaciAssignment({ status: 'approved', accountable: 'CISO', responsible: [] }) || '', /Responsible/);
     assert.equal(validateRaciAssignment({ status: 'approved', accountable: 'CISO', responsible: ['Control team'] }), null);
   });
+  it('requires bounded and typed RACI assignment context', () => {
+    assert.match(validateRaciAssignment({ accountable: 'CISO', responsible: 'Security' }) || '', /must be an array/);
+    assert.match(validateRaciAssignment({ accountable: 'CISO', responsible: ['Security'], consulted: Array.from({length:101},(_,index)=>`Role ${index}`) }) || '', /100/);
+    assert.match(validateRaciAssignment({ accountable: 'CISO', responsible: ['Security'], location: {} }) || '', /must be text/);
+    assert.match(validateRaciAssignment({ accountable: 'CISO', responsible: ['Security'], reviewFrequency: 'weekly' }) || '', /annual, quarterly or monthly/);
+    assert.match(validateRaciAssignment({ accountable: 'CISO', responsible: ['Security'], nextReview: 'not-a-date' }) || '', /valid ISO date/);
+    assert.equal(validateRaciAssignment({ accountable: ' CISO ', responsible: [' Security '], consulted: [], informed: [], reviewFrequency: 'annual', nextReview: '2027-01-31' }), null);
+  });
   it('rejects malformed SoA drafts before persistence', () => {
     assert.match(validateSoaDraft({ frameworkCode: ' ', frameworkVersion: '2022', scopeName: 'ISMS' }) || '', /Framework code/);
     assert.match(validateSoaDraft({ frameworkCode: 'ISO27001', frameworkVersion: '2022', scopeName: ' ' }) || '', /Scope name/);

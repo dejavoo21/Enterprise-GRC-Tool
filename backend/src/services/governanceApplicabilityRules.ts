@@ -9,9 +9,31 @@ const soaTransitions: Record<SoaStatus, SoaStatus[]> = {
   draft: ['under_review', 'archived'], under_review: ['draft', 'approved'], approved: ['superseded'], superseded: ['archived'], archived: [],
 };
 
-export function validateRaciAssignment(input: { accountable?: string | null; responsible?: string[]; status?: RaciStatus }) {
-  if (!input.accountable?.trim()) return input.status === 'approved' ? 'An Accountable person or role is required before approval.' : 'An Accountable person or role is required.';
-  if (!Array.isArray(input.responsible) || !input.responsible.some(value => typeof value === 'string' && value.trim())) return input.status === 'approved' ? 'At least one Responsible assignment is required before approval.' : 'At least one Responsible assignment is required.';
+export function validateRaciAssignment(input: { accountable?: unknown; responsible?: unknown; consulted?: unknown; informed?: unknown; frameworkCode?: unknown; frameworkVersion?: unknown; businessUnit?: unknown; location?: unknown; controlOwner?: unknown; reviewFrequency?: unknown; lastReview?: unknown; nextReview?: unknown; status?: RaciStatus }) {
+  if (typeof input.accountable !== 'string' || !input.accountable.trim()) return input.status === 'approved' ? 'An Accountable person or role is required before approval.' : 'An Accountable person or role is required.';
+  if (input.accountable.trim().length > 200) return 'Accountable must be 200 characters or fewer.';
+  for (const [label, raw, required] of [['Responsible', input.responsible, true], ['Consulted', input.consulted, false], ['Informed', input.informed, false]] as const) {
+    if (raw === undefined || raw === null) {
+      if (required) return input.status === 'approved' ? 'At least one Responsible assignment is required before approval.' : 'At least one Responsible assignment is required.';
+      continue;
+    }
+    if (!Array.isArray(raw)) return `${label} assignments must be an array.`;
+    if (required && !raw.some(value => typeof value === 'string' && value.trim())) return input.status === 'approved' ? 'At least one Responsible assignment is required before approval.' : 'At least one Responsible assignment is required.';
+    if (raw.length > 100) return `${label} assignments must contain 100 entries or fewer.`;
+    if (raw.some(value => typeof value !== 'string' || !value.trim() || value.trim().length > 200)) return `${label} assignments must contain valid names or roles.`;
+  }
+  for (const [label, raw] of [['Framework code', input.frameworkCode], ['Framework version', input.frameworkVersion], ['Business unit', input.businessUnit], ['Location', input.location], ['Control owner', input.controlOwner]] as const) {
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw !== 'string') return `${label} must be text.`;
+    if (raw.trim().length > 200) return `${label} must be 200 characters or fewer.`;
+  }
+  if (input.reviewFrequency !== undefined && input.reviewFrequency !== null && !['annual', 'quarterly', 'monthly'].includes(String(input.reviewFrequency))) return 'Review frequency must be annual, quarterly or monthly.';
+  for (const [label, raw] of [['Last review', input.lastReview], ['Next review', input.nextReview]] as const) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return `${label} must be a valid ISO date.`;
+    const timestamp = Date.parse(`${raw}T00:00:00Z`);
+    if (Number.isNaN(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== raw) return `${label} must be a valid ISO date.`;
+  }
   return null;
 }
 
