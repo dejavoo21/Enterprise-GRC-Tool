@@ -322,3 +322,10 @@ For each completed task, append or update its row with:
 - Integrity: initial read completions are ignored after the selected Control or workspace changes. Existing relation locks, captured IDs/payloads, accessible link dialogs and truthful partial-refresh failures remain unchanged.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 14/14 focused Control/Governance tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated Control drawer/linking and denied-role acceptance, PostgreSQL relationship persistence/activity verification and responsive browser testing. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Authenticated Frontend Request Coverage
+
+- Status: implemented and offline validated in `a9853db` (`Guard authenticated frontend requests`).
+- Scope: a server-free contract recursively scans frontend pages, components and contexts and rejects raw network calls in business modules. Only the reviewed Authentication context, invitation acceptance, Security Settings and step-up/WebAuthn surfaces may use raw `fetch`, and every such call must target `/api/v1/auth/`.
+- Validation: focused coverage test PASS (1/1); whitespace check PASS.
+- Remaining: runtime authentication behavior remains covered by each module's existing acceptance gate. No application behavior, source push, deployment, migration or production operation performed.
