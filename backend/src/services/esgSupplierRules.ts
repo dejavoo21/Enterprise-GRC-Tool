@@ -6,7 +6,7 @@ type SupplierIntake = Pick<SupplierEsgRecord,
   'vendorId' | 'supplierEsgRating' | 'supplierCarbonScore' | 'humanRightsCompliance' |
   'sustainabilityPractices' | 'environmentalPerformance' | 'assessmentStatus' | 'supplierRiskLevel'>;
 
-const STATUSES: EsgStatus[] = ['healthy', 'watch', 'critical', 'in_progress', 'planned', 'complete', 'open', 'closed'];
+const POSTURES: EsgStatus[] = ['healthy', 'watch', 'critical'];
 const SEVERITIES: EsgSeverity[] = ['low', 'medium', 'high', 'critical'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -23,13 +23,13 @@ export function normalizeSupplierEsgIntake(input: Partial<SupplierEsgRecord>): S
   }
   const vendorId = typeof input.vendorId === 'string' ? input.vendorId.trim() : '';
   if (!UUID.test(vendorId)) throw new EsgSupplierValidationError('A canonical supplier must be selected.');
+  if (input.assessmentStatus !== undefined) throw new EsgSupplierValidationError('New supplier ESG reviews start in the planned state.');
   for (const [label, value] of [
     ['human-rights status', input.humanRightsCompliance],
     ['sustainability status', input.sustainabilityPractices],
     ['environmental status', input.environmentalPerformance],
-    ['assessment status', input.assessmentStatus],
   ] as const) {
-    if (!STATUSES.includes(value as EsgStatus)) throw new EsgSupplierValidationError(`Unsupported supplier ${label}.`);
+    if (!POSTURES.includes(value as EsgStatus)) throw new EsgSupplierValidationError(`Unsupported supplier ${label}.`);
   }
   if (!SEVERITIES.includes(input.supplierRiskLevel as EsgSeverity)) throw new EsgSupplierValidationError('Unsupported supplier risk level.');
   return {
@@ -39,7 +39,7 @@ export function normalizeSupplierEsgIntake(input: Partial<SupplierEsgRecord>): S
     humanRightsCompliance: input.humanRightsCompliance as EsgStatus,
     sustainabilityPractices: input.sustainabilityPractices as EsgStatus,
     environmentalPerformance: input.environmentalPerformance as EsgStatus,
-    assessmentStatus: input.assessmentStatus as EsgStatus,
+    assessmentStatus: 'planned',
     supplierRiskLevel: input.supplierRiskLevel as EsgSeverity,
   };
 }

@@ -9,13 +9,17 @@ const valid = {
   supplierCarbonScore: 64,
   humanRightsCompliance: 'healthy' as const,
   sustainabilityPractices: 'watch' as const,
-  environmentalPerformance: 'in_progress' as const,
-  assessmentStatus: 'complete' as const,
+  environmentalPerformance: 'critical' as const,
   supplierRiskLevel: 'medium' as const,
 };
 
-test('normalizes reviewed supplier ESG intake', () => {
-  assert.deepEqual(normalizeSupplierEsgIntake(valid), valid);
+test('normalizes reviewed supplier ESG intake with server-owned planning state', () => {
+  assert.deepEqual(normalizeSupplierEsgIntake(valid), { ...valid, assessmentStatus: 'planned' });
+});
+
+test('rejects false posture and lifecycle outcomes at intake', () => {
+  assert.throws(() => normalizeSupplierEsgIntake({ ...valid, humanRightsCompliance: 'complete' as never }), /human-rights status/);
+  assert.throws(() => normalizeSupplierEsgIntake({ ...valid, assessmentStatus: 'complete' }), /planned state/);
 });
 
 test('rejects caller-controlled supplier names and identities', () => {
@@ -51,9 +55,14 @@ test('migration adds a nullable relationship without inferred historical updates
 
 test('browser requires the canonical supplier selector and guards stale workspace responses', () => {
   const modal = readFileSync('../frontend/src/components/EsgEntryModal.tsx', 'utf8');
+  const validation = readFileSync('src/services/esgValidation.ts', 'utf8');
   const selector = readFileSync('../frontend/src/components/EsgVendorSelector.tsx', 'utf8');
+  const supplierForm = modal.slice(modal.indexOf("supplier: { title: 'Add supplier ESG review'"), modal.indexOf("incident: { title: 'Log ESG incident'"));
   assert.match(modal, /EsgVendorSelector/);
   assert.doesNotMatch(modal, /name: 'supplierName'/);
+  assert.doesNotMatch(supplierForm, /name: 'assessmentStatus'/);
+  assert.match(supplierForm, /options: postureOptions/);
+  assert.match(validation, /'\/suppliers': \['vendorId', 'supplierEsgRating', 'supplierCarbonScore', 'humanRightsCompliance', 'sustainabilityPractices', 'environmentalPerformance', 'supplierRiskLevel'\]/);
   assert.match(selector, /\/api\/v1\/vendors/);
   assert.match(selector, /requestSequence/);
   assert.match(selector, /workspaceId !== currentWorkspace\.id/);

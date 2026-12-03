@@ -33,6 +33,7 @@ type EntryField = {
 const options = (values: string[]) => values.map((value) => ({ value, label: value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) }));
 const trendOptions = options(['up', 'down', 'flat']);
 const statusOptions = options(['healthy', 'watch', 'critical', 'in_progress', 'planned', 'complete', 'open', 'closed']);
+const postureOptions = options(['healthy', 'watch', 'critical']);
 const severityOptions = options(['low', 'medium', 'high', 'critical']);
 
 const configurations: Record<EsgEntryKind, { title: string; fields: EntryField[] }> = {
@@ -110,10 +111,9 @@ const configurations: Record<EsgEntryKind, { title: string; fields: EntryField[]
   supplier: { title: 'Add supplier ESG review', fields: [
     { name: 'supplierEsgRating', label: 'ESG rating', type: 'number', required: true, min: 0, max: 100 },
     { name: 'supplierCarbonScore', label: 'Carbon score', type: 'number', required: true, min: 0, max: 100 },
-    { name: 'humanRightsCompliance', label: 'Human-rights status', type: 'select', required: true, options: statusOptions },
-    { name: 'sustainabilityPractices', label: 'Sustainability status', type: 'select', required: true, options: statusOptions },
-    { name: 'environmentalPerformance', label: 'Environmental status', type: 'select', required: true, options: statusOptions },
-    { name: 'assessmentStatus', label: 'Assessment status', type: 'select', required: true, options: statusOptions },
+    { name: 'humanRightsCompliance', label: 'Human-rights posture', type: 'select', required: true, options: postureOptions },
+    { name: 'sustainabilityPractices', label: 'Sustainability posture', type: 'select', required: true, options: postureOptions },
+    { name: 'environmentalPerformance', label: 'Environmental posture', type: 'select', required: true, options: postureOptions },
     { name: 'supplierRiskLevel', label: 'Supplier risk level', type: 'select', required: true, options: severityOptions },
   ] },
   incident: { title: 'Log ESG incident', fields: [
