@@ -7,7 +7,7 @@ const requiredFields: Record<string, readonly string[]> = {
   '/governance-metrics': ['metricName', 'category', 'currentValue', 'targetValue', 'unit', 'owner', 'status', 'trend'],
   '/risks': ['title', 'category', 'severity', 'owner', 'riskScore', 'mitigation'],
   '/kpis': ['kpiName', 'category', 'targetValue', 'actualValue', 'trend', 'owner', 'businessUnit', 'reportingFrequency', 'status'],
-  '/targets': ['targetName', 'category', 'unit', 'targetValue', 'currentValue', 'dueDate', 'owner', 'status'],
+  '/targets': ['targetName', 'category', 'unit', 'targetValue', 'currentValue', 'dueDate', 'owner'],
   '/suppliers': ['vendorId', 'supplierEsgRating', 'supplierCarbonScore', 'humanRightsCompliance', 'sustainabilityPractices', 'environmentalPerformance', 'assessmentStatus', 'supplierRiskLevel'],
   '/incidents': ['title', 'incidentType', 'severity', 'owner', 'linkedDomain', 'summary', 'occurredAt'],
 };

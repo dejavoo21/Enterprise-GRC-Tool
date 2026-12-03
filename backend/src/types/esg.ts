@@ -143,6 +143,16 @@ export interface EsgTargetRecord {
   updatedAt: string;
 }
 
+export interface EsgTargetTransitionEvent {
+  id: string;
+  targetId: string;
+  previousStatus: EsgStatus;
+  newStatus: EsgStatus;
+  rationale: string;
+  actorUserId: string;
+  createdAt: string;
+}
+
 export interface SupplierEsgRecord {
   id: string;
   workspaceId: string;

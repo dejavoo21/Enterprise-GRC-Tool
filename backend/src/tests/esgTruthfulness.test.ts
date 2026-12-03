@@ -72,7 +72,7 @@ test('ESG writes require explicit reviewed values and preserve numeric zero', ()
   }), []);
   assert.match(validateEsgInput('/targets', {
     targetName: 'Target', category: 'reduction', unit: '%', targetValue: 0, currentValue: 0,
-    dueDate: 'not-a-date', owner: 'Owner', status: 'planned',
+    dueDate: 'not-a-date', owner: 'Owner',
   }).join(' '), /dueDate must be a valid date/);
 });
 

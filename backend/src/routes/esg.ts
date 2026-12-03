@@ -12,6 +12,8 @@ import {
   listEsgRiskHistory,
   transitionEsgRisk,
   createEsgTarget,
+  listEsgTargetHistory,
+  transitionEsgTarget,
   createGovernanceMetric,
   createSocialMetric,
   createSupplierEsgRecord,
@@ -241,6 +243,31 @@ router.post('/targets', requirePermission('Reports', 'edit'), validateEntry('/ta
   } catch (error) {
     const validation = error instanceof EsgPerformanceValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_TARGET_CREATE_FAILED', message: validation ? error.message : 'Failed to create ESG target' } });
+  }
+});
+
+router.get('/targets/:id/history', requirePermission('Reports', 'view'), async (req, res) => {
+  try {
+    const events = await listEsgTargetHistory(getWorkspaceId(req), req.params.id);
+    res.json({ data: events, error: null });
+  } catch {
+    res.status(500).json({ data: null, error: { code: 'ESG_TARGET_HISTORY_FAILED', message: 'Failed to load ESG target history' } });
+  }
+});
+
+router.post('/targets/:id/transition', requirePermission('Reports', 'edit'), async (req, res) => {
+  try {
+    const record = await transitionEsgTarget(getWorkspaceId(req), req.params.id, req.body || {}, req.authUser!.userId);
+    if (!record) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'ESG target not found in this workspace.' } });
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'ESG target status changed', category: 'report', targetType: 'esg_target', targetId: record.id,
+      targetName: record.targetName, newValue: { status: record.status }, outcome: record.status === 'complete' ? 'success' : 'pending',
+      severity: 'medium', notes: String(req.body?.rationale || ''),
+    }));
+    return res.json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof EsgPerformanceValidationError;
+    return res.status(validation ? 409 : 500).json({ data: null, error: { code: validation ? 'ESG_TARGET_TRANSITION_INVALID' : 'ESG_TARGET_TRANSITION_FAILED', message: validation ? error.message : 'Failed to transition ESG target' } });
   }
 });
 

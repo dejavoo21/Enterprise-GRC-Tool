@@ -106,7 +106,6 @@ const configurations: Record<EsgEntryKind, { title: string; fields: EntryField[]
     { name: 'currentValue', label: 'Current value', type: 'number', required: true },
     { name: 'dueDate', label: 'Due date', type: 'date', required: true },
     { name: 'owner', label: 'Owner', required: true },
-    { name: 'status', label: 'Status', type: 'select', required: true, options: statusOptions },
   ] },
   supplier: { title: 'Add supplier ESG review', fields: [
     { name: 'supplierEsgRating', label: 'ESG rating', type: 'number', required: true, min: 0, max: 100 },

@@ -18,10 +18,12 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import {
   fetchEsgIncidentHistory,
   fetchEsgRiskHistory,
+  fetchEsgTargetHistory,
   fetchEsgState,
   generateEsgReport,
   transitionEsgIncidentRecord,
   transitionEsgRiskRecord,
+  transitionEsgTargetRecord,
 } from '../lib/api';
 import { theme } from '../theme';
 import type {
@@ -32,6 +34,8 @@ import type {
   EsgRiskTransitionEvent,
   EsgState,
   EsgStatus,
+  EsgTargetRecord,
+  EsgTargetTransitionEvent,
   EsgTrend,
 } from '../types/esg';
 import './EsgManagement.css';
@@ -85,6 +89,11 @@ const nextRiskStatuses: Record<EsgRiskRecord['status'], EsgRiskRecord['status'][
   closed: [],
 };
 
+const nextTargetStatus: Partial<Record<EsgStatus, EsgStatus>> = {
+  planned: 'in_progress',
+  in_progress: 'complete',
+};
+
 export function EsgManagement() {
   const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
@@ -105,6 +114,11 @@ export function EsgManagement() {
   const [riskAcknowledged, setRiskAcknowledged] = useState(false);
   const [riskHistory, setRiskHistory] = useState<EsgRiskTransitionEvent[]>([]);
   const [riskHistoryState, setRiskHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [targetReview, setTargetReview] = useState<EsgTargetRecord | null>(null);
+  const [targetRationale, setTargetRationale] = useState('');
+  const [targetAcknowledged, setTargetAcknowledged] = useState(false);
+  const [targetHistory, setTargetHistory] = useState<EsgTargetTransitionEvent[]>([]);
+  const [targetHistoryState, setTargetHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [incidentReview, setIncidentReview] = useState<EsgIncidentRecord | null>(null);
   const [incidentRationale, setIncidentRationale] = useState('');
   const [incidentAcknowledged, setIncidentAcknowledged] = useState(false);
@@ -115,6 +129,7 @@ export function EsgManagement() {
   const actionSequence = useRef(0);
   const incidentHistorySequence = useRef(0);
   const riskHistorySequence = useRef(0);
+  const targetHistorySequence = useRef(0);
   const actionLock = useRef(false);
   const currentWorkspaceIdRef = useRef(activeWorkspaceId);
   const pageRef = useRef<HTMLDivElement|null>(null);
@@ -154,6 +169,12 @@ export function EsgManagement() {
     setRiskHistory([]);
     setRiskHistoryState('idle');
     riskHistorySequence.current++;
+    setTargetReview(null);
+    setTargetRationale('');
+    setTargetAcknowledged(false);
+    setTargetHistory([]);
+    setTargetHistoryState('idle');
+    targetHistorySequence.current++;
     setIncidentReview(null);
     setIncidentRationale('');
     setIncidentAcknowledged(false);
@@ -255,6 +276,46 @@ export function EsgManagement() {
       await transitionEsgRiskRecord(risk.id, next, rationale);
       if (risk.id === riskReview?.id) closeRiskReview();
       setFeedback(`ESG Risk moved to ${next.replace(/_/g, ' ')}.`);
+    });
+  };
+
+  const closeTargetReview = () => {
+    if (working) return;
+    setTargetReview(null);
+    setTargetRationale('');
+    setTargetAcknowledged(false);
+    setTargetHistory([]);
+    setTargetHistoryState('idle');
+    targetHistorySequence.current++;
+  };
+
+  const openTargetReview = (target: EsgTargetRecord) => {
+    const sequence = ++targetHistorySequence.current;
+    const requestedWorkspaceId = currentWorkspaceIdRef.current;
+    setTargetReview(target);
+    setTargetRationale('');
+    setTargetAcknowledged(false);
+    setTargetHistory([]);
+    setTargetHistoryState('loading');
+    void fetchEsgTargetHistory(target.id).then((events) => {
+      if (sequence !== targetHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setTargetHistory(events);
+      setTargetHistoryState('ready');
+    }).catch(() => {
+      if (sequence !== targetHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setTargetHistoryState('error');
+    });
+  };
+
+  const submitTargetTransition = async () => {
+    const target = targetReview;
+    const next = target ? nextTargetStatus[target.status] : undefined;
+    const rationale = targetRationale.trim();
+    if (!target || !next || !targetAcknowledged || rationale.length < 10) return;
+    await handleAction(`target-${target.id}`, async () => {
+      await transitionEsgTargetRecord(target.id, next, rationale);
+      if (target.id === targetReview?.id) closeTargetReview();
+      setFeedback(`ESG target moved to ${next.replace(/_/g, ' ')}.`);
     });
   };
 
@@ -661,6 +722,13 @@ export function EsgManagement() {
                         </div>
                         <Badge variant={statusVariant(target.status)} size="sm">{percent((target.currentValue / Math.max(target.targetValue, 1)) * 100)}</Badge>
                       </div>
+                      {nextTargetStatus[target.status] ? (
+                        <div className="esgIncidentActions">
+                          <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openTargetReview(target)}>
+                            Review {nextTargetStatus[target.status]!.replace(/_/g, ' ')}
+                          </Button>
+                        </div>
+                      ) : null}
                     </Card>
                   ))}
                 </div>
@@ -902,6 +970,61 @@ export function EsgManagement() {
               {riskHistoryState === 'error' ? <p>Lifecycle history is temporarily unavailable. No decision history is inferred.</p> : null}
               {riskHistoryState === 'ready' && riskHistory.length === 0 ? <p>No lifecycle decision has been recorded yet.</p> : null}
               {riskHistory.map((event) => (
+                <article key={event.id}>
+                  <strong>{event.previousStatus} to {event.newStatus}</strong>
+                  <span>{formatDate(event.createdAt)}</span>
+                  <p>{event.rationale}</p>
+                </article>
+              ))}
+            </section>
+          </div>
+        ) : null}
+      </Modal>
+      <Modal
+        isOpen={Boolean(targetReview)}
+        onClose={closeTargetReview}
+        title="Review ESG target progress"
+        footer={(
+          <>
+            <Button variant="outline" disabled={Boolean(working)} onClick={closeTargetReview}>Cancel</Button>
+            <Button
+              disabled={Boolean(working) || !targetAcknowledged || targetRationale.trim().length < 10}
+              onClick={() => void submitTargetTransition()}
+            >
+              {working ? 'Saving...' : `Confirm ${targetReview ? nextTargetStatus[targetReview.status]?.replace(/_/g, ' ') : ''}`}
+            </Button>
+          </>
+        )}
+      >
+        {targetReview ? (
+          <div className="esgIncidentReview">
+            <p>Confirm the exact target and forward-only progress decision before saving.</p>
+            <dl>
+              <dt>Target</dt><dd>{targetReview.targetName}</dd>
+              <dt>Current status</dt><dd>{targetReview.status}</dd>
+              <dt>Proposed status</dt><dd>{nextTargetStatus[targetReview.status]?.replace(/_/g, ' ')}</dd>
+            </dl>
+            <label htmlFor="esg-target-rationale">Decision rationale</label>
+            <textarea
+              id="esg-target-rationale"
+              value={targetRationale}
+              minLength={10}
+              maxLength={2000}
+              required
+              disabled={Boolean(working)}
+              onChange={(event) => setTargetRationale(event.target.value)}
+              placeholder="Describe the reviewed start or completion decision."
+            />
+            <label className="esgIncidentAcknowledge">
+              <input type="checkbox" checked={targetAcknowledged} disabled={Boolean(working)} onChange={(event) => setTargetAcknowledged(event.target.checked)} />
+              I reviewed the target, current state and proposed progress decision.
+            </label>
+            <section className="esgIncidentHistory" aria-live="polite">
+              <h3>Progress history</h3>
+              {targetHistoryState === 'loading' ? <p>Loading recorded decisions...</p> : null}
+              {targetHistoryState === 'error' ? <p>Progress history is temporarily unavailable. No decision history is inferred.</p> : null}
+              {targetHistoryState === 'ready' && targetHistory.length === 0 ? <p>No progress decision has been recorded yet.</p> : null}
+              {targetHistory.map((event) => (
                 <article key={event.id}>
                   <strong>{event.previousStatus} to {event.newStatus}</strong>
                   <span>{formatDate(event.createdAt)}</span>

@@ -566,6 +566,7 @@ import type {
   EsgRiskTransitionEvent,
   EsgState,
   EsgTargetRecord,
+  EsgTargetTransitionEvent,
   GovernanceMetricRecord,
   SocialMetricRecord,
   SupplierEsgRecord,
@@ -1202,6 +1203,21 @@ export async function createEsgTargetRecord(payload: Partial<EsgTargetRecord>): 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }
+  );
+  return result.data;
+}
+
+export async function transitionEsgTargetRecord(id: string, status: EsgTargetRecord['status'], rationale: string): Promise<EsgTargetRecord> {
+  const result = await apiCall<{ data: EsgTargetRecord; error: null }>(
+    `${API_BASE}/esg/targets/${encodeURIComponent(id)}/transition`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, rationale }) }
+  );
+  return result.data;
+}
+
+export async function fetchEsgTargetHistory(id: string): Promise<EsgTargetTransitionEvent[]> {
+  const result = await apiCall<{ data: EsgTargetTransitionEvent[]; error: null }>(
+    `${API_BASE}/esg/targets/${encodeURIComponent(id)}/history`
   );
   return result.data;
 }

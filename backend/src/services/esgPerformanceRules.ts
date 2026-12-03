@@ -10,6 +10,11 @@ const TARGET_CATEGORIES: EsgTargetRecord['category'][] = ['net_zero', 'reduction
 const TRENDS: EsgKpiRecord['trend'][] = ['up', 'down', 'flat'];
 const FREQUENCIES: EsgKpiRecord['reportingFrequency'][] = ['monthly', 'quarterly', 'annual'];
 const STATUSES: EsgStatus[] = ['healthy', 'watch', 'critical', 'in_progress', 'planned', 'complete', 'open', 'closed'];
+const TARGET_TRANSITIONS: Partial<Record<EsgStatus, readonly EsgStatus[]>> = {
+  planned: ['in_progress'],
+  in_progress: ['complete'],
+  complete: [],
+};
 
 function rejectServerFields(input: Partial<EsgKpiRecord | EsgTargetRecord>) {
   if (input.id !== undefined || input.workspaceId !== undefined || input.createdAt !== undefined || input.updatedAt !== undefined) {
@@ -61,12 +66,21 @@ export function normalizeEsgKpiIntake(input: Partial<EsgKpiRecord>): KpiIntake {
 
 export function normalizeEsgTargetIntake(input: Partial<EsgTargetRecord>): TargetIntake {
   rejectServerFields(input);
+  if (input.status !== undefined) throw new EsgPerformanceValidationError('New ESG targets start in the planned state.');
   if (!TARGET_CATEGORIES.includes(input.category as EsgTargetRecord['category'])) throw new EsgPerformanceValidationError('Unsupported ESG target category.');
-  if (!STATUSES.includes(input.status as EsgStatus)) throw new EsgPerformanceValidationError('Unsupported ESG target status.');
   return {
     targetName: boundedText(input.targetName, 'Target name', 2, 200), category: input.category as EsgTargetRecord['category'],
     unit: boundedText(input.unit, 'Unit', 1, 80), targetValue: measurement(input.targetValue, 'Target value'),
     currentValue: measurement(input.currentValue, 'Current value'), dueDate: isoDate(input.dueDate),
-    owner: boundedText(input.owner, 'Owner', 2, 200), status: input.status as EsgStatus,
+    owner: boundedText(input.owner, 'Owner', 2, 200), status: 'planned',
   };
+}
+
+export function normalizeEsgTargetTransition(current: EsgStatus, next: unknown, rationale: unknown) {
+  const permitted = TARGET_TRANSITIONS[current];
+  if (!permitted) throw new EsgPerformanceValidationError('The current ESG target state is not governed by this lifecycle.');
+  if (typeof next !== 'string' || !permitted.includes(next as EsgStatus)) {
+    throw new EsgPerformanceValidationError(`ESG target cannot move from ${current} to ${String(next || 'an empty state')}.`);
+  }
+  return { status: next as EsgStatus, rationale: boundedText(rationale, 'Decision rationale', 10, 2000) };
 }
