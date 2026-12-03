@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Modal } from '../components';
 import { summarizeAdminEvents } from '../lib/adminWorkspace';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -12,6 +13,7 @@ const categories = ['audit','ai','risk','control','evidence','issue','vendor','a
 const makeInitialFilters = (category: ActivityLedgerFilters['category'] = ''): ActivityLedgerFilters => ({ limit: 100, category, severity: '', outcome: '' });
 const stringify = (value: unknown) => value == null ? 'Not recorded' : JSON.stringify(value, null, 2);
 const outcomeTone = (outcome: string) => outcome === 'success' ? 'success' : outcome === 'pending' ? 'warning' : 'danger';
+const targetPath = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? '/soa' : null;
 
 export function ActivityLedger({
   initialCategory = '',
@@ -26,6 +28,7 @@ export function ActivityLedger({
   return <ActivityLedgerContent key={`${workspaceId}-${initialCategory}`} initialCategory={initialCategory} title={title} description={description} />;
 }
 function ActivityLedgerContent({ initialCategory, title, description }: { initialCategory: ActivityLedgerFilters['category']; title: string; description: string }) {
+  const navigate = useNavigate();
   const { activeWorkspace, workspaceId } = useWorkspace();
   const initialFilters = useMemo(() => makeInitialFilters(initialCategory), [initialCategory]);
   const [entries, setEntries] = useState<ActivityLedgerEntry[]>([]);
@@ -44,6 +47,7 @@ function ActivityLedgerContent({ initialCategory, title, description }: { initia
   const currentWorkspaceIdRef = useRef(workspaceId || '');
   currentWorkspaceIdRef.current = workspaceId || '';
   const selected = entries.find(entry => entry.id === selectedId) || null;
+  const selectedTargetPath = selected ? targetPath(selected) : null;
   useEffect(() => {
     const requestSequenceRef = exportRequestSequence;
     mountedRef.current = true;
@@ -121,7 +125,7 @@ function ActivityLedgerContent({ initialCategory, title, description }: { initia
         <div className="adminRowButtons"><Badge size="sm" variant={outcomeTone(selected.outcome)}>{selected.outcome}</Badge><Badge size="sm">{selected.severity}</Badge></div>
         <dl className="adminDetailGrid">{Object.entries({ Actor: selected.actorName, Role: selected.actorRole, Category: selected.category, Target: selected.targetName || selected.targetType, Source: selected.source, Timestamp: formatActivityTimestamp(selected.timestamp), Workspace: selected.workspaceId, 'Correlation ID': selected.correlationId }).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not recorded'}</dd></div>)}</dl>
         <h3>Recorded reason</h3><p className="adminHelp">{selected.notes || 'No reason or notes recorded for this event.'}</p>
-        <div className="adminFooterActions"><Button size="sm" onClick={() => setFullDetails(true)}>View full event details</Button></div>
+        <div className="adminFooterActions"><Button size="sm" onClick={() => setFullDetails(true)}>View full event details</Button>{selectedTargetPath && <Button size="sm" variant="outline" onClick={() => navigate(selectedTargetPath)}>Open Statement of Applicability</Button>}</div>
       </AdminCard>}
     </div>
     <div className="adminGridTwo">

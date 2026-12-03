@@ -112,6 +112,7 @@ function isBusinessActivity(entry: ActivityLedgerEntry) {
 
 function getActivityRouteKey(entry: ActivityLedgerEntry) {
   if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') return 'incidents';
+  if (entry.targetType === 'soa_document') return 'soa';
   switch (entry.category) {
     case 'risk':
       return 'risks';
