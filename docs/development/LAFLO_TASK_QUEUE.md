@@ -212,3 +212,10 @@ For each completed task, append or update its row with:
 - Security: persisted invitation is locked and revalidated; browser-supplied workspace/role are not accepted; existing identity must match the invited user; normal MFA login is preserved; invalid, expired, accepted, disabled-account and archived-workspace states fail closed.
 - Validation: backend TypeScript PASS; frontend production build PASS (244 modules); scoped frontend ESLint PASS; 7/7 focused mocked invitation tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: PostgreSQL/runtime transaction verification, authenticated MFA/browser acceptance, invitation email delivery, responsive visual verification, and canonical owner/admin invitation-management UI/activity navigation. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Governed Workspace Invitation Management
+
+- Status: implemented and offline validated in `384701a` (`Add governed invitation management`).
+- Scope: canonical Team Access owner/admin invitation form and register, pending/accepted/expired states, workspace-scoped revocation, one-time private-channel link copy, truthful restricted/unavailable states and exact invitation activity navigation.
+- Validation: frontend production build PASS (244 modules); scoped frontend ESLint PASS; 9/9 focused invitation tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated owner/admin/denied-role browser verification, PostgreSQL persistence, clipboard fallback UX, approved invitation-email delivery and responsive visual verification. No source push, deployment, migration or production operation performed.
