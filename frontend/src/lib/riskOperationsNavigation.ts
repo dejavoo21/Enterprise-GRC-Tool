@@ -18,7 +18,7 @@ export function resolveRiskOperationsTab(searchParams: URLSearchParams): RiskOpe
   const queryView = searchParams.get('type');
   if (queryView && QUERY_VIEW_TABS[queryView]) return QUERY_VIEW_TABS[queryView];
 
-  return searchParams.has('status') || searchParams.has('priority') || searchParams.has('priorityGroup') || searchParams.has('source')
+  return searchParams.has('status') || searchParams.has('statusGroup') || searchParams.has('priority') || searchParams.has('priorityGroup') || searchParams.has('source')
     ? 'tracker'
     : 'overview';
 }
