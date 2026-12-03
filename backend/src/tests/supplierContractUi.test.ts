@@ -81,3 +81,20 @@ test('supplier and contract reads and mutations reject stale workspace context',
   assert.match(page, /if \(submission !== submitSequence\.current\) return;/);
   assert.match(page, /if \(submission === submitSequence\.current\) \{\s+submitLock\.current = false/);
 });
+
+test('supplier assessment and contract activity opens an exact current-workspace record', async () => {
+  const layout = await readFile(path.join(root, 'frontend/src/layouts/MainLayout.tsx'), 'utf8');
+  const ledger = await readFile(path.join(root, 'frontend/src/pages/ActivityLedger.tsx'), 'utf8');
+  const page = await readFile(path.join(root, 'frontend/src/pages/SupplierContractManagement.tsx'), 'utf8');
+
+  assert.match(layout, /entry\.targetType === 'vendor_assessment'\) return 'tprm-assessments'/);
+  assert.match(layout, /entry\.targetType === 'vendor_contract'\) return 'tprm-contracts'/);
+  assert.match(layout, /'vendor_subprocessor', 'vendor_assessment', 'vendor_contract'/);
+  assert.match(ledger, /vendor_assessment'[\s\S]*`\/tprm-assessments/);
+  assert.match(ledger, /vendor_contract'[\s\S]*`\/tprm-contracts/);
+  assert.match(ledger, /Open Supplier Assessment/);
+  assert.match(ledger, /Open Supplier Contract/);
+  assert.match(page, /searchParams\.get\('record'\)/);
+  assert.match(page, /records\.find\(record=>record\.id===recordFilter\)\|\|null/);
+  assert.match(page, /requested supplier record is not available in this workspace/);
+});
