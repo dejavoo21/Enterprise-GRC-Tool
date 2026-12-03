@@ -17,7 +17,7 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 
 export function SupplierSubprocessors() {
   const { workspaceId } = useWorkspace();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedRecord = searchParams.get('record');
   const [records, setRecords] = useState<VendorSubprocessor[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
@@ -31,6 +31,7 @@ export function SupplierSubprocessors() {
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [deepLinkError, setDeepLinkError] = useState('');
   const loadSequence = useRef(0);
   const workspaceRef = useRef(workspaceId);
   const selectedTriggerRef = useRef<HTMLElement | null>(null);
@@ -57,13 +58,16 @@ export function SupplierSubprocessors() {
   }, [workspaceId]);
 
   useEffect(() => {
-    setRecords([]); setVendors([]); setSelected(null); setFormRecord(undefined); setTransitionReview(null);
+    setRecords([]); setVendors([]); setSelected(null); setFormRecord(undefined); setTransitionReview(null); setDeepLinkError('');
     void load();
     return () => { loadSequence.current += 1; };
   }, [load]);
   useEffect(() => {
-    if (requestedRecord) setSelected(records.find(record => record.id === requestedRecord) || null);
-  }, [records, requestedRecord]);
+    if (!requestedRecord || loading) return;
+    const match = records.find(record => record.id === requestedRecord) || null;
+    setSelected(match);
+    setDeepLinkError(match ? '' : 'The requested subprocessor is not available in this workspace.');
+  }, [loading, records, requestedRecord]);
   useEffect(() => {
     const request = ++historySequence.current;
     const requestedWorkspace = workspaceId;
@@ -105,6 +109,7 @@ export function SupplierSubprocessors() {
 
   return <div className="supplierOps">
     <header className="supplierHero"><div><p>Supplier Management / Subprocessors</p><h1>Subprocessor Register</h1><p>Review fourth-party services, data access, location, risk and contract-review context recorded for this workspace.</p></div><button type="button" className="supplierButton primary" onClick={() => setFormRecord(null)}>Add subprocessor</button></header>
+    {deepLinkError ? <div className="supplierError" role="status">{deepLinkError} <button type="button" className="supplierButton" onClick={() => { const next = new URLSearchParams(searchParams); next.delete('record'); setSearchParams(next); setDeepLinkError(''); }}>Return to subprocessor register</button></div> : null}
     <div className="supplierMetrics" aria-label="Subprocessor summary">
       <button type="button" className="supplierMetric" style={{ textAlign: 'left', color: 'inherit', font: 'inherit', cursor: 'pointer' }} onClick={() => setStatus('')}><span>Total subprocessors</span><strong>{metrics.total}</strong><span>Recorded relationships</span></button>
       <button type="button" className="supplierMetric" style={{ textAlign: 'left', color: 'inherit', font: 'inherit', cursor: 'pointer' }} onClick={() => setStatus('active')}><span>Active</span><strong>{metrics.active}</strong><span>Current services</span></button>

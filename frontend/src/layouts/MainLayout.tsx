@@ -113,6 +113,7 @@ function isBusinessActivity(entry: ActivityLedgerEntry) {
 function getActivityRouteKey(entry: ActivityLedgerEntry) {
   if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') return 'incidents';
   if (entry.targetType === 'soa_document') return 'soa';
+  if (entry.targetType === 'vendor_subprocessor') return 'tprm-subprocessors';
   switch (entry.category) {
     case 'risk':
       return 'risks';
@@ -148,6 +149,7 @@ function getActivitySearch(entry: ActivityLedgerEntry) {
   if (!entry.targetId) return undefined;
   if (entry.targetType === 'soa_document' || entry.targetType === 'control') return `record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'governance_document') return `source=${encodeURIComponent(entry.targetId)}`;
+  if (entry.targetType === 'vendor_subprocessor') return `record=${encodeURIComponent(entry.targetId)}`;
   return undefined;
 }
 
