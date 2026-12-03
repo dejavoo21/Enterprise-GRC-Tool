@@ -266,3 +266,11 @@ For each completed task, append or update its row with:
 - Truthfulness: aggregate `session` activity remains read-only ledger history because its recorded target does not identify a stable individual session record.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 6/6 focused Administration/passkey tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated browser/WebAuthn and focus acceptance, other-user target rejection, remove-flow behavior and responsive visual verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Delegation Activity Navigation
+
+- Status: implemented and offline validated in `f0a5589` (`Deep link delegation activity`).
+- Scope: canonical `delegation` activity opens Group Governance on the exact delegated-access record visible to the active workspace. The selected row receives focus; missing or foreign targets produce a non-disclosing unavailable state; manual tab changes clear stale route intent.
+- Security and integrity: resolution reuses the existing workspace-scoped delegation list, does not broaden grantor/recipient visibility and never triggers an approval, rejection or revocation. Existing least-privilege and delegated-session controls remain unchanged.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 16/16 focused Group Governance/delegation tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated grantor/recipient activity navigation, PostgreSQL retrieval, focus behavior and responsive visual verification. No source push, deployment, migration or production operation performed.
