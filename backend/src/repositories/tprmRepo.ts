@@ -388,31 +388,59 @@ export async function transitionQuestionnaire(
   id: string,
   nextStatus: SupplierQuestionnaireStatus,
   actorId: string,
+  reason?: string,
 ): Promise<VendorQuestionnaire | null> {
-  const current = await getQuestionnaireById(workspaceId, id);
-  if (!current) return null;
-  assertQuestionnaireTransition(current.status as SupplierQuestionnaireStatus, nextStatus);
-  if (nextStatus === 'sent' && (current.questionCount ?? 0) === 0) throw new Error('At least one question is required before sending a questionnaire.');
-  if (nextStatus === 'submitted' && (current.completionPercentage ?? 0) < 100) throw new Error('All questionnaire responses are required before submission.');
-  if (nextStatus === 'reviewed') {
-    assertIndependentDecision(current.createdBy, actorId, 'approved');
-    if ((current.completionPercentage ?? 0) < 100) throw new Error('A questionnaire must be complete before independent review.');
+  const reasonError = validateSupplierLifecycleReason(reason);
+  if (reasonError) throw Object.assign(new Error(reasonError), { code: 'VALIDATION_ERROR' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query<Record<string, unknown>>(
+      `SELECT q.*, v.name AS vendor_name,
+              (SELECT COUNT(*)::int FROM vendor_questionnaire_questions WHERE questionnaire_id = q.id) AS question_count,
+              (SELECT COUNT(*)::int FROM vendor_questionnaire_responses r
+               JOIN vendor_questionnaire_questions qq ON r.question_id = qq.id
+               WHERE qq.questionnaire_id = q.id AND r.response_text IS NOT NULL) AS responded_count
+       FROM vendor_questionnaires q
+       LEFT JOIN vendors v ON q.vendor_id = v.id
+       WHERE q.id = $1 AND q.workspace_id = $2
+       FOR UPDATE OF q`,
+      [id, workspaceId],
+    );
+    if (!currentResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const current = rowToQuestionnaire(currentResult.rows[0]);
+    assertQuestionnaireTransition(current.status as SupplierQuestionnaireStatus, nextStatus);
+    if (nextStatus === 'sent' && (current.questionCount ?? 0) === 0) throw new Error('At least one question is required before sending a questionnaire.');
+    if (nextStatus === 'submitted' && (current.completionPercentage ?? 0) < 100) throw new Error('All questionnaire responses are required before submission.');
+    if (nextStatus === 'reviewed') {
+      assertIndependentDecision(current.createdBy, actorId, 'approved');
+      if ((current.completionPercentage ?? 0) < 100) throw new Error('A questionnaire must be complete before independent review.');
+    }
+    if (nextStatus === 'sent' && current.isTemplate) throw new Error('Template questionnaires cannot be sent to suppliers.');
+    const result = await client.query<Record<string, unknown>>(
+      `UPDATE vendor_questionnaires
+         SET status = $4,
+             sent_date = CASE WHEN $4 = 'sent' THEN CURRENT_DATE ELSE sent_date END,
+             submitted_date = CASE WHEN $4 = 'submitted' THEN CURRENT_DATE ELSE submitted_date END,
+             reviewed_date = CASE WHEN $4 = 'reviewed' THEN CURRENT_DATE ELSE reviewed_date END,
+             reviewed_by = CASE WHEN $4 = 'reviewed' THEN $5 ELSE reviewed_by END,
+             updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2 AND status = $3
+       RETURNING *`,
+      [id, workspaceId, current.status, nextStatus, actorId],
+    );
+    if (!result.rows[0]) throw Object.assign(new Error('Questionnaire status changed before this transition completed.'), { code: 'STALE_STATE' });
+    await client.query('COMMIT');
+    return rowToQuestionnaire(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  if (nextStatus === 'sent' && current.isTemplate) throw new Error('Template questionnaires cannot be sent to suppliers.');
-  const result = await query<Record<string, unknown>>(
-    `UPDATE vendor_questionnaires
-       SET status = $4,
-           sent_date = CASE WHEN $4 = 'sent' THEN CURRENT_DATE ELSE sent_date END,
-           submitted_date = CASE WHEN $4 = 'submitted' THEN CURRENT_DATE ELSE submitted_date END,
-           reviewed_date = CASE WHEN $4 = 'reviewed' THEN CURRENT_DATE ELSE reviewed_date END,
-           reviewed_by = CASE WHEN $4 = 'reviewed' THEN $5 ELSE reviewed_by END,
-           updated_at = NOW()
-     WHERE id = $1 AND workspace_id = $2 AND status = $3
-     RETURNING *`,
-    [id, workspaceId, current.status, nextStatus, actorId],
-  );
-  if (!result.rows[0]) throw new Error('Questionnaire status changed before this transition completed.');
-  return rowToQuestionnaire(result.rows[0]);
 }
 
 export async function updateQuestionnaire(

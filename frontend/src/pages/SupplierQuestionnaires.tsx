@@ -7,6 +7,7 @@ import type { QuestionnaireStatus, VendorQuestionnaire, VendorQuestionnaireQuest
 import './SupplierQuestionnaires.css';
 
 type Detail = VendorQuestionnaire & { questions: VendorQuestionnaireQuestion[] };
+type TransitionReview = { id: string; title: string; current: QuestionnaireStatus; next: QuestionnaireStatus };
 type Api<T> = { data: T; error: null };
 const nextStatus: Partial<Record<QuestionnaireStatus, QuestionnaireStatus[]>> = {
   draft: ['sent'], sent: ['in_progress'], in_progress: ['submitted'], submitted: ['reviewed', 'in_progress'], reviewed: [],
@@ -28,6 +29,9 @@ export function SupplierQuestionnaires() {
   const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [questionOpen, setQuestionOpen] = useState(false);
+  const [transitionReview, setTransitionReview] = useState<TransitionReview | null>(null);
+  const [transitionReason, setTransitionReason] = useState('');
+  const [transitionAcknowledged, setTransitionAcknowledged] = useState(false);
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
   const workspaceRef = useRef(workspaceId); workspaceRef.current = workspaceId;
   const loadSequence = useRef(0), detailSequence = useRef(0), actionSequence = useRef(0), actionLock = useRef(false);
@@ -68,7 +72,7 @@ export function SupplierQuestionnaires() {
   useEffect(() => { void load(); return () => { loadSequence.current += 1; }; }, [load]);
   useEffect(() => {
     detailSequence.current += 1; actionSequence.current += 1; actionLock.current = false;
-    setSelected(null); setResponses({}); setDraftAnswers({}); setCreateOpen(false); setQuestionOpen(false); setBusy(false); setError('');
+    setSelected(null); setResponses({}); setDraftAnswers({}); setCreateOpen(false); setQuestionOpen(false); setTransitionReview(null); setTransitionReason(''); setTransitionAcknowledged(false); setBusy(false); setError('');
   }, [workspaceId]);
 
   const runAction = async (work: () => Promise<void>) => {
@@ -85,10 +89,17 @@ export function SupplierQuestionnaires() {
     if (workspaceRef.current === workspaceId) await openDetail({ id } as VendorQuestionnaire, true);
   };
 
-  const transition = (next: QuestionnaireStatus) => runAction(async () => {
-    const id = selected?.id; if (!id) return;
-    await apiCall(`${API_BASE}/tprm/questionnaires/${encodeURIComponent(id)}/transition`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: next }) });
-    await refreshSelected(id);
+  const openTransitionReview = (next: QuestionnaireStatus) => {
+    if (!selected || busy) return;
+    setTransitionReview({ id: selected.id, title: selected.name, current: selected.status, next });
+    setTransitionReason(''); setTransitionAcknowledged(false);
+  };
+  const closeTransitionReview = () => { if (!busy) { setTransitionReview(null); setTransitionReason(''); setTransitionAcknowledged(false); } };
+  const transition = () => runAction(async () => {
+    const review = transitionReview; if (!review || transitionReason.trim().length < 10 || !transitionAcknowledged) return;
+    await apiCall(`${API_BASE}/tprm/questionnaires/${encodeURIComponent(review.id)}/transition`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: review.next, reason: transitionReason.trim() }) });
+    setTransitionReview(null); setTransitionReason(''); setTransitionAcknowledged(false);
+    await refreshSelected(review.id);
   });
 
   const saveResponse = (question: VendorQuestionnaireQuestion) => runAction(async () => {
@@ -126,11 +137,12 @@ export function SupplierQuestionnaires() {
       {selected ? <aside className="questionnaireDetail" aria-busy={busy}><button className="questionnaireClose" aria-label="Close questionnaire detail" disabled={busy} onClick={() => setSelected(null)}>×</button><span>{selected.isTemplate ? 'TEMPLATE' : selected.vendorName || 'SUPPLIER QUESTIONNAIRE'}</span><h2>{selected.name}</h2><p>{selected.description || 'No description recorded.'}</p><div className="questionnaireFacts"><div><span>Status</span><strong>{clean(selected.status)}</strong></div><div><span>Completion</span><strong>{selected.completionPercentage || 0}%</strong></div><div><span>Questions</span><strong>{selected.questions.length}</strong></div><div><span>Due date</span><strong>{selected.dueDate || 'Not set'}</strong></div></div>
         {selected.status === 'draft' ? <button className="questionnaireButton" disabled={busy} onClick={() => setQuestionOpen(true)}>Add question</button> : null}
         <div className="questionList">{selected.questions.length ? selected.questions.map((question, index) => <article key={question.id}><header><span>{question.category}</span><strong>{index + 1}. {question.questionText}</strong>{question.guidance ? <small>{question.guidance}</small> : null}</header>{!selected.isTemplate && ['sent', 'in_progress'].includes(selected.status) ? <div className="answerRow">{question.questionType === 'yes_no' ? <select aria-label={`Response to ${question.questionText}`} value={draftAnswers[question.id] || ''} onChange={event => setDraftAnswers(current => ({ ...current, [question.id]: event.target.value }))}><option value="">Select response</option><option>Yes</option><option>No</option><option>Not applicable</option></select> : <textarea aria-label={`Response to ${question.questionText}`} value={draftAnswers[question.id] || ''} onChange={event => setDraftAnswers(current => ({ ...current, [question.id]: event.target.value }))} placeholder="Record the supplier response" />}<button className="questionnaireButton" disabled={busy} onClick={() => void saveResponse(question)}>{responses[question.id] ? 'Update response' : 'Save response'}</button></div> : <p>{responses[question.id]?.responseText || 'No response recorded.'}</p>}</article>) : <div className="questionnaireEmpty compact">No questions have been added.</div>}</div>
-        <div className="questionnaireActions">{(nextStatus[selected.status] || []).map(next => <button key={next} className="questionnaireButton primary" disabled={busy || (next === 'sent' && selected.questions.length === 0)} onClick={() => void transition(next)}>{busy ? 'Saving...' : next === 'reviewed' ? 'Approve independent review' : `Move to ${clean(next)}`}</button>)}</div>
+        <div className="questionnaireActions">{(nextStatus[selected.status] || []).map(next => <button key={next} className="questionnaireButton primary" disabled={busy || (next === 'sent' && selected.questions.length === 0)} onClick={() => openTransitionReview(next)}>{next === 'reviewed' ? 'Review independent approval' : `Review move to ${clean(next)}`}</button>)}</div>
       </aside> : <aside className="questionnaireDetail questionnaireEmpty">Select a questionnaire to review its questions, responses and governed lifecycle.</aside>}
     </div>
     {createOpen ? <QuestionnaireForm vendors={vendors} busy={busy} onClose={() => { if (!busy) setCreateOpen(false); }} onSubmit={data => runAction(async () => { await apiCall(`${API_BASE}/tprm/questionnaires`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); if (workspaceRef.current === workspaceId) { setCreateOpen(false); await load(); } })} /> : null}
     {questionOpen && selected ? <QuestionForm busy={busy} onClose={() => { if (!busy) setQuestionOpen(false); }} onSubmit={data => runAction(async () => { await apiCall(`${API_BASE}/tprm/questionnaires/${encodeURIComponent(selected.id)}/questions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); if (workspaceRef.current === workspaceId) { setQuestionOpen(false); await refreshSelected(selected.id); } })} /> : null}
+    {transitionReview ? <Modal accessibleDialog isOpen onClose={closeTransitionReview} title="Review questionnaire lifecycle change" width="560px"><div className="questionnaireTransitionReview"><p>Confirm the exact questionnaire and lifecycle change before submission.</p><dl><dt>Questionnaire</dt><dd>{transitionReview.title}</dd><dt>Current status</dt><dd>{clean(transitionReview.current)}</dd><dt>Proposed status</dt><dd>{clean(transitionReview.next)}</dd></dl><label>Decision rationale<textarea value={transitionReason} onChange={event => setTransitionReason(event.target.value)} disabled={busy} required minLength={10} maxLength={1000} placeholder="Explain why this lifecycle change is appropriate." /></label><label className="questionnaireTransitionAcknowledge"><input type="checkbox" checked={transitionAcknowledged} onChange={event => setTransitionAcknowledged(event.target.checked)} disabled={busy} />I have reviewed the questionnaire, current status and proposed lifecycle change.</label><div className="questionnaireActions"><button type="button" className="questionnaireButton" disabled={busy} onClick={closeTransitionReview}>Cancel</button><button type="button" className="questionnaireButton primary" disabled={busy || !transitionAcknowledged || transitionReason.trim().length < 10} title={!transitionAcknowledged || transitionReason.trim().length < 10 ? 'Provide a substantive rationale and acknowledge the reviewed change before confirming.' : undefined} onClick={() => void transition()}>{busy ? 'Saving...' : `Confirm ${clean(transitionReview.next)}`}</button></div></div></Modal> : null}
   </div>;
 }
 

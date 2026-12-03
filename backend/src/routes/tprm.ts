@@ -381,6 +381,7 @@ router.post('/questionnaires/:id/transition', requirePermission('Vendors', 'edit
         req.params.id,
         status,
         req.authUser!.userId,
+        req.body?.reason,
       );
       if (!questionnaire) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Questionnaire not found.' } });
       await logActivity(buildLogInputFromRequest(req, {
@@ -388,7 +389,7 @@ router.post('/questionnaires/:id/transition', requirePermission('Vendors', 'edit
         entityId: questionnaire.id,
         action: 'status_change',
         summary: `Questionnaire moved to ${questionnaire.status}`,
-        details: { status: questionnaire.status },
+        details: { status: questionnaire.status, reason: req.body?.reason?.trim() },
       }));
       return res.json({ data: questionnaire, error: null });
     } catch (error) {

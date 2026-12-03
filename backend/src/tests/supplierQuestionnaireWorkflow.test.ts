@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateQuestionnaireResponseInput } from '../services/supplierContractRules.js';
+import { assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateQuestionnaireResponseInput, validateSupplierLifecycleReason } from '../services/supplierContractRules.js';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -13,6 +13,8 @@ test('supplier questionnaire lifecycle is allowlisted and independently reviewed
   assert.doesNotThrow(() => assertQuestionnaireTransition('submitted', 'reviewed'));
   assert.throws(() => assertQuestionnaireTransition('draft', 'reviewed'), /cannot transition/);
   assert.throws(() => assertIndependentDecision('creator-a', 'creator-a', 'approved'), /cannot make the independent/);
+  assert.match(validateSupplierLifecycleReason('short') || '', /at least 10/);
+  assert.equal(validateSupplierLifecycleReason('Reviewed supplier response package.'), null);
 });
 
 test('supplier responses are limited to open non-template questionnaires', () => {
@@ -59,6 +61,7 @@ test('questionnaire routes enforce permissions, workspace scope and audited life
   const repo = read('src/repositories/tprmRepo.ts');
   assert.match(routes, /questionnaires\/:id\/transition', requirePermission\('Vendors', 'edit'\)/);
   assert.match(routes, /status === 'reviewed'.*requirePermission\('Vendors', 'approve'\)/s);
+  assert.match(routes, /req\.body\?\.reason/);
   assert.match(routes, /questions\/:questionId\/response', requirePermission\('Vendors', 'edit'\)/);
   assert.match(routes, /summary: 'Recorded supplier questionnaire response'/);
   assert.match(routes, /fileUrl && !isSafeExternalReference\(fileUrl\)/);
@@ -69,6 +72,10 @@ test('questionnaire routes enforce permissions, workspace scope and audited life
   assert.match(repo, /status = 'draft'/);
   assert.doesNotMatch(repo.slice(repo.indexOf('const fieldMap', repo.indexOf('export async function updateQuestionnaire')), repo.indexOf('if (fields.length', repo.indexOf('export async function updateQuestionnaire'))), /status:|completionPercentage|reviewedBy/);
   assert.match(repo, /questionnaire\.workspace_id = \$1 AND questionnaire\.id = \$2/);
+  const transitionRepository = repo.slice(repo.indexOf('export async function transitionQuestionnaire'), repo.indexOf('export async function updateQuestionnaire'));
+  assert.ok(transitionRepository.indexOf('validateSupplierLifecycleReason') < transitionRepository.indexOf('pool.connect()'));
+  assert.match(transitionRepository, /FOR UPDATE OF q/);
+  assert.match(transitionRepository, /code: 'STALE_STATE'/);
   assert.match(routes, /CREATE_QUESTIONNAIRE_ERROR/);
   assert.match(routes, /CREATE_QUESTION_ERROR/);
   assert.match(routes, /invalidRelationship \|\| validationError \? 400 : 500/);
@@ -86,7 +93,10 @@ test('questionnaire destination renders a real selection-led workflow', () => {
   assert.match(app, /case 'tprm-questionnaires':[\s\S]*<SupplierQuestionnaires/);
   assert.match(page, /Supplier Questionnaires/);
   assert.match(page, /fetchVendorQuestionnaireResponses/);
-  assert.match(page, /Approve independent review/);
+  assert.match(page, /Review independent approval/);
+  assert.match(page, /Review questionnaire lifecycle change/);
+  assert.match(page, /transitionReason\.trim\(\)\.length < 10/);
+  assert.match(page, /transitionAcknowledged/);
   assert.match(page, /actionLock\.current/);
   assert.match(page, /workspaceRef\.current/);
 });
