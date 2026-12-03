@@ -20,6 +20,13 @@ test('workflow activity resolves to the canonical exact-record route', () => {
   assert.match(resolver, /target\('workflow-management', 'Open Workflow', id \? `workflow=\$\{id\}`/);
 });
 
+test('workflow notification activity resolves to the canonical exact-record inbox route', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+
+  assert.match(resolver, /targetType === 'workflow_notification'/);
+  assert.match(resolver, /target\('workflow-management', 'Open Workflow Notification', id \? `notification=\$\{id\}`/);
+});
+
 test('workflow assignment deep links open only records returned by guarded workspace state', () => {
   const page = read('frontend/src/pages/WorkflowManagement.tsx');
 
@@ -35,8 +42,20 @@ test('manual workflow selection and detail close consume stale assignment intent
   assert.match(page, /const clearWorkflowIntent = \(\) =>/);
   assert.match(page, /next\.delete\('assignment'\)/);
   assert.match(page, /next\.delete\('workflow'\)/);
+  assert.match(page, /next\.delete\('notification'\)/);
   assert.match(page, /AssignmentTable rows=\{assignments\} onSelect=\{selectWorkflow\}/);
   assert.match(page, /onClick=\{closeSelectedWorkflow\} aria-label="Close details"/);
+});
+
+test('workflow notification deep links focus only guarded workspace inbox rows', () => {
+  const page = read('frontend/src/pages/WorkflowManagement.tsx');
+
+  assert.match(page, /const notificationFilter = searchParams\.get\('notification'\)/);
+  assert.match(page, /setNotificationStatus\('all'\)/);
+  assert.match(page, /state\.notifications\.some\(item=>item\.id===notificationFilter\)/);
+  assert.match(page, /Workflow notification unavailable in this workspace or outside your permitted scope/);
+  assert.match(page, /item\.id===selectedId\?'targeted'/);
+  assert.match(page, /targetRef\.current\.scrollIntoView/);
 });
 
 test('workflow deep links open only records returned by guarded workspace state', () => {

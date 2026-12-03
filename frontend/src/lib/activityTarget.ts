@@ -98,5 +98,6 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'regulatory_task') return target('regulatory-change', 'Open Regulatory Task', id ? `task=${id}` : undefined);
   if (entry.targetType === 'workflow') return target('workflow-management', 'Open Workflow', id ? `workflow=${id}` : undefined);
   if (entry.targetType === 'workflow_assignment') return target('workflow-management', 'Open Workflow Assignment', id ? `assignment=${id}` : undefined);
+  if (entry.targetType === 'workflow_notification') return target('workflow-management', 'Open Workflow Notification', id ? `notification=${id}` : undefined);
   return null;
 }
