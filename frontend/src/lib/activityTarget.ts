@@ -87,6 +87,9 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'loss_event') return target('risks', 'Open Loss Event', id ? `tab=intelligence&signalType=loss_event&signal=${id}` : 'tab=intelligence');
   if (entry.targetType === 'near_miss') return target('risks', 'Open Near Miss', id ? `tab=intelligence&signalType=near_miss&signal=${id}` : 'tab=intelligence');
   if (entry.targetType === 'emerging_risk') return target('risks', 'Open Emerging Risk', id ? `tab=intelligence&signalType=emerging_risk&signal=${id}` : 'tab=intelligence');
+  if (entry.targetType === 'risk_tolerance_profile') return target('risks', 'Open Risk Tolerance Profile', id ? `tab=intelligence&configType=risk_tolerance_profile&config=${id}` : 'tab=intelligence');
+  if (entry.targetType === 'risk_capacity_profile') return target('risks', 'Open Risk Capacity Profile', id ? `tab=intelligence&configType=risk_capacity_profile&config=${id}` : 'tab=intelligence');
+  if (entry.targetType === 'risk_quantification_weights') return target('risks', 'Open Risk Weight Model', id ? `tab=intelligence&configType=risk_quantification_weights&config=${id}` : 'tab=intelligence');
   if (aiLabels[entry.targetType]) return target('ai-governance', aiLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (privacyLabels[entry.targetType]) return target('privacy-data-governance', privacyLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (businessContinuityLabels[entry.targetType]) return target('business-continuity', businessContinuityLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);

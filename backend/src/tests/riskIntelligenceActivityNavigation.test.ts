@@ -23,3 +23,24 @@ test('Risk Intelligence resolves requested signals from guarded workspace state'
   assert.match(page, /requested record is not available in this workspace/);
   assert.match(page, /next\.delete\('signal'\);next\.delete\('signalType'\)/);
 });
+
+test('activity resolver preserves exact Risk Intelligence configuration targets', () => {
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
+  for (const [type, label] of [['risk_tolerance_profile','Risk Tolerance Profile'],['risk_capacity_profile','Risk Capacity Profile'],['risk_quantification_weights','Risk Weight Model']]) {
+    assert.match(resolver, new RegExp(`entry\\.targetType === '${type}'[\\s\\S]*Open ${label}[\\s\\S]*configType=${type}&config=`));
+  }
+});
+
+test('Risk Intelligence resolves configuration activity from guarded workspace state', () => {
+  const page = read('../frontend/src/pages/RiskIntelligenceWorkspace.tsx');
+  const risks = read('../frontend/src/pages/Risks.tsx');
+  assert.match(risks, /searchParams\.get\('configType'\)[\s\S]*searchParams\.get\('config'\)/);
+  assert.match(page, /requestedConfigType==='risk_tolerance_profile'[\s\S]*state\.toleranceProfiles\.find/);
+  assert.match(page, /requestedConfigType==='risk_capacity_profile'[\s\S]*state\.capacities\.find/);
+  assert.match(page, /requestedConfigType==='risk_quantification_weights'[\s\S]*state\.weights\.id===requestedConfigId/);
+  assert.match(page, /requested Risk Intelligence configuration is not available in this workspace/);
+  assert.match(page, /next\.delete\('config'\);next\.delete\('configType'\)/);
+  assert.match(page, /ref=\{toleranceRef\}[\s\S]*ref=\{capacityRef\}/);
+  assert.match(page, /clearConfigIntent\(\);onTightenTolerance\(profile\)/);
+  assert.match(page, /clearConfigIntent\(\);onRebalanceWeights\(\)/);
+});
