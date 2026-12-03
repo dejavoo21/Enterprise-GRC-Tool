@@ -338,6 +338,14 @@ For each completed task, append or update its row with:
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 15/15 focused Control/Governance/request-coverage tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated workspace-switch/linking behavior, PostgreSQL relationship/activity persistence and responsive browser verification. No source push, deployment, migration or production operation performed.
 
+### Completed Offline: Workspace-Scoped Control Governance Summaries
+
+- Status: implemented and offline validated in `5ac6a28` (`Scope governance summaries by workspace`).
+- Scope: the shared read-only RACI/SoA summary keys each request and rendered result by active workspace plus canonical Control IDs, so equal references cannot retain another workspace's context.
+- Integration: all existing Control, Evidence, Risk Treatment, Risk Operations, Regulatory, AI Governance, Business Continuity and Privacy consumers inherit the correction without parallel components or changed lifecycle behavior.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 13/13 focused Governance/request tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated workspace-switch behavior, PostgreSQL retrieval and responsive browser verification. No source push, deployment, migration or production operation performed.
+
 ### Completed Offline: Governance Document Relationship Context Integrity
 
 - Status: implemented and offline validated in `064cabc` (`Guard document relationship context`).
