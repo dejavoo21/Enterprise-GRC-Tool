@@ -17,6 +17,8 @@ test('activity surfaces preserve exact Risk Action targets', () => {
   assert.match(resolver, /'Open Risk Action'/);
   assert.match(operations, /resolveActivityTarget\(entry\)/);
   assert.match(operations, /navigate\(activityTarget\.path\)/);
+  assert.match(operations, /Recent operational activity is unavailable\. No empty-state conclusion has been made\./);
+  assert.match(operations, /setRevision\(value=>value\+1\)/);
   assert.match(executive, /resolveActivityTarget\(activity\)/);
   assert.match(executive, /navigate\(activityTarget\.path\)/);
   assert.match(resolver, /entry\.targetType === 'risk_action'[\s\S]*target\('issues', 'Open Risk Action', id \? `tab=tracker&record=\$\{id\}`/);

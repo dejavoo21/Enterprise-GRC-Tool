@@ -70,6 +70,8 @@
 .roActivityTarget { display: grid; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .roActivityTarget:hover strong { color: var(--color-primary); }
 .roActivityTarget:focus-visible { border-radius: var(--radius-sm); outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.roActivityUnavailable { display: grid; justify-items: start; gap: 8px; color: var(--color-danger); }
+.roActivityUnavailable p { margin: 0; }
 .roStatuses { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .roStatuses > div { padding: 12px 9px; border: 1px solid var(--color-border-soft); border-radius: 9px; background: var(--color-surface-hover); }
 .roStatuses dt { font-size: .7rem; color: var(--color-text-secondary); }
