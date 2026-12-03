@@ -226,3 +226,11 @@ For each completed task, append or update its row with:
 - Scope: admin-to-owner escalation blocked at creation, current-owner authority revalidated under the acceptance row lock, Owner option restricted to current owners, manual link-copy fallback and truthful Team Access guidance.
 - Validation: backend TypeScript PASS; frontend production build PASS (244 modules); scoped frontend ESLint PASS; 10/10 focused invitation tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated owner/admin browser verification, PostgreSQL lock/transaction verification, approved email delivery and responsive acceptance. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Governed Access Request Initiation
+
+- Status: implemented and offline validated in `93fb268` (`Add governed access request initiation`).
+- Scope: authenticated users can submit a bounded role-change request from Team Access into the existing independent approval queue. Workspace and requester identity are session-derived; the requested role must be active in the current workspace; duplicate open requests are serialized and rejected; successful submission records governance activity.
+- Security: the browser cannot choose requester or workspace, the canonical active user is revalidated, and approval remains protected by the existing `Users.approve` permission, step-up verification and requester/approver segregation.
+- Validation: backend TypeScript PASS; frontend production build PASS (244 modules); scoped frontend ESLint PASS; 13/13 focused Access Governance tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: expose a suitable self-service entry point if users without Team Access visibility must submit requests; verify PostgreSQL advisory locking and persistence, authenticated requester/approver RBAC, activity retrieval and responsive browser behavior. No source push, deployment, migration or production operation performed.
