@@ -7,3 +7,14 @@
 .esgRequestedRecord:focus-visible {
   box-shadow: 0 0 0 3px rgb(49 89 206 / 20%);
 }
+.esgCanonicalActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 520px) {
+  .esgCanonicalActions > * {
+    flex: 1 1 100%;
+  }
+}

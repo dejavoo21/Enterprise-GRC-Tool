@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ActivityFeed,
   Badge,
@@ -63,6 +63,7 @@ function percent(value: number) {
 }
 
 export function EsgManagement() {
+  const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
   const [searchParams,setSearchParams] = useSearchParams();
   const requestedType = searchParams.get('recordType') || '';
@@ -563,6 +564,10 @@ export function EsgManagement() {
               subtitle="Environmental incidents, health and safety events, ethics issues, supplier breaches, sustainability audits, findings, and remediation."
               countLabel={`${stateData.incidents.length + stateData.audits.length} records`}
             >
+              <div className="esgCanonicalActions" aria-label="Canonical assurance workspaces">
+                <Button variant="outline" onClick={() => navigate('/audit-readiness')}>Open Audit Command Center</Button>
+                <Button variant="outline" onClick={() => navigate('/evidence')}>Open Evidence Register</Button>
+              </div>
               {stateData.incidents.map((incident) => (
                 <Card key={incident.id} {...targetProps('esg_incident',incident.id)} style={{ padding: theme.spacing[3] }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
