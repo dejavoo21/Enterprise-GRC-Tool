@@ -45,7 +45,7 @@ import { PrivacyTransferValidationError } from '../services/privacyTransferRules
 import { getWorkspaceId } from '../workspace.js';
 import type { PrivacyReportType } from '../types/privacy.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
-import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
+import { assertDpiaDecision, assertDpiaSubmission, PrivacyDpiaValidationError } from '../services/privacyDpiaRules.js';
 
 const router = Router();
 const PRIVACY_CLASSIFICATIONS = ['Public', 'Internal', 'Confidential', 'Restricted', 'Highly Restricted', 'Personal Data', 'Sensitive Personal Data', 'Special Category Data', 'Regulated Data', 'Protected Health Information', 'Payment Card Data'] as const;
@@ -181,7 +181,8 @@ router.post('/dpias', requirePermission('Risks', 'create'), async (req, res) => 
     if (error instanceof WorkspaceLinkValidationError) {
       return res.status(400).json({ data: null, error: { code: 'INVALID_LINK_TARGET', message: error.message } });
     }
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_DPIA_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create DPIA' } });
+    const validation = error instanceof PrivacyDpiaValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_DPIA_CREATE_FAILED', message: validation ? error.message : 'Failed to create DPIA' } });
   }
 });
 

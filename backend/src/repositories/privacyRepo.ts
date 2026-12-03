@@ -3,7 +3,7 @@ import { assertDataClassificationTransition, normalizeDataInventoryIntake, type 
 import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
 import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
-import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
+import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
@@ -497,7 +497,8 @@ export async function createRopaRecord(workspaceId: string, input: Partial<RopaR
   );
   return mapRopa(result.rows[0] as Row);
 }
-export async function createDpiaRecord(workspaceId: string, input: Partial<DpiaRecord>, actorId?: string) {
+export async function createDpiaRecord(workspaceId: string, input: Partial<DpiaRecord>, actorId: string) {
+  const reviewed = normalizeDpiaDraft(input);
   const result = await query(
     `WITH inserted AS (INSERT INTO privacy_dpias
      (id, workspace_id, assessment_name, owner, purpose, risk_rating, likelihood, impact, controls, residual_risk, approval_status, review_date, evidence, linked_risk_ids, linked_control_ids, linked_asset_ids, linked_ai_system_ids, linked_vendor_ids, linked_evidence_ids, created_by)
@@ -506,7 +507,7 @@ export async function createDpiaRecord(workspaceId: string, input: Partial<DpiaR
      logged AS (INSERT INTO privacy_dpia_events(workspace_id,dpia_id,event_type,new_status,actor_id)
        SELECT workspace_id,id,'created','draft',$19::uuid FROM inserted WHERE $19::uuid IS NOT NULL)
      SELECT * FROM inserted`,
-    [generateId('dpia'), workspaceId, input.assessmentName, input.owner, input.purpose, input.riskRating || 'medium', input.likelihood || 0, input.impact || 0, JSON.stringify(input.controls || []), input.residualRisk || 0, input.reviewDate || new Date().toISOString(), JSON.stringify(input.evidence || []), JSON.stringify(input.linkedRiskIds || []), JSON.stringify(input.linkedControlIds || []), JSON.stringify(input.linkedAssetIds || []), JSON.stringify(input.linkedAiSystemIds || []), JSON.stringify(input.linkedVendorIds || []), JSON.stringify(input.linkedEvidenceIds || []), actorId || null],
+    [generateId('dpia'), workspaceId, reviewed.assessmentName, reviewed.owner, reviewed.purpose, reviewed.riskRating, reviewed.likelihood, reviewed.impact, JSON.stringify(reviewed.controls), reviewed.residualRisk, reviewed.reviewDate, JSON.stringify(reviewed.evidence), JSON.stringify(reviewed.linkedRiskIds), JSON.stringify(reviewed.linkedControlIds), JSON.stringify(reviewed.linkedAssetIds), JSON.stringify(reviewed.linkedAiSystemIds), JSON.stringify(reviewed.linkedVendorIds), JSON.stringify(reviewed.linkedEvidenceIds), actorId],
   );
   return mapDpia(result.rows[0] as Row);
 }

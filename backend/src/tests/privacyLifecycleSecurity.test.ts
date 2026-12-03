@@ -48,6 +48,7 @@ test('DPIA links and lifecycle operations are workspace scoped and permission pr
   assert.match(routes, /evidence: req\.body\?\.linkedEvidenceIds/);
   assert.match(routes, /requirePermission\('Risks', 'edit'\)/);
   assert.match(routes, /requirePermission\('Risks', 'approve'\)/);
+  assert.match(repository, /normalizeDpiaDraft\(input\)/);
   assert.match(repository, /privacy_dpia_events WHERE workspace_id=\$1 AND dpia_id=\$2/);
   assert.match(repository, /privacy_dpias WHERE workspace_id=\$1 AND id=\$2/);
 });
