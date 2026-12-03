@@ -18,7 +18,7 @@ import {
 } from '../types/models';
 import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
+import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateContractRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -815,6 +815,19 @@ function rowToContract(row: Record<string, unknown>): VendorContract {
   };
 }
 
+function normalizeContractInput<T extends Partial<CreateVendorContractInput & VendorContract>>(input: T): T {
+  const normalized = { ...input } as Record<string, unknown>;
+  for (const key of [
+    'vendorId', 'contractName', 'currency', 'documentUrl', 'ownerId', 'notes', 'contractOwner',
+    'relatedBusinessService', 'securityObligations', 'dataProtectionObligations', 'slaRequirements',
+    'auditRights', 'terminationProvisions', 'exitRequirements', 'renewalDecision',
+  ]) {
+    if (typeof normalized[key] === 'string') normalized[key] = normalized[key].trim();
+  }
+  if (typeof normalized.currency === 'string') normalized.currency = normalized.currency.toUpperCase();
+  return normalized as T;
+}
+
 export async function getContracts(
   workspaceId: string,
   filter?: { vendorId?: string; status?: string; contractType?: string }
@@ -872,6 +885,9 @@ export async function createContract(
   input: CreateVendorContractInput,
   actorId: string,
 ): Promise<VendorContract> {
+  const validation = validateContractRecordInput(input as unknown as Record<string, unknown>);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  const normalized = normalizeContractInput(input);
   const id = uuidv4();
   const result = await query<Record<string, unknown>>(
     `INSERT INTO vendor_contracts (
@@ -887,30 +903,30 @@ export async function createContract(
     [
       id,
       workspaceId,
-      input.vendorId,
-      input.contractName,
-      input.contractType || 'msa',
-      input.effectiveDate || null,
-      input.expirationDate || null,
-      input.renewalType || 'manual',
-      input.renewalNoticeDays || 30,
-      input.contractValue || null,
-      input.currency || 'USD',
-      JSON.stringify(input.keyTerms || {}),
-      input.documentUrl || null,
-      input.ownerId || null,
-      input.notes || null,
+      normalized.vendorId,
+      normalized.contractName,
+      normalized.contractType || 'msa',
+      normalized.effectiveDate || null,
+      normalized.expirationDate || null,
+      normalized.renewalType || 'manual',
+      normalized.renewalNoticeDays ?? 30,
+      normalized.contractValue ?? null,
+      normalized.currency || 'USD',
+      JSON.stringify(normalized.keyTerms || {}),
+      normalized.documentUrl || null,
+      normalized.ownerId || null,
+      normalized.notes || null,
       `CTR-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`,
-      input.contractOwner || null,
-      input.renewalDate || null,
-      calculateContractDates(input.expirationDate, input.renewalNoticeDays || 30).noticeDate,
-      input.relatedBusinessService || null,
-      input.securityObligations || null,
-      input.dataProtectionObligations || null,
-      input.slaRequirements || null,
-      input.auditRights || null,
-      input.terminationProvisions || null,
-      input.exitRequirements || null,
+      normalized.contractOwner || null,
+      normalized.renewalDate || null,
+      calculateContractDates(normalized.expirationDate, normalized.renewalNoticeDays ?? 30).noticeDate,
+      normalized.relatedBusinessService || null,
+      normalized.securityObligations || null,
+      normalized.dataProtectionObligations || null,
+      normalized.slaRequirements || null,
+      normalized.auditRights || null,
+      normalized.terminationProvisions || null,
+      normalized.exitRequirements || null,
       actorId,
     ]
   );
@@ -924,10 +940,16 @@ export async function updateContract(
   input: Partial<VendorContract>
 ): Promise<VendorContract | null> {
   if (input.status !== undefined) throw new Error('Contract status can only be changed through the lifecycle transition endpoint.');
+  const validation = validateContractRecordInput(input as unknown as Record<string, unknown>, true);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  input = normalizeContractInput(input);
   const fields: string[] = [];
   const params: unknown[] = [id, workspaceId];
   let paramCount = 3;
   const memberParams: number[] = [];
+  let effectiveDateParam: number | null = null;
+  let expirationDateParam: number | null = null;
+  let noticeDaysParam: number | null = null;
 
   const fieldMap: Record<string, string> = {
     contractName: 'contract_name',
@@ -955,6 +977,9 @@ export async function updateContract(
   for (const [key, dbField] of Object.entries(fieldMap)) {
     if (input[key as keyof typeof input] !== undefined) {
       if (key === 'ownerId') memberParams.push(paramCount);
+      if (key === 'effectiveDate') effectiveDateParam = paramCount;
+      if (key === 'expirationDate') expirationDateParam = paramCount;
+      if (key === 'renewalNoticeDays') noticeDaysParam = paramCount;
       fields.push(`${dbField} = $${paramCount}`);
       const value = input[key as keyof typeof input];
       params.push(key === 'keyTerms' ? JSON.stringify(value) : value);
@@ -965,9 +990,16 @@ export async function updateContract(
   if (fields.length === 0) return getContractById(workspaceId, id);
 
   const memberScope = memberParams.map(param => ` AND ($${param}::uuid IS NULL OR EXISTS (SELECT 1 FROM workspace_user_memberships WHERE workspace_id=$2 AND user_id=$${param}::uuid))`).join('');
+  const effectiveDate = effectiveDateParam ? `$${effectiveDateParam}::date` : 'effective_date';
+  const expirationDate = expirationDateParam ? `$${expirationDateParam}::date` : 'expiration_date';
+  const dateScope = effectiveDateParam || expirationDateParam ? ` AND (${effectiveDate} IS NULL OR ${expirationDate} IS NULL OR ${effectiveDate} <= ${expirationDate})` : '';
+  if (expirationDateParam || noticeDaysParam) {
+    const noticeDays = noticeDaysParam ? `$${noticeDaysParam}::integer` : 'renewal_notice_days';
+    fields.push(`notice_date = CASE WHEN ${expirationDate} IS NULL THEN NULL ELSE ${expirationDate} - GREATEST(COALESCE(${noticeDays}, 0), 0) END`);
+  }
   const result = await query<Record<string, unknown>>(
     `UPDATE vendor_contracts SET ${fields.join(', ')}, updated_at = NOW()
-     WHERE id = $1 AND workspace_id = $2${memberScope} RETURNING *`,
+     WHERE id = $1 AND workspace_id = $2${memberScope}${dateScope} RETURNING *`,
     params
   );
 

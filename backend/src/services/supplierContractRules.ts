@@ -109,6 +109,62 @@ export function validateSupplierRecordInput(input: Record<string, unknown>, part
   return null;
 }
 
+function isIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+export function validateContractRecordInput(input: Record<string, unknown>, partial = false) {
+  for (const [label, key] of [['Supplier', 'vendorId'], ['Contract name', 'contractName']] as const) {
+    const raw = input[key];
+    if (raw === undefined && partial) continue;
+    if (typeof raw !== 'string' || !raw.trim()) return `${label} is required.`;
+    if (raw.trim().length > 200) return `${label} must be 200 characters or fewer.`;
+  }
+  if (input.contractType !== undefined && !['msa', 'dpa', 'nda', 'sla', 'sow', 'amendment'].includes(String(input.contractType))) return 'Contract type is invalid.';
+  if (input.renewalType !== undefined && !['auto', 'manual', 'none'].includes(String(input.renewalType))) return 'Renewal type is invalid.';
+  for (const [label, key] of [['Effective date', 'effectiveDate'], ['Expiration date', 'expirationDate'], ['Renewal date', 'renewalDate']] as const) {
+    const raw = input[key];
+    if (raw !== undefined && raw !== null && raw !== '' && !isIsoDate(raw)) return `${label} must be a valid ISO date.`;
+  }
+  if (isIsoDate(input.effectiveDate) && isIsoDate(input.expirationDate) && input.expirationDate < input.effectiveDate) return 'Expiration date cannot be before the effective date.';
+  if (input.renewalNoticeDays !== undefined) {
+    const days = input.renewalNoticeDays;
+    if (typeof days !== 'number' || !Number.isInteger(days) || days < 0 || days > 3650) return 'Renewal notice days must be an integer between 0 and 3650.';
+  }
+  if (input.contractValue !== undefined && input.contractValue !== null) {
+    const value = input.contractValue;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 'Contract value must be a non-negative number.';
+  }
+  if (input.currency !== undefined && (typeof input.currency !== 'string' || !/^[A-Za-z]{3}$/.test(input.currency.trim()))) return 'Currency must be a three-letter code.';
+  if (input.keyTerms !== undefined) {
+    const terms = input.keyTerms;
+    if (!terms || typeof terms !== 'object' || Array.isArray(terms) || Object.getPrototypeOf(terms) !== Object.prototype) return 'Key terms must be an object.';
+    try {
+      if (JSON.stringify(terms).length > 20_000) return 'Key terms must be 20000 characters or fewer.';
+    } catch {
+      return 'Key terms must be valid JSON.';
+    }
+  }
+  if (input.documentUrl !== undefined && input.documentUrl !== null && input.documentUrl !== '') {
+    if (typeof input.documentUrl !== 'string' || !/^https?:\/\//i.test(input.documentUrl.trim()) || input.documentUrl.trim().length > 2000) return 'Document URL must be a valid HTTP(S) reference.';
+  }
+  for (const [label, key, limit] of [
+    ['Contract owner', 'contractOwner', 200], ['Related business service', 'relatedBusinessService', 500],
+    ['Security obligations', 'securityObligations', 5000], ['Data protection obligations', 'dataProtectionObligations', 5000],
+    ['SLA requirements', 'slaRequirements', 5000], ['Audit rights', 'auditRights', 5000],
+    ['Termination provisions', 'terminationProvisions', 5000], ['Exit requirements', 'exitRequirements', 5000],
+    ['Notes', 'notes', 5000], ['Renewal decision', 'renewalDecision', 1000],
+  ] as const) {
+    const raw = input[key];
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw !== 'string') return `${label} must be text.`;
+    if (raw.trim().length > limit) return `${label} must be ${limit} characters or fewer.`;
+  }
+  return null;
+}
+
 function assertTransition<T extends string>(current: T, next: T, transitions: Record<T, readonly T[]>, label: string) {
   if (current === next) return;
   if (!transitions[current]?.includes(next)) {
@@ -157,6 +213,7 @@ export function assertIndependentDecision(createdBy: string | null | undefined, 
 
 export function calculateContractDates(expirationDate?: string | null, noticeDays = 0, now = new Date()) {
   if (!expirationDate) return { daysToExpiry: null, noticeDate: null, renewalState: 'not_scheduled' as const };
+  if (!isIsoDate(expirationDate)) throw new SupplierLifecycleError('INVALID_DATE', 'Contract expiry date is invalid.');
   const expiry = new Date(`${expirationDate.slice(0, 10)}T00:00:00.000Z`);
   if (Number.isNaN(expiry.getTime())) throw new SupplierLifecycleError('INVALID_DATE', 'Contract expiry date is invalid.');
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));

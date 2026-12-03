@@ -809,10 +809,11 @@ router.post('/contracts', requireRole(ROLES.CAN_EDIT), async (req, res) => {
 
     res.status(201).json({ data: contract, error: null });
   } catch (error) {
-    res.status(500).json({
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'CREATE_CONTRACT_ERROR',
+        code: validationError ? 'VALIDATION_ERROR' : 'CREATE_CONTRACT_ERROR',
         message: error instanceof Error ? error.message : 'Failed to create contract',
       },
     });
@@ -842,10 +843,11 @@ router.patch('/contracts/:id', requireRole(ROLES.CAN_EDIT), async (req, res) => 
 
     res.json({ data: contract, error: null });
   } catch (error) {
-    res.status(500).json({
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'UPDATE_CONTRACT_ERROR',
+        code: validationError ? 'VALIDATION_ERROR' : 'UPDATE_CONTRACT_ERROR',
         message: error instanceof Error ? error.message : 'Failed to update contract',
       },
     });

@@ -7,6 +7,7 @@ import {
   assertSupplierCanOffboard,
   assertSupplierTransition,
   calculateContractDates,
+  validateContractRecordInput,
   validateSupplierLifecycleReason,
   validateSupplierRecordInput,
 } from '../services/supplierContractRules.js';
@@ -38,6 +39,21 @@ test('contract renewal dates are timezone-safe and transitions are constrained',
   assert.equal(calculateContractDates('2026-12-01', 30, new Date('2026-11-23T20:00:00Z')).renewalState, 'action_required');
   assert.doesNotThrow(() => assertContractTransition('approved', 'active'));
   assert.throws(() => assertContractTransition('draft', 'active'), /cannot transition/);
+});
+
+test('contract records require bounded typed canonical input', () => {
+  const valid = { vendorId: 'vendor-a', contractName: ' Master services ', contractType: 'msa', effectiveDate: '2027-01-01', expirationDate: '2027-12-31', renewalType: 'manual', renewalNoticeDays: 30, contractValue: 1000, currency: 'gbp', keyTerms: { notice: '30 days' }, documentUrl: 'https://example.test/contract' };
+  assert.equal(validateContractRecordInput(valid), null);
+  assert.match(validateContractRecordInput({ ...valid, contractName: ' ' }) || '', /Contract name is required/);
+  assert.match(validateContractRecordInput({ ...valid, contractType: 'other' }) || '', /type is invalid/);
+  assert.match(validateContractRecordInput({ ...valid, expirationDate: '2027-02-31' }) || '', /valid ISO date/);
+  assert.match(validateContractRecordInput({ ...valid, expirationDate: '2026-12-31' }) || '', /before the effective date/);
+  assert.match(validateContractRecordInput({ ...valid, renewalNoticeDays: -1 }) || '', /between 0 and 3650/);
+  assert.match(validateContractRecordInput({ ...valid, contractValue: Number.POSITIVE_INFINITY }) || '', /non-negative number/);
+  assert.match(validateContractRecordInput({ ...valid, keyTerms: [] }) || '', /must be an object/);
+  assert.match(validateContractRecordInput({ ...valid, documentUrl: 'file:///contract.pdf' }) || '', /HTTP\(S\)/);
+  assert.equal(validateContractRecordInput({ contractName: ' Amendment ', currency: 'usd' }, true), null);
+  assert.throws(() => calculateContractDates('2027-02-31', 30), /expiry date is invalid/);
 });
 
 test('supplier offboarding is blocked while operational obligations remain', () => {

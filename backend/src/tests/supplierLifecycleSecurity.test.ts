@@ -35,6 +35,28 @@ test('contract owners must belong to the authenticated workspace', () => {
   assert.match(update, /workspace_user_memberships WHERE workspace_id=\$2 AND user_id=\$\$\{param\}::uuid/);
 });
 
+test('contract date updates preserve chronology and derived notice dates', () => {
+  const repository = source('repositories/tprmRepo.ts');
+  const update = repository.slice(repository.indexOf('export async function updateContract'), repository.indexOf('export async function deleteContract'));
+  assert.match(update, /effectiveDateParam \? `\$\$\{effectiveDateParam\}::date` : 'effective_date'/);
+  assert.match(update, /expirationDateParam \? `\$\$\{expirationDateParam\}::date` : 'expiration_date'/);
+  assert.match(update, /effectiveDate} <= \$\{expirationDate}/);
+  assert.match(update, /notice_date = CASE WHEN/);
+  assert.match(update, /GREATEST\(COALESCE\(\$\{noticeDays\}, 0\), 0\)/);
+});
+
+test('contract input failures are returned as bounded client errors', () => {
+  const repository = source('repositories/tprmRepo.ts');
+  const routes = source('routes/tprm.ts');
+  assert.match(repository, /Object\.assign\(new Error\(validation\), \{ code: 'VALIDATION_ERROR' \}\)/);
+  const createRoute = routes.slice(routes.indexOf("router.post('/contracts'"), routes.indexOf("router.patch('/contracts/:id'"));
+  const updateRoute = routes.slice(routes.indexOf("router.patch('/contracts/:id'"), routes.indexOf("router.get('/contracts/:id/history'"));
+  for (const route of [createRoute, updateRoute]) {
+    assert.match(route, /res\.status\(validationError \? 400 : 500\)/);
+    assert.match(route, /code: validationError \? 'VALIDATION_ERROR'/);
+  }
+});
+
 test('vendor creation uses a responsive accessible dialog with retained failures', () => {
   const page = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/Vendors.tsx'), 'utf8');
   assert.match(page, /<Modal accessibleDialog/);
