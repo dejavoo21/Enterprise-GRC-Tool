@@ -329,3 +329,11 @@ For each completed task, append or update its row with:
 - Scope: a server-free contract recursively scans frontend pages, components and contexts and rejects raw network calls in business modules. Only the reviewed Authentication context, invitation acceptance, Security Settings and step-up/WebAuthn surfaces may use raw `fetch`, and every such call must target `/api/v1/auth/`.
 - Validation: focused coverage test PASS (1/1); whitespace check PASS.
 - Remaining: runtime authentication behavior remains covered by each module's existing acceptance gate. No application behavior, source push, deployment, migration or production operation performed.
+
+### Completed Offline: Control Relationship Context Integrity
+
+- Status: implemented and offline validated in `f233700` (`Guard control relationship context`).
+- Scope: initial Control detail reads, Governance Document and Training candidate lists, relationship creates, post-create refreshes and unlinks are bound to the captured workspace and Control. Late completions cannot overwrite a newly selected record or workspace.
+- Integrity: submitted backend writes are allowed to settle under their captured request context; only stale UI publication is suppressed. Existing mutation locking, payload capture and truthful failures remain unchanged.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 15/15 focused Control/Governance/request-coverage tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated workspace-switch/linking behavior, PostgreSQL relationship/activity persistence and responsive browser verification. No source push, deployment, migration or production operation performed.
