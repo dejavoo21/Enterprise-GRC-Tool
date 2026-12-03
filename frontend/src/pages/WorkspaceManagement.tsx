@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Badge, Button, Modal } from '../components';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +44,8 @@ function WorkspaceSettings({ workspace, onSaved }: { workspace: Workspace; onSav
 export function WorkspaceManagement() {
   const { activeWorkspace, workspaces, refreshWorkspaces, switchWorkspace, loading } = useWorkspace();
   const auth = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedWorkspaceId = searchParams.get('record') || '';
   const [creating, setCreating] = useState(false);
   const createLock = useRef(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -54,6 +57,21 @@ export function WorkspaceManagement() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [createForm, setCreateForm] = useState<WorkspaceForm>({ displayName: '', industry: 'general', region: 'global', status: 'active' });
+  const requestedWorkspace = requestedWorkspaceId ? workspaces.find(workspace => workspace.id === requestedWorkspaceId) || null : null;
+  const clearRequestedWorkspace = () => {
+    if (!requestedWorkspaceId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    setSearchParams(next, { replace: true });
+  };
+  useEffect(() => {
+    if (!requestedWorkspace || loading) return;
+    setSearch('');
+    setStatus('');
+    if (requestedWorkspace.accessType !== 'delegated') setEditingId(requestedWorkspace.id);
+    const frame = requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-workspace-record="${requestedWorkspace.id}"]`)?.focus({ preventScroll: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [loading, requestedWorkspace]);
   const editingCandidate = workspaces.find(workspace => workspace.id === editingId) || activeWorkspace;
   const editing = editingCandidate?.accessType === 'delegated' ? null : editingCandidate;
   const visible = workspaces.filter(workspace => (!status || workspace.status === status) && [getWorkspaceDisplayName(workspace), workspace.tenantName, workspace.region, workspace.industry].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
@@ -61,13 +79,14 @@ export function WorkspaceManagement() {
     if (actionLock.current) return;
     actionLock.current = true;
     setBusyId(id); setError(null); setMessage(null);
-    try { await operation(); setMessage(success); }
+    try { clearRequestedWorkspace(); await operation(); setMessage(success); }
     catch (err) { setError(err instanceof Error ? err.message : 'Workspace action failed.'); }
     finally { actionLock.current = false; setBusyId(null); }
   };
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
     if (createLock.current) return;
+    clearRequestedWorkspace();
     if (!createForm.displayName.trim()) { setError('Organization name is required.'); return; }
     createLock.current = true;
     setCreating(true); setError(null); setMessage(null);
@@ -92,13 +111,14 @@ export function WorkspaceManagement() {
       { label: 'Workspace Status', value: activeWorkspace?.status || 'Unavailable', detail: 'Current operating state', tone: 'success' },
     ]} />
     {error && <AdminNotice error>{error}</AdminNotice>}{message && <AdminNotice>{message}</AdminNotice>}
+    {requestedWorkspaceId && !loading && !requestedWorkspace ? <AdminNotice error>The requested workspace is unavailable or outside your permitted scope. No information from another workspace was opened. <Button size="sm" variant="ghost" onClick={clearRequestedWorkspace}>Return to workspace inventory</Button></AdminNotice> : null}
     <AdminCard title="Workspace Inventory" description="Select an operating context or manage its settings. All actions remain permission checked.">
-      <div className="adminToolbar"><label>Search workspaces<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name, tenant, region, or industry" /></label><label>Status<select value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['active','draft','paused','archived'].map(value => <option key={value}>{value}</option>)}</select></label></div>
+      <div className="adminToolbar"><label>Search workspaces<input type="search" value={search} onChange={event => { clearRequestedWorkspace(); setSearch(event.target.value); }} placeholder="Name, tenant, region, or industry" /></label><label>Status<select value={status} onChange={event => { clearRequestedWorkspace(); setStatus(event.target.value); }}><option value="">All statuses</option>{['active','draft','paused','archived'].map(value => <option key={value}>{value}</option>)}</select></label></div>
       <div className="adminTableScroll" role="region" aria-label="Workspace inventory" tabIndex={0}><table className="adminTable"><thead><tr>{['Workspace','Tenant','Region / Industry','Status','Created','Actions'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
-        {visible.map(workspace => <tr key={workspace.id} data-selected={workspace.id === activeWorkspace?.id}><td><strong>{getWorkspaceDisplayName(workspace)}</strong>{workspace.id === activeWorkspace?.id && <div><Badge size="sm" variant="primary">Current</Badge></div>}{workspace.accessType === 'delegated' && <div><Badge size="sm" variant="info">Delegated access</Badge></div>}</td><td>{workspace.tenantName || 'Not recorded'}</td><td>{workspace.region || 'Not set'}<div className="adminHelp">{workspace.industry || 'Not set'}</div></td><td><Badge size="sm" variant={workspace.status === 'active' ? 'success' : 'default'}>{workspace.status}</Badge></td><td>{workspace.createdAt ? new Date(workspace.createdAt).toLocaleDateString() : 'Not recorded'}</td><td><div className="adminRowButtons">
+        {visible.map(workspace => <tr key={workspace.id} data-workspace-record={workspace.id} tabIndex={requestedWorkspaceId === workspace.id ? -1 : undefined} data-selected={workspace.id === activeWorkspace?.id || requestedWorkspaceId === workspace.id}><td><strong>{getWorkspaceDisplayName(workspace)}</strong>{workspace.id === activeWorkspace?.id && <div><Badge size="sm" variant="primary">Current</Badge></div>}{workspace.accessType === 'delegated' && <div><Badge size="sm" variant="info">Delegated access</Badge></div>}</td><td>{workspace.tenantName || 'Not recorded'}</td><td>{workspace.region || 'Not set'}<div className="adminHelp">{workspace.industry || 'Not set'}</div></td><td><Badge size="sm" variant={workspace.status === 'active' ? 'success' : 'default'}>{workspace.status}</Badge></td><td>{workspace.createdAt ? new Date(workspace.createdAt).toLocaleDateString() : 'Not recorded'}</td><td><div className="adminRowButtons">
           <Button size="sm" variant="outline" disabled={Boolean(busyId) || workspace.id === activeWorkspace?.id || workspace.status === 'archived'} onClick={() => void run(workspace.id, () => switchWorkspace(workspace.id), 'Workspace selected.')}>Switch</Button>
-          {workspace.accessType !== 'delegated' && <Button size="sm" variant="ghost" onClick={() => { setEditingId(workspace.id); document.getElementById('workspace-settings')?.scrollIntoView({ block: 'nearest' }); }}>Edit</Button>}
-          {workspace.accessType !== 'delegated' && (workspace.status !== 'archived' ? <Button size="sm" variant="ghost" disabled={Boolean(busyId) || workspace.id === activeWorkspace?.id} onClick={() => setArchiveTarget(workspace)}>Archive</Button> : <Button size="sm" variant="outline" disabled={Boolean(busyId)} onClick={() => void run(workspace.id, async () => { await updateWorkspaceSettings(workspace.id, { status: 'active' }); await refreshWorkspaces(); }, 'Workspace restored.')}>Restore</Button>)}
+          {workspace.accessType !== 'delegated' && <Button size="sm" variant="ghost" onClick={() => { clearRequestedWorkspace(); setEditingId(workspace.id); document.getElementById('workspace-settings')?.scrollIntoView({ block: 'nearest' }); }}>Edit</Button>}
+          {workspace.accessType !== 'delegated' && (workspace.status !== 'archived' ? <Button size="sm" variant="ghost" disabled={Boolean(busyId) || workspace.id === activeWorkspace?.id} onClick={() => { clearRequestedWorkspace(); setArchiveTarget(workspace); }}>Archive</Button> : <Button size="sm" variant="outline" disabled={Boolean(busyId)} onClick={() => void run(workspace.id, async () => { await updateWorkspaceSettings(workspace.id, { status: 'active' }); await refreshWorkspaces(); }, 'Workspace restored.')}>Restore</Button>)}
         </div></td></tr>)}
         {!visible.length && <tr><td colSpan={6} className="adminEmpty">{loading ? 'Loading workspaces...' : 'No accessible workspaces match these filters.'}</td></tr>}
       </tbody></table></div>
