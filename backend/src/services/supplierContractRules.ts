@@ -225,6 +225,49 @@ export function validateSubprocessorRecordInput(input: Record<string, unknown>, 
   return null;
 }
 
+export function validateQuestionnaireRecordInput(input: Record<string, unknown>, partial = false) {
+  const name = input.name;
+  if (!(partial && name === undefined) && (typeof name !== 'string' || !name.trim())) return 'Questionnaire name is required.';
+  if (typeof name === 'string' && name.trim().length > 200) return 'Questionnaire name must be 200 characters or fewer.';
+  if (input.description !== undefined && input.description !== null && (typeof input.description !== 'string' || input.description.trim().length > 5000)) return 'Description must be text of 5000 characters or fewer.';
+  if (input.questionnaireType !== undefined && !['security', 'privacy', 'compliance', 'financial', 'operational'].includes(String(input.questionnaireType))) return 'Questionnaire type is invalid.';
+  if (input.isTemplate !== undefined && typeof input.isTemplate !== 'boolean') return 'Template status must be true or false.';
+  if (input.dueDate !== undefined && input.dueDate !== null && input.dueDate !== '' && !isIsoDate(input.dueDate)) return 'Due date must be a valid ISO date.';
+  for (const [label, key] of [['Supplier', 'vendorId'], ['Assessment', 'assessmentId']] as const) {
+    const raw = input[key];
+    if (raw !== undefined && raw !== null && (typeof raw !== 'string' || !raw.trim() || raw.trim().length > 200)) return `${label} reference is invalid.`;
+  }
+  if (!partial) {
+    if (input.isTemplate === true && (input.vendorId || input.assessmentId)) return 'Templates cannot be assigned to a supplier or assessment.';
+    if (input.isTemplate !== true && !input.vendorId) return 'A supplier is required for a non-template questionnaire.';
+  }
+  return null;
+}
+
+export function validateQuestionnaireQuestionInput(input: Record<string, unknown>) {
+  for (const [label, key, limit] of [['Questionnaire', 'questionnaireId', 200], ['Category', 'category', 200], ['Question text', 'questionText', 5000]] as const) {
+    const raw = input[key];
+    if (typeof raw !== 'string' || !raw.trim()) return `${label} is required.`;
+    if (raw.trim().length > limit) return `${label} must be ${limit} characters or fewer.`;
+  }
+  const questionType = input.questionType ?? 'text';
+  if (!['text', 'yes_no', 'multiple_choice', 'file_upload', 'rating'].includes(String(questionType))) return 'Question type is invalid.';
+  if (input.isRequired !== undefined && typeof input.isRequired !== 'boolean') return 'Required status must be true or false.';
+  const weight = input.weight ?? 1;
+  if (typeof weight !== 'number' || !Number.isInteger(weight) || weight < 1 || weight > 100) return 'Question weight must be an integer between 1 and 100.';
+  const displayOrder = input.displayOrder ?? 0;
+  if (typeof displayOrder !== 'number' || !Number.isInteger(displayOrder) || displayOrder < 0 || displayOrder > 10_000) return 'Display order must be an integer between 0 and 10000.';
+  if (input.riskIfNegative !== undefined && !['high', 'medium', 'low'].includes(String(input.riskIfNegative))) return 'Negative-answer risk is invalid.';
+  if (input.options !== undefined) {
+    const options = input.options;
+    if (!Array.isArray(options) || options.length > 100 || options.some(value => typeof value !== 'string' || !value.trim() || value.trim().length > 500)) return 'Question options must contain 100 valid entries or fewer.';
+    if (questionType !== 'multiple_choice') return 'Options are only supported for multiple-choice questions.';
+  }
+  if (questionType === 'multiple_choice' && (!Array.isArray(input.options) || new Set(input.options.map(value => typeof value === 'string' ? value.trim() : value)).size < 2)) return 'Multiple-choice questions require at least two distinct options.';
+  if (input.guidance !== undefined && input.guidance !== null && (typeof input.guidance !== 'string' || input.guidance.trim().length > 5000)) return 'Guidance must be text of 5000 characters or fewer.';
+  return null;
+}
+
 function assertTransition<T extends string>(current: T, next: T, transitions: Record<T, readonly T[]>, label: string) {
   if (current === next) return;
   if (!transitions[current]?.includes(next)) {

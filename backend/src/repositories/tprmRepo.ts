@@ -18,7 +18,7 @@ import {
 } from '../types/models';
 import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateSubprocessorRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
+import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateSubprocessorRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -280,6 +280,14 @@ function rowToQuestionnaire(row: Record<string, unknown>): VendorQuestionnaire {
   };
 }
 
+function normalizeQuestionnaireInput<T extends Partial<CreateVendorQuestionnaireInput & VendorQuestionnaire>>(input: T): T {
+  const normalized = { ...input } as Record<string, unknown>;
+  for (const key of ['vendorId', 'assessmentId', 'name', 'description']) {
+    if (typeof normalized[key] === 'string') normalized[key] = normalized[key].trim();
+  }
+  return normalized as T;
+}
+
 export async function getQuestionnaires(
   workspaceId: string,
   filter?: { vendorId?: string; isTemplate?: boolean; status?: string }
@@ -343,8 +351,9 @@ export async function createQuestionnaire(
   input: CreateVendorQuestionnaireInput,
   userId?: string
 ): Promise<VendorQuestionnaire> {
-  if (input.isTemplate && input.vendorId) throw new Error('A reusable template cannot be assigned to a supplier.');
-  if (!input.isTemplate && !input.vendorId) throw new Error('A supplier is required for a non-template questionnaire.');
+  const validation = validateQuestionnaireRecordInput(input as unknown as Record<string, unknown>);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  const normalized = normalizeQuestionnaireInput(input);
   const id = uuidv4();
   const result = await query<Record<string, unknown>>(
     `INSERT INTO vendor_questionnaires (
@@ -360,17 +369,17 @@ export async function createQuestionnaire(
     [
       id,
       workspaceId,
-      input.vendorId || null,
-      input.assessmentId || null,
-      input.name,
-      input.description || null,
-      input.questionnaireType || 'security',
-      input.isTemplate || false,
-      input.dueDate || null,
+      normalized.vendorId || null,
+      normalized.assessmentId || null,
+      normalized.name,
+      normalized.description || null,
+      normalized.questionnaireType || 'security',
+      normalized.isTemplate || false,
+      normalized.dueDate || null,
       userId || null,
     ]
   );
-  if (!result.rows[0]) throw new Error('Supplier or assessment is unavailable in this workspace');
+  if (!result.rows[0]) throw Object.assign(new Error('Supplier or assessment is unavailable in this workspace'), { code: 'INVALID_RELATIONSHIP' });
   return rowToQuestionnaire(result.rows[0]);
 }
 
@@ -411,6 +420,9 @@ export async function updateQuestionnaire(
   id: string,
   input: Partial<VendorQuestionnaire>
 ): Promise<VendorQuestionnaire | null> {
+  const validation = validateQuestionnaireRecordInput(input as unknown as Record<string, unknown>, true);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  input = normalizeQuestionnaireInput(input);
   const fields: string[] = [];
   const params: unknown[] = [id, workspaceId];
   let paramCount = 3;
@@ -471,6 +483,17 @@ function rowToQuestion(row: Record<string, unknown>): VendorQuestionnaireQuestio
   };
 }
 
+function normalizeQuestionInput(input: CreateVendorQuestionnaireQuestionInput): CreateVendorQuestionnaireQuestionInput {
+  return {
+    ...input,
+    questionnaireId: input.questionnaireId.trim(),
+    category: input.category.trim(),
+    questionText: input.questionText.trim(),
+    options: input.options ? [...new Set(input.options.map(value => value.trim()))] : undefined,
+    guidance: input.guidance?.trim(),
+  };
+}
+
 export async function getQuestionsByQuestionnaireId(
   workspaceId: string,
   questionnaireId: string
@@ -489,6 +512,9 @@ export async function createQuestion(
   workspaceId: string,
   input: CreateVendorQuestionnaireQuestionInput
 ): Promise<VendorQuestionnaireQuestion> {
+  const validation = validateQuestionnaireQuestionInput(input as unknown as Record<string, unknown>);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  input = normalizeQuestionInput(input);
   const id = uuidv4();
   const result = await query<Record<string, unknown>>(
     `INSERT INTO vendor_questionnaire_questions (
@@ -512,7 +538,7 @@ export async function createQuestion(
       workspaceId,
     ]
   );
-  if (!result.rows[0]) throw new Error('Questionnaire is unavailable or no longer editable in this workspace');
+  if (!result.rows[0]) throw Object.assign(new Error('Questionnaire is unavailable or no longer editable in this workspace'), { code: 'INVALID_RELATIONSHIP' });
   return rowToQuestion(result.rows[0]);
 }
 

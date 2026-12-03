@@ -326,10 +326,12 @@ router.post('/questionnaires', requirePermission('Vendors', 'create'), async (re
 
     res.status(201).json({ data: questionnaire, error: null });
   } catch (error) {
-    res.status(500).json({
+    const invalidRelationship = error && typeof error === 'object' && 'code' in error && error.code === 'INVALID_RELATIONSHIP';
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(invalidRelationship || validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'CREATE_QUESTIONNAIRE_ERROR',
+        code: invalidRelationship ? 'INVALID_RELATIONSHIP' : validationError ? 'VALIDATION_ERROR' : 'CREATE_QUESTIONNAIRE_ERROR',
         message: error instanceof Error ? error.message : 'Failed to create questionnaire',
       },
     });
@@ -359,10 +361,11 @@ router.patch('/questionnaires/:id', requirePermission('Vendors', 'edit'), async 
 
     res.json({ data: questionnaire, error: null });
   } catch (error) {
-    res.status(500).json({
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'UPDATE_QUESTIONNAIRE_ERROR',
+        code: validationError ? 'VALIDATION_ERROR' : 'UPDATE_QUESTIONNAIRE_ERROR',
         message: error instanceof Error ? error.message : 'Failed to update questionnaire',
       },
     });
@@ -480,10 +483,12 @@ router.post('/questionnaires/:id/questions', requirePermission('Vendors', 'edit'
     }));
     res.status(201).json({ data: question, error: null });
   } catch (error) {
-    res.status(500).json({
+    const invalidRelationship = error && typeof error === 'object' && 'code' in error && error.code === 'INVALID_RELATIONSHIP';
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(invalidRelationship || validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'CREATE_QUESTION_ERROR',
+        code: invalidRelationship ? 'INVALID_RELATIONSHIP' : validationError ? 'VALIDATION_ERROR' : 'CREATE_QUESTION_ERROR',
         message: error instanceof Error ? error.message : 'Failed to create question',
       },
     });
