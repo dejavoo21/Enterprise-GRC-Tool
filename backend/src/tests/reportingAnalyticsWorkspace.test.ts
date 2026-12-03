@@ -9,7 +9,8 @@ test('reporting analytics propagates composable filters and exposes truthful dri
   const page = await readFile(path.join(root, 'frontend/src/pages/Reports.tsx'), 'utf8');
   assert.match(page, /Generated report filters/);
   assert.match(page, /Applied reporting filters/);
-  assert.match(page, /filteredReports\.map/);
+  assert.match(page, /visibleReports\.map/);
+  assert.match(page, /requestedReport[\s\S]*filteredReports\.filter/);
   assert.match(page, /Snapshot generated/);
   assert.match(page, /Last workflow update/);
   assert.match(page, /Recorded source: Reporting Center/);

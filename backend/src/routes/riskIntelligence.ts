@@ -101,7 +101,7 @@ router.post('/reports/:reportType/deliver', requirePermission('Risks', 'export')
     }
     await logRiskIntelligenceActivity(buildActivityFromRequest(req, {
       action: delivery === 'email' ? 'risk_report_email_accepted' : 'risk_report_generated', category: 'report',
-      targetType: 'risk_report', targetName: pack.title, newValue: { reportType, format, delivery },
+      targetType: 'risk_report', targetId: reportId, targetName: pack.title, newValue: { reportType, format, delivery },
       outcome: 'success', source: 'backend', notes: delivery === 'email' ? 'Mail server accepted the account-address delivery; inbox receipt is not confirmed.' : `Generated ${format.toUpperCase()} report`,
     }));
     res.setHeader('Cache-Control', 'no-store');

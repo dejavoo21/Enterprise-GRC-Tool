@@ -1,6 +1,6 @@
 import { Button } from '../components';
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiCall, API_BASE } from '../lib/api';
 import { RiskReportPreview } from './RiskReportPreview';
 import { RiskReportHistory } from './RiskReportHistory';
@@ -18,6 +18,12 @@ const reportTypes = [
 
 export function RiskReportsWorkspace(props: RiskWorkspaceViewProps) {
   const navigate = useNavigate();
+  const [searchParams,setSearchParams] = useSearchParams();
+  const requestedReportId = searchParams.get('report') || '';
+  const clearRequestedReport = useCallback(() => {
+    if (!requestedReportId) return;
+    setSearchParams(current => { const next = new URLSearchParams(current); next.delete('report'); return next; },{replace:true});
+  },[requestedReportId,setSearchParams]);
   const {state,reportType,setReportType,onExport,saving,treatmentSummary,onNavigate,preparedReport} = props;
   const historyRef = useRef<HTMLDivElement>(null);
   const readinessRef = useRef<HTMLDetailsElement>(null);
@@ -89,6 +95,6 @@ export function RiskReportsWorkspace(props: RiskWorkspaceViewProps) {
       {reportTypes.slice(0,3).map(([key,title,audience]) => <article key={key}><h3>{title}</h3><p>{audience} · PDF, CSV or JSON export</p><button type="button" className="rdTextButton" aria-label={`Select ${title}`} onClick={() => selectReport(key)}>Select report</button></article>)}
       {([['Treatment Progress Appendix','treatments'],['Heatmap & Matrix Appendix','matrix'],['Trend & Forecast Report','intelligence']] as const).map(([title,tab]) => <article key={tab}><h3>{title}</h3><p>Review live data. Dedicated document export is not available.</p><button type="button" className="rdTextButton" aria-label={`Review source data for ${title}`} onClick={() => onNavigate(tab)}>Review source data</button></article>)}
     </div></section>
-    <div ref={historyRef} tabIndex={-1}><RiskReportHistory key={props.workspaceId} refreshKey={`${saving}:${preparedReport?.url || ""}`}/></div>
+    <div ref={historyRef} tabIndex={-1}><RiskReportHistory key={props.workspaceId} refreshKey={`${saving}:${preparedReport?.url || ""}`} requestedId={requestedReportId} onConsumeRequested={clearRequestedReport}/></div>
   </div>;
 }

@@ -113,6 +113,9 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'obligation') return target('regulatory-change', 'Open Regulatory Obligation', id ? `recordType=obligation&record=${id}` : undefined);
   if (entry.targetType === 'regulatory_change') return target('regulatory-change', 'Open Regulatory Change', id ? `recordType=regulatory_change&record=${id}` : undefined);
   if (entry.targetType === 'regulatory_task') return target('regulatory-change', 'Open Regulatory Task', id ? `task=${id}` : undefined);
+  if (entry.targetType === 'executive_report') return target('reports', 'Open Executive Report', id ? `recordType=executive_report&record=${id}` : undefined);
+  if (entry.targetType === 'report_schedule') return target('reports', 'Open Report Schedule', id ? `recordType=report_schedule&record=${id}` : undefined);
+  if (entry.targetType === 'risk_report' && id) return target('risks', 'Open Risk Report', `tab=reports&report=${id}`);
   if (entry.targetType === 'workflow') return target('workflow-management', 'Open Workflow', id ? `workflow=${id}` : undefined);
   if (entry.targetType === 'workflow_assignment') return target('workflow-management', 'Open Workflow Assignment', id ? `assignment=${id}` : undefined);
   if (entry.targetType === 'workflow_notification') return target('workflow-management', 'Open Workflow Notification', id ? `notification=${id}` : undefined);

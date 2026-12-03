@@ -104,7 +104,7 @@ test('saved report operations reject duplicates and lock reviewed values', () =>
   assert.equal((history.match(/operationLock\.current=true/g) || []).length, 3);
   assert.equal((history.match(/operationLock\.current=false/g) || []).length, 3);
   assert.equal((history.match(/const payload=JSON\.stringify/g) || []).length, 2);
-  assert.match(history, /const closeReview=\(\)=>\{if\(!operationLock\.current\)setSelected\(null\);\}/);
+  assert.match(history, /const closeReview=\(\)=>\{if\(!operationLock\.current\)\{onConsumeRequested\?\.\(\);setSelected\(null\);\}\}/);
   assert.match(history, /<fieldset disabled=\{busy\} aria-busy=\{busy\}/);
 });
 

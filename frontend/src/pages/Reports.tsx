@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ActivityFeed,
   Badge,
@@ -189,13 +190,18 @@ function TemplateCard({
 }
 
 export function Reports() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
   const activeWorkspaceId = currentWorkspace?.id || '';
+  const requestedType = searchParams.get('recordType') || '';
+  const requestedId = searchParams.get('record') || '';
+  const requestedKey = requestedType && requestedId ? `${requestedType}:${requestedId}` : '';
   const [state, setState] = useState<ReportingCenterState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const stateRequestSequence = useRef(0);
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const currentWorkspaceIdRef = useRef(activeWorkspaceId);
   currentWorkspaceIdRef.current = activeWorkspaceId;
   const [category, setCategory] = useState<ReportingCategory | 'all'>('all');
@@ -321,12 +327,45 @@ export function Reports() {
     });
   }, [category, reportFormat, reportFrom, reportScope, reportStatus, reportTo, search, state]);
 
+  const requestedReport = useMemo(() => requestedType === 'executive_report' ? state?.generatedReports.find((report) => report.id === requestedId) ?? null : null, [requestedId, requestedType, state]);
+  const requestedSchedule = useMemo(() => requestedType === 'report_schedule' ? state?.schedules.find((schedule) => schedule.id === requestedId) ?? null : null, [requestedId, requestedType, state]);
+  const requestedRecordAvailable = Boolean(requestedReport || requestedSchedule);
+  const visibleReports = useMemo(() => requestedReport
+    ? [requestedReport, ...filteredReports.filter((report) => report.id !== requestedReport.id)]
+    : filteredReports, [filteredReports, requestedReport]);
+  const visibleSchedules = useMemo(() => requestedSchedule
+    ? [requestedSchedule, ...(state?.schedules || []).filter((schedule) => schedule.id !== requestedSchedule.id)].slice(0, 6)
+    : (state?.schedules || []).slice(0, 6), [requestedSchedule, state]);
+
   const selectedReport = useMemo(
-    () => filteredReports.find((report) => report.id === selectedReportId) || filteredReports[0] || null,
-    [filteredReports, selectedReportId],
+    () => requestedReport || visibleReports.find((report) => report.id === selectedReportId) || visibleReports[0] || null,
+    [requestedReport, selectedReportId, visibleReports],
   );
   const hasReportFilters = Boolean(search || category !== 'all' || reportStatus !== 'all' || reportFormat !== 'all' || reportScope !== 'all' || reportFrom || reportTo);
-  const clearReportFilters = () => { setSearch(''); setCategory('all'); setReportStatus('all'); setReportFormat('all'); setReportScope('all'); setReportFrom(''); setReportTo(''); };
+  const clearRequestedRecord = useCallback(() => {
+    if (!requestedKey) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('recordType');
+    next.delete('record');
+    setSearchParams(next, { replace: true });
+  }, [requestedKey, searchParams, setSearchParams]);
+  const clearReportFilters = () => { clearRequestedRecord(); setSearch(''); setCategory('all'); setReportStatus('all'); setReportFormat('all'); setReportScope('all'); setReportFrom(''); setReportTo(''); };
+  const selectReport = (id: string) => { clearRequestedRecord(); setSelectedReportId(id); };
+  const targetProps = (type: string, id: string) => ({
+    'data-reporting-target': `${type}:${id}`,
+    tabIndex: requestedKey === `${type}:${id}` ? -1 : undefined,
+    style: requestedKey === `${type}:${id}` ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2 } : undefined,
+  });
+
+  useEffect(() => {
+    if (!requestedRecordAvailable || !requestedKey) return;
+    const frame = requestAnimationFrame(() => {
+      const target = pageRef.current?.querySelector<HTMLElement>(`[data-reporting-target="${requestedKey}"]`);
+      target?.scrollIntoView({ block: 'center' });
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedKey, requestedRecordAvailable]);
 
   const summaryMetrics = useMemo(() => {
     if (!state) {
@@ -376,6 +415,7 @@ export function Reports() {
 
   const handleGenerate = async (templateId: string) => {
     if (mutationLock.current) return;
+    clearRequestedRecord();
     mutationLock.current = true;
     const mutationSequence = ++mutationRequestSequence.current;
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
@@ -400,6 +440,7 @@ export function Reports() {
 
   const handleSchedule = (templateId: string) => {
     if (mutationLock.current) return;
+    clearRequestedRecord();
     setScheduleTemplateId(templateId);
     setScheduleDraft({ name: '', frequency: 'monthly', recipient: '', nextRunAt: '' });
     setScheduleError(null);
@@ -531,7 +572,7 @@ export function Reports() {
   }
 
   return (
-    <div className="reportingWorkspace">
+    <div ref={pageRef} className="reportingWorkspace">
       <PageHeader
         breadcrumb="Enterprise / Reporting & Analytics"
         title="Board Reporting Center"
@@ -542,6 +583,12 @@ export function Reports() {
       <div aria-label="Reporting workflow summary">
         <SummaryMetricStrip metrics={summaryMetrics} />
       </div>
+
+      {requestedKey && !requestedRecordAvailable ? (
+        <Card role="alert" style={{ padding: theme.spacing[3], borderColor: theme.colors.semantic.danger, backgroundColor: theme.colors.semantic.dangerLight }}>
+          The requested reporting record is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.
+        </Card>
+      ) : null}
 
       <PageToolbar
         actions={
@@ -557,13 +604,13 @@ export function Reports() {
           <span>Search report packs</span>
           <input
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => { clearRequestedRecord(); setSearch(event.target.value); }}
             placeholder="Search templates or committee packs"
           />
         </label>
         <label className="reportingField">
           <span>Report category</span>
-          <select value={category} onChange={(event) => setCategory(event.target.value as ReportingCategory | 'all')}>
+          <select value={category} onChange={(event) => { clearRequestedRecord(); setCategory(event.target.value as ReportingCategory | 'all'); }}>
             <option value="all">All packs</option>
             {Object.entries(categoryLabels).filter(([key]) => key !== 'scheduled_reports').map(([key, label]) => (
               <option key={key} value={key}>{label}</option>
@@ -573,17 +620,17 @@ export function Reports() {
         <details className="reportingExtraFilters">
           <summary>Generated report filters</summary>
           <div className="reportingFilterGrid">
-            <label className="reportingField"><span>Status</span><select value={reportStatus} onChange={(event) => setReportStatus(event.target.value as typeof reportStatus)}><option value="all">All statuses</option>{['draft','generated','approved','rejected','distributed'].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-            <label className="reportingField"><span>Format</span><select value={reportFormat} onChange={(event) => setReportFormat(event.target.value as typeof reportFormat)}><option value="all">All formats</option>{['pdf','word','excel','powerpoint'].map(value => <option key={value} value={value}>{value.toUpperCase()}</option>)}</select></label>
-            <label className="reportingField"><span>Scope</span><select value={reportScope} onChange={(event) => setReportScope(event.target.value as typeof reportScope)}><option value="all">All scopes</option>{['workspace','department','business_unit','region','legal_entity','enterprise_rollup'].map(value => <option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select></label>
-            <label className="reportingField"><span>Generated from</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label>
-            <label className="reportingField"><span>Generated to</span><input type="date" min={reportFrom} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label>
+            <label className="reportingField"><span>Status</span><select value={reportStatus} onChange={(event) => { clearRequestedRecord(); setReportStatus(event.target.value as typeof reportStatus); }}><option value="all">All statuses</option>{['draft','generated','approved','rejected','distributed'].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            <label className="reportingField"><span>Format</span><select value={reportFormat} onChange={(event) => { clearRequestedRecord(); setReportFormat(event.target.value as typeof reportFormat); }}><option value="all">All formats</option>{['pdf','word','excel','powerpoint'].map(value => <option key={value} value={value}>{value.toUpperCase()}</option>)}</select></label>
+            <label className="reportingField"><span>Scope</span><select value={reportScope} onChange={(event) => { clearRequestedRecord(); setReportScope(event.target.value as typeof reportScope); }}><option value="all">All scopes</option>{['workspace','department','business_unit','region','legal_entity','enterprise_rollup'].map(value => <option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select></label>
+            <label className="reportingField"><span>Generated from</span><input type="date" value={reportFrom} onChange={(event) => { clearRequestedRecord(); setReportFrom(event.target.value); }} /></label>
+            <label className="reportingField"><span>Generated to</span><input type="date" min={reportFrom} value={reportTo} onChange={(event) => { clearRequestedRecord(); setReportTo(event.target.value); }} /></label>
           </div>
         </details>
         <Button variant="outline" onClick={clearReportFilters} disabled={!hasReportFilters}>Clear filters</Button>
       </PageToolbar>
 
-      {hasReportFilters ? <div className="reportingAppliedFilters" aria-label="Applied reporting filters"><strong>Applied filters</strong>{search&&<AppliedQueryFilter label={`Search: ${search}`} onRemove={()=>setSearch('')} />}{category!=='all'&&<AppliedQueryFilter label={`Category: ${categoryLabels[category]}`} onRemove={()=>setCategory('all')} />}{reportStatus!=='all'&&<AppliedQueryFilter label={`Status: ${reportStatus}`} onRemove={()=>setReportStatus('all')} />}{reportFormat!=='all'&&<AppliedQueryFilter label={`Format: ${reportFormat.toUpperCase()}`} onRemove={()=>setReportFormat('all')} />}{reportScope!=='all'&&<AppliedQueryFilter label={`Scope: ${reportScope.replaceAll('_',' ')}`} onRemove={()=>setReportScope('all')} />}{reportFrom&&<AppliedQueryFilter label={`From: ${reportFrom}`} onRemove={()=>setReportFrom('')} />}{reportTo&&<AppliedQueryFilter label={`To: ${reportTo}`} onRemove={()=>setReportTo('')} />}<span role="status">{filteredTemplates.length} templates · {filteredReports.length} generated reports</span></div> : null}
+      {hasReportFilters ? <div className="reportingAppliedFilters" aria-label="Applied reporting filters"><strong>Applied filters</strong>{search&&<AppliedQueryFilter label={`Search: ${search}`} onRemove={()=>{clearRequestedRecord();setSearch('');}} />}{category!=='all'&&<AppliedQueryFilter label={`Category: ${categoryLabels[category]}`} onRemove={()=>{clearRequestedRecord();setCategory('all');}} />}{reportStatus!=='all'&&<AppliedQueryFilter label={`Status: ${reportStatus}`} onRemove={()=>{clearRequestedRecord();setReportStatus('all');}} />}{reportFormat!=='all'&&<AppliedQueryFilter label={`Format: ${reportFormat.toUpperCase()}`} onRemove={()=>{clearRequestedRecord();setReportFormat('all');}} />}{reportScope!=='all'&&<AppliedQueryFilter label={`Scope: ${reportScope.replaceAll('_',' ')}`} onRemove={()=>{clearRequestedRecord();setReportScope('all');}} />}{reportFrom&&<AppliedQueryFilter label={`From: ${reportFrom}`} onRemove={()=>{clearRequestedRecord();setReportFrom('');}} />}{reportTo&&<AppliedQueryFilter label={`To: ${reportTo}`} onRemove={()=>{clearRequestedRecord();setReportTo('');}} />}<span role="status">{filteredTemplates.length} templates · {filteredReports.length} generated reports</span></div> : null}
 
       {error ? (
         <Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.warningLight, color: theme.colors.text.main }}>
@@ -591,7 +638,7 @@ export function Reports() {
         </Card>
       ) : null}
 
-      {!state || filteredTemplates.length === 0 ? (
+      {!state || (filteredTemplates.length === 0 && !requestedRecordAvailable) ? (
         <EmptyStatePanel
           eyebrow="Reporting"
           title="No report packs match the current filters"
@@ -626,7 +673,7 @@ export function Reports() {
             <DataTableShell
               title="Generated Reports"
               subtitle="Recently generated board and executive packs ready for review, attestation, and circulation."
-              action={<Badge variant="primary" size="sm">{filteredReports.length} matching</Badge>}
+              action={<Badge variant="primary" size="sm">{visibleReports.length} matching</Badge>}
             >
               <div className="reportingTableScroll">
               <table className="reportingTable">
@@ -647,19 +694,21 @@ export function Reports() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredReports.map((report) => (
+                  {visibleReports.map((report) => (
                     <tr
                       key={report.id}
-                      onClick={() => setSelectedReportId(report.id)}
+                      {...targetProps('executive_report', report.id)}
+                      onClick={() => selectReport(report.id)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault();
-                          setSelectedReportId(report.id);
+                          selectReport(report.id);
                         }
                       }}
                       tabIndex={0}
                       aria-selected={selectedReport?.id === report.id}
                       style={{
+                        ...targetProps('executive_report', report.id).style,
                         cursor: 'pointer',
                         backgroundColor: selectedReport?.id === report.id ? theme.colors.surfaceHover : 'transparent',
                         borderTop: `1px solid ${theme.colors.borderLight}`,
@@ -679,7 +728,7 @@ export function Reports() {
                       <td style={{ padding: `${theme.spacing[3]}`, fontSize: theme.typography.sizes.sm }}>{formatDate(report.createdAt)}</td>
                     </tr>
                   ))}
-                  {!filteredReports.length ? <tr><td colSpan={5} className="reportingEmpty">No generated reports match the applied filters.</td></tr> : null}
+                  {!visibleReports.length ? <tr><td colSpan={5} className="reportingEmpty">No generated reports match the applied filters.</td></tr> : null}
                 </tbody>
               </table>
               </div>
@@ -781,8 +830,8 @@ export function Reports() {
             >
               {state.schedules.length > 0 ? (
                 <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-                  {state.schedules.slice(0, 6).map((schedule) => (
-                    <Card key={schedule.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  {visibleSchedules.map((schedule) => (
+                    <Card key={schedule.id} {...targetProps('report_schedule', schedule.id)} style={{ ...targetProps('report_schedule', schedule.id).style, padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                         <div>
                           <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{schedule.name}</div>
