@@ -280,19 +280,6 @@ export async function transitionTrainingEngagement(
   }
 }
 
-export async function deleteTrainingEngagement(workspaceId: string, id: string): Promise<boolean> {
-  try {
-    const result = await query(
-      'DELETE FROM training_engagements WHERE id = $1 AND workspace_id = $2',
-      [id, workspaceId]
-    );
-    return result.rowCount ? result.rowCount > 0 : false;
-  } catch (error) {
-    console.error('Error deleting training engagement:', error);
-    throw error;
-  }
-}
-
 // ============================================
 // Engagement-Framework Relationship Functions
 // ============================================

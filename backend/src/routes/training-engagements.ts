@@ -283,41 +283,13 @@ router.patch('/:id', requirePermission('Training', 'edit'), async (req, res) => 
   }
 });
 
-// DELETE /api/v1/training-engagements/:id
-router.delete('/:id', requirePermission('Training', 'edit'), async (req, res) => {
-  try {
-    const workspaceId = getWorkspaceId(req);
-    const { id } = req.params;
-    const deleted = await trainingEngagementsRepo.deleteTrainingEngagement(workspaceId, id);
-
-    if (!deleted) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'NOT_FOUND',
-          message: `Training engagement with ID ${id} not found`,
-        },
-      };
-      return res.status(404).json(response);
-    }
-
-    const response: ApiResponse<{ deleted: boolean }> = {
-      data: { deleted: true },
-      error: null,
-    };
-
-    res.json(response);
-  } catch (error) {
-    const response: ApiResponse<null> = {
-      data: null,
-      error: {
-        code: 'DELETE_ENGAGEMENT_ERROR',
-        message: error instanceof Error ? error.message : 'Failed to delete training engagement',
-      },
-    };
-    res.status(500).json(response);
-  }
-});
+router.delete('/:id', requirePermission('Training', 'edit'), (_req, res) => res.status(405).json({
+  data: null,
+  error: {
+    code: 'CONTROLLED_TRANSITION_REQUIRED',
+    message: 'Training engagements must be archived through the reviewed lifecycle transition.',
+  },
+}));
 
 // ============================================
 // Engagement-Framework Relationship Endpoints
