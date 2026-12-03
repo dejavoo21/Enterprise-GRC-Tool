@@ -19,3 +19,15 @@ test('canonical assurance actions stack at narrow widths', () => {
   assert.match(styles, /max-width:\s*520px/);
   assert.match(styles, /flex:\s*1 1 100%/);
 });
+
+test('ESG supplier reviews navigate only when linked to a canonical supplier', () => {
+  const page = readFileSync('../frontend/src/pages/EsgManagement.tsx', 'utf8');
+  const styles = readFileSync('../frontend/src/pages/EsgManagement.css', 'utf8');
+
+  assert.match(page, /supplier\.vendorId \? \(/);
+  assert.match(page, /navigate\(`\/vendors\?record=\$\{encodeURIComponent\(supplier\.vendorId!\)\}`\)/);
+  assert.match(page, /Open canonical supplier record for \$\{supplier\.supplierName\}/);
+  assert.match(page, /Canonical supplier link unavailable/);
+  assert.match(styles, /\.esgRecordLink:focus-visible/);
+  assert.match(styles, /\.esgLegacyRecord small/);
+});

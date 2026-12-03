@@ -13,6 +13,43 @@
   gap: 0.5rem;
 }
 
+.esgRecordLink {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.esgRecordLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.esgRecordLink:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.esgLegacyRecord {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--color-text);
+}
+
+.esgLegacyRecord small {
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
 @media (max-width: 520px) {
   .esgCanonicalActions > * {
     flex: 1 1 100%;

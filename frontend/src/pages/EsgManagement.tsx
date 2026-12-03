@@ -547,7 +547,23 @@ export function EsgManagement() {
                 <tbody>
                   {stateData.suppliers.map((supplier) => (
                     <tr key={supplier.id} {...targetProps('esg_supplier',supplier.id)} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
-                      <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{supplier.supplierName}</td>
+                      <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>
+                        {supplier.vendorId ? (
+                          <button
+                            type="button"
+                            className="esgRecordLink"
+                            onClick={() => navigate(`/vendors?record=${encodeURIComponent(supplier.vendorId!)}`)}
+                            aria-label={`Open canonical supplier record for ${supplier.supplierName}`}
+                          >
+                            {supplier.supplierName}
+                          </button>
+                        ) : (
+                          <span className="esgLegacyRecord" title="This historical review predates canonical supplier linking.">
+                            {supplier.supplierName}
+                            <small>Canonical supplier link unavailable</small>
+                          </span>
+                        )}
+                      </td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={supplier.supplierEsgRating >= 80 ? 'success' : 'warning'} size="sm">{supplier.supplierEsgRating}%</Badge></td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={supplier.supplierCarbonScore >= 75 ? 'success' : 'warning'} size="sm">{supplier.supplierCarbonScore}%</Badge></td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={statusVariant(supplier.humanRightsCompliance)} size="sm">{supplier.humanRightsCompliance}</Badge></td>
