@@ -21,10 +21,12 @@ import {
   fetchEsgRiskHistory,
   fetchEsgTargetHistory,
   fetchEsgTargetMeasurements,
+  fetchSupplierEsgHistory,
   fetchEsgState,
   generateEsgReport,
   recordEsgKpiMeasurement,
   recordEsgTargetMeasurement,
+  transitionSupplierEsgReview,
   transitionEsgIncidentRecord,
   transitionEsgRiskRecord,
   transitionEsgTargetRecord,
@@ -44,6 +46,8 @@ import type {
   EsgTargetMeasurementEvent,
   EsgTargetTransitionEvent,
   EsgTrend,
+  SupplierEsgRecord,
+  SupplierEsgTransitionEvent,
 } from '../types/esg';
 import './EsgManagement.css';
 
@@ -100,6 +104,7 @@ const nextTargetStatus: Partial<Record<EsgStatus, EsgStatus>> = {
   planned: 'in_progress',
   in_progress: 'complete',
 };
+const nextSupplierAssessment: Partial<Record<EsgStatus, EsgStatus>> = { planned: 'in_progress', in_progress: 'complete' };
 
 export function EsgManagement() {
   const navigate = useNavigate();
@@ -140,6 +145,11 @@ export function EsgManagement() {
   const [kpiAcknowledged, setKpiAcknowledged] = useState(false);
   const [kpiHistory, setKpiHistory] = useState<EsgKpiMeasurementEvent[]>([]);
   const [kpiHistoryState, setKpiHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [supplierReview, setSupplierReview] = useState<SupplierEsgRecord | null>(null);
+  const [supplierRationale, setSupplierRationale] = useState('');
+  const [supplierAcknowledged, setSupplierAcknowledged] = useState(false);
+  const [supplierHistory, setSupplierHistory] = useState<SupplierEsgTransitionEvent[]>([]);
+  const [supplierHistoryState, setSupplierHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [incidentReview, setIncidentReview] = useState<EsgIncidentRecord | null>(null);
   const [incidentRationale, setIncidentRationale] = useState('');
   const [incidentAcknowledged, setIncidentAcknowledged] = useState(false);
@@ -153,6 +163,7 @@ export function EsgManagement() {
   const targetHistorySequence = useRef(0);
   const targetMeasurementSequence = useRef(0);
   const kpiHistorySequence = useRef(0);
+  const supplierHistorySequence = useRef(0);
   const actionLock = useRef(false);
   const currentWorkspaceIdRef = useRef(activeWorkspaceId);
   const pageRef = useRef<HTMLDivElement|null>(null);
@@ -214,6 +225,8 @@ export function EsgManagement() {
     setKpiHistory([]);
     setKpiHistoryState('idle');
     kpiHistorySequence.current++;
+    setSupplierReview(null); setSupplierRationale(''); setSupplierAcknowledged(false); setSupplierHistory([]); setSupplierHistoryState('idle');
+    supplierHistorySequence.current++;
     setIncidentReview(null);
     setIncidentRationale('');
     setIncidentAcknowledged(false);
@@ -378,6 +391,37 @@ export function EsgManagement() {
       await recordEsgTargetMeasurement(target.id, currentValue, rationale);
       if (target.id === targetMeasurementReview?.id) closeTargetMeasurement();
       setFeedback('ESG target observation recorded.');
+    });
+  };
+
+  const closeSupplierReview = () => {
+    if (working) return;
+    setSupplierReview(null); setSupplierRationale(''); setSupplierAcknowledged(false); setSupplierHistory([]); setSupplierHistoryState('idle');
+    supplierHistorySequence.current++;
+  };
+
+  const openSupplierReview = (supplier: SupplierEsgRecord) => {
+    const sequence = ++supplierHistorySequence.current;
+    const requestedWorkspaceId = currentWorkspaceIdRef.current;
+    setSupplierReview(supplier); setSupplierRationale(''); setSupplierAcknowledged(false); setSupplierHistory([]); setSupplierHistoryState('loading');
+    void fetchSupplierEsgHistory(supplier.id).then((events) => {
+      if (sequence !== supplierHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setSupplierHistory(events); setSupplierHistoryState('ready');
+    }).catch(() => {
+      if (sequence !== supplierHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setSupplierHistoryState('error');
+    });
+  };
+
+  const submitSupplierTransition = async () => {
+    const supplier = supplierReview;
+    const next = supplier ? nextSupplierAssessment[supplier.assessmentStatus] : undefined;
+    const rationale = supplierRationale.trim();
+    if (!supplier || !next || !supplierAcknowledged || rationale.length < 10) return;
+    await handleAction(`supplier-${supplier.id}`, async () => {
+      await transitionSupplierEsgReview(supplier.id, next, rationale);
+      if (supplier.id === supplierReview?.id) closeSupplierReview();
+      setFeedback(`Supplier ESG assessment moved to ${next.replace(/_/g, ' ')}.`);
     });
   };
 
@@ -922,7 +966,10 @@ export function EsgManagement() {
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={supplier.supplierEsgRating >= 80 ? 'success' : 'warning'} size="sm">{supplier.supplierEsgRating}%</Badge></td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={supplier.supplierCarbonScore >= 75 ? 'success' : 'warning'} size="sm">{supplier.supplierCarbonScore}%</Badge></td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={statusVariant(supplier.humanRightsCompliance)} size="sm">{supplier.humanRightsCompliance}</Badge></td>
-                      <td style={{ padding: theme.spacing[3] }}><Badge variant={statusVariant(supplier.assessmentStatus)} size="sm">{supplier.assessmentStatus.replace(/_/g, ' ')}</Badge></td>
+                      <td style={{ padding: theme.spacing[3] }}>
+                        <Badge variant={statusVariant(supplier.assessmentStatus)} size="sm">{supplier.assessmentStatus.replace(/_/g, ' ')}</Badge>
+                        {nextSupplierAssessment[supplier.assessmentStatus] ? <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openSupplierReview(supplier)}>Review</Button> : null}
+                      </td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={supplier.supplierRiskLevel === 'high' || supplier.supplierRiskLevel === 'critical' ? 'danger' : 'warning'} size="sm">{supplier.supplierRiskLevel}</Badge></td>
                     </tr>
                   ))}
@@ -1170,6 +1217,26 @@ export function EsgManagement() {
             </section>
           </div>
         ) : null}
+      </Modal>
+      <Modal
+        isOpen={Boolean(supplierReview)}
+        onClose={closeSupplierReview}
+        title="Review Supplier ESG assessment"
+        footer={<><Button variant="outline" disabled={Boolean(working)} onClick={closeSupplierReview}>Cancel</Button><Button disabled={Boolean(working) || !supplierAcknowledged || supplierRationale.trim().length < 10} onClick={() => void submitSupplierTransition()}>{working ? 'Saving...' : `Confirm ${supplierReview ? nextSupplierAssessment[supplierReview.assessmentStatus]?.replace(/_/g, ' ') : ''}`}</Button></>}
+      >
+        {supplierReview ? <div className="esgIncidentReview">
+          <p>Confirm the exact canonical Supplier review and forward-only assessment decision.</p>
+          <dl><dt>Supplier</dt><dd>{supplierReview.supplierName}</dd><dt>Current status</dt><dd>{supplierReview.assessmentStatus}</dd><dt>Proposed status</dt><dd>{nextSupplierAssessment[supplierReview.assessmentStatus]?.replace(/_/g, ' ')}</dd></dl>
+          <label htmlFor="esg-supplier-rationale">Decision rationale</label>
+          <textarea id="esg-supplier-rationale" minLength={10} maxLength={2000} required disabled={Boolean(working)} value={supplierRationale} onChange={(event) => setSupplierRationale(event.target.value)} placeholder="Describe the reviewed assessment decision." />
+          <label className="esgIncidentAcknowledge"><input type="checkbox" checked={supplierAcknowledged} disabled={Boolean(working)} onChange={(event) => setSupplierAcknowledged(event.target.checked)} />I reviewed the Supplier, posture and proposed assessment decision.</label>
+          <section className="esgIncidentHistory" aria-live="polite"><h3>Assessment history</h3>
+            {supplierHistoryState === 'loading' ? <p>Loading recorded decisions...</p> : null}
+            {supplierHistoryState === 'error' ? <p>Assessment history is temporarily unavailable. No history is inferred.</p> : null}
+            {supplierHistoryState === 'ready' && supplierHistory.length === 0 ? <p>No assessment decision has been recorded yet.</p> : null}
+            {supplierHistory.map((event) => <article key={event.id}><strong>{event.previousStatus} to {event.newStatus}</strong><span>{formatDate(event.createdAt)}</span><p>{event.rationale}</p></article>)}
+          </section>
+        </div> : null}
       </Modal>
       <Modal
         isOpen={Boolean(targetMeasurementReview)}

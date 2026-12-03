@@ -572,6 +572,7 @@ import type {
   GovernanceMetricRecord,
   SocialMetricRecord,
   SupplierEsgRecord,
+  SupplierEsgTransitionEvent,
 } from '../types/esg';
 import type {
   ConsentRecord,
@@ -1265,6 +1266,21 @@ export async function createSupplierEsgReview(payload: Partial<SupplierEsgRecord
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }
+  );
+  return result.data;
+}
+
+export async function transitionSupplierEsgReview(id: string, status: SupplierEsgRecord['assessmentStatus'], rationale: string): Promise<SupplierEsgRecord> {
+  const result = await apiCall<{ data: SupplierEsgRecord; error: null }>(
+    `${API_BASE}/esg/suppliers/${encodeURIComponent(id)}/transition`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, rationale }) },
+  );
+  return result.data;
+}
+
+export async function fetchSupplierEsgHistory(id: string): Promise<SupplierEsgTransitionEvent[]> {
+  const result = await apiCall<{ data: SupplierEsgTransitionEvent[]; error: null }>(
+    `${API_BASE}/esg/suppliers/${encodeURIComponent(id)}/history`,
   );
   return result.data;
 }

@@ -21,6 +21,8 @@ import {
   createGovernanceMetric,
   createSocialMetric,
   createSupplierEsgRecord,
+  listSupplierEsgHistory,
+  transitionSupplierEsgReview,
   getEsgState,
 } from '../repositories/esgRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
@@ -344,6 +346,27 @@ router.post('/suppliers', requirePermission('Vendors', 'assign'), validateEntry(
   } catch (error) {
     const validation = error instanceof EsgSupplierValidationError || error instanceof WorkspaceLinkValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_SUPPLIER_CREATE_FAILED', message: validation ? error.message : 'Failed to create supplier ESG record' } });
+  }
+});
+
+router.get('/suppliers/:id/history', requirePermission('Vendors', 'view'), async (req, res) => {
+  try { res.json({ data: await listSupplierEsgHistory(getWorkspaceId(req), req.params.id), error: null }); }
+  catch { res.status(500).json({ data: null, error: { code: 'ESG_SUPPLIER_HISTORY_FAILED', message: 'Failed to load Supplier ESG review history' } }); }
+});
+
+router.post('/suppliers/:id/transition', requirePermission('Vendors', 'assign'), async (req, res) => {
+  try {
+    const record = await transitionSupplierEsgReview(getWorkspaceId(req), req.params.id, req.body || {}, req.authUser!.userId);
+    if (!record) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Supplier ESG review not found in this workspace.' } });
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'Supplier ESG assessment status changed', category: 'vendor', targetType: 'esg_supplier', targetId: record.id,
+      targetName: record.supplierName, newValue: { assessmentStatus: record.assessmentStatus }, outcome: record.assessmentStatus === 'complete' ? 'success' : 'pending',
+      severity: record.supplierRiskLevel === 'critical' ? 'critical' : record.supplierRiskLevel === 'high' ? 'high' : 'medium', notes: String(req.body?.rationale || ''),
+    }));
+    return res.json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof EsgSupplierValidationError;
+    return res.status(validation ? 409 : 500).json({ data: null, error: { code: validation ? 'ESG_SUPPLIER_TRANSITION_INVALID' : 'ESG_SUPPLIER_TRANSITION_FAILED', message: validation ? error.message : 'Failed to transition Supplier ESG review' } });
   }
 });
 

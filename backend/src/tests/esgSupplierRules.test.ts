@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { EsgSupplierValidationError, normalizeSupplierEsgIntake } from '../services/esgSupplierRules.js';
+import { EsgSupplierValidationError, normalizeSupplierEsgIntake, normalizeSupplierEsgTransition } from '../services/esgSupplierRules.js';
 
 const valid = {
   vendorId: '11111111-1111-4111-8111-111111111111',
@@ -31,6 +31,40 @@ test('requires a canonical UUID and bounded scores', () => {
   assert.throws(() => normalizeSupplierEsgIntake({ ...valid, vendorId: 'vendor-elsewhere' }), /canonical supplier/);
   assert.throws(() => normalizeSupplierEsgIntake({ ...valid, supplierEsgRating: 101 }), /0 to 100/);
   assert.throws(() => normalizeSupplierEsgIntake({ ...valid, supplierCarbonScore: Number.NaN }), /0 to 100/);
+});
+
+test('supplier assessment lifecycle is forward only with reviewed rationale', () => {
+  assert.equal(normalizeSupplierEsgTransition('planned', 'in_progress', 'Assessment evidence collection has started.').status, 'in_progress');
+  assert.equal(normalizeSupplierEsgTransition('in_progress', 'complete', 'Assessment evidence and posture were reviewed.').status, 'complete');
+  assert.throws(() => normalizeSupplierEsgTransition('planned', 'complete', 'Skip review.'), /cannot move/);
+  assert.throws(() => normalizeSupplierEsgTransition('complete', 'in_progress', 'Reopen review.'), /cannot move/);
+  assert.throws(() => normalizeSupplierEsgTransition('planned', 'in_progress', 'short'), /10 and 2000/);
+});
+
+test('supplier assessment transitions are workspace locked, atomic and permission guarded', () => {
+  const repository = readFileSync('src/repositories/esgRepo.ts', 'utf8');
+  const routes = readFileSync('src/routes/esg.ts', 'utf8');
+  const start = repository.indexOf('export async function transitionSupplierEsgReview');
+  const end = repository.indexOf('export async function listEsgIncidents', start);
+  const transition = repository.slice(start, end);
+  assert.match(transition, /WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(transition, /INSERT INTO esg_supplier_events/);
+  assert.match(transition, /await client\.query\('COMMIT'\)/);
+  assert.match(routes, /router\.post\('\/suppliers\/:id\/transition', requirePermission\('Vendors', 'assign'\)/);
+  assert.match(routes, /router\.get\('\/suppliers\/:id\/history', requirePermission\('Vendors', 'view'\)/);
+});
+
+test('supplier lifecycle migration and UI preserve truthful history', () => {
+  const migration = readFileSync('sql/migrations/20261203-esg-supplier-lifecycle.sql', 'utf8');
+  const page = readFileSync('../frontend/src/pages/EsgManagement.tsx', 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS esg_supplier_events/);
+  assert.match(migration, /FOREIGN KEY \(workspace_id,supplier_esg_id\)/);
+  assert.match(migration, /previous_status='planned' AND new_status='in_progress'/);
+  assert.doesNotMatch(migration, /UPDATE\s+esg_suppliers/i);
+  assert.match(page, /Review Supplier ESG assessment/);
+  assert.match(page, /transitionSupplierEsgReview\(supplier\.id, next, rationale\)/);
+  assert.match(page, /fetchSupplierEsgHistory\(supplier\.id\)/);
+  assert.match(page, /supplierAcknowledged/);
 });
 
 test('repository derives supplier identity and name inside the workspace-scoped insert', () => {
