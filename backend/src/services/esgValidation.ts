@@ -6,13 +6,13 @@ const requiredFields: Record<string, readonly string[]> = {
   '/social-metrics': ['metricName', 'category', 'currentValue', 'targetValue', 'unit', 'owner', 'businessUnit', 'status', 'trend'],
   '/governance-metrics': ['metricName', 'category', 'currentValue', 'targetValue', 'unit', 'owner', 'status', 'trend'],
   '/risks': ['title', 'category', 'severity', 'status', 'owner', 'riskScore', 'mitigation'],
-  '/kpis': ['kpiName', 'category', 'targetValue', 'actualValue', 'variance', 'trend', 'owner', 'businessUnit', 'reportingFrequency', 'status'],
+  '/kpis': ['kpiName', 'category', 'targetValue', 'actualValue', 'trend', 'owner', 'businessUnit', 'reportingFrequency', 'status'],
   '/targets': ['targetName', 'category', 'unit', 'targetValue', 'currentValue', 'dueDate', 'owner', 'status'],
   '/suppliers': ['supplierName', 'supplierEsgRating', 'supplierCarbonScore', 'humanRightsCompliance', 'sustainabilityPractices', 'environmentalPerformance', 'assessmentStatus', 'supplierRiskLevel'],
   '/incidents': ['title', 'incidentType', 'severity', 'status', 'owner', 'linkedDomain', 'summary', 'occurredAt'],
 };
 
-const numericFields = new Set(['currentValue', 'targetValue', 'tonnesCo2e', 'intensity', 'reportingYear', 'targetTonnesCo2e', 'reductionTargetPercent', 'riskScore', 'actualValue', 'variance', 'supplierEsgRating', 'supplierCarbonScore']);
+const numericFields = new Set(['currentValue', 'targetValue', 'tonnesCo2e', 'intensity', 'reportingYear', 'targetTonnesCo2e', 'reductionTargetPercent', 'riskScore', 'actualValue', 'supplierEsgRating', 'supplierCarbonScore']);
 const dateFields = new Set(['recordedAt', 'dueDate', 'occurredAt']);
 
 export function validateEsgInput(path: string, input: EsgInput): string[] {

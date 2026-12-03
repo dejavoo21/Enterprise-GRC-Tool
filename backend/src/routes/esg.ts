@@ -21,6 +21,7 @@ import { EsgEnvironmentalValidationError } from '../services/esgEnvironmentalRul
 import { EsgCarbonValidationError } from '../services/esgCarbonRules.js';
 import { EsgMetricValidationError } from '../services/esgMetricRules.js';
 import { EsgRiskValidationError } from '../services/esgRiskRules.js';
+import { EsgPerformanceValidationError } from '../services/esgPerformanceRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -174,7 +175,8 @@ router.post('/kpis', requirePermission('Reports', 'create'), validateEntry('/kpi
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_KPI_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create ESG KPI' } });
+    const validation = error instanceof EsgPerformanceValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_KPI_CREATE_FAILED', message: validation ? error.message : 'Failed to create ESG KPI' } });
   }
 });
 
@@ -194,7 +196,8 @@ router.post('/targets', requirePermission('Reports', 'edit'), validateEntry('/ta
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_TARGET_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create ESG target' } });
+    const validation = error instanceof EsgPerformanceValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_TARGET_CREATE_FAILED', message: validation ? error.message : 'Failed to create ESG target' } });
   }
 });
 

@@ -92,7 +92,6 @@ const configurations: Record<EsgEntryKind, { title: string; fields: EntryField[]
     { name: 'category', label: 'Category', type: 'select', required: true, options: options(['environmental', 'social', 'governance', 'carbon', 'supplier', 'compliance']) },
     { name: 'targetValue', label: 'Target value', type: 'number', required: true },
     { name: 'actualValue', label: 'Actual value', type: 'number', required: true },
-    { name: 'variance', label: 'Variance', type: 'number', required: true },
     { name: 'trend', label: 'Trend', type: 'select', required: true, options: trendOptions },
     { name: 'owner', label: 'Owner', required: true },
     { name: 'businessUnit', label: 'Business unit', required: true },

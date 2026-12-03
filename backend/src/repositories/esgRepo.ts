@@ -25,6 +25,7 @@ import { normalizeCarbonIntake } from '../services/esgCarbonRules.js';
 import { normalizeGovernanceMetricIntake, normalizeSocialMetricIntake } from '../services/esgMetricRules.js';
 import { normalizeEsgRiskIntake } from '../services/esgRiskRules.js';
 import { WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
+import { normalizeEsgKpiIntake, normalizeEsgTargetIntake } from '../services/esgPerformanceRules.js';
 
 type Row = Record<string, unknown>;
 
@@ -441,25 +442,25 @@ export async function listEsgKpis(workspaceId: string) {
 }
 
 export async function createEsgKpi(workspaceId: string, input: Partial<EsgKpiRecord>) {
-  const variance = Number(input.actualValue) - Number(input.targetValue);
+  const reviewed = normalizeEsgKpiIntake(input);
   const result = await query(
     `INSERT INTO esg_kpis
      (id, workspace_id, kpi_name, category, target_value, actual_value, variance, trend, owner, business_unit, reporting_frequency, status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      RETURNING *`,
     [
-      input.id || generateId('esgkpi'),
+      generateId('esgkpi'),
       workspaceId,
-      input.kpiName,
-      input.category,
-      input.targetValue,
-      input.actualValue,
-      input.variance ?? variance,
-      input.trend,
-      input.owner,
-      input.businessUnit,
-      input.reportingFrequency,
-      input.status,
+      reviewed.kpiName,
+      reviewed.category,
+      reviewed.targetValue,
+      reviewed.actualValue,
+      reviewed.variance,
+      reviewed.trend,
+      reviewed.owner,
+      reviewed.businessUnit,
+      reviewed.reportingFrequency,
+      reviewed.status,
     ],
   );
   return mapKpi(result.rows[0] as Row);
@@ -471,22 +472,23 @@ export async function listEsgTargets(workspaceId: string) {
 }
 
 export async function createEsgTarget(workspaceId: string, input: Partial<EsgTargetRecord>) {
+  const reviewed = normalizeEsgTargetIntake(input);
   const result = await query(
     `INSERT INTO esg_targets
      (id, workspace_id, target_name, category, unit, target_value, current_value, due_date, owner, status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
     [
-      input.id || generateId('esgtgt'),
+      generateId('esgtgt'),
       workspaceId,
-      input.targetName,
-      input.category,
-      input.unit,
-      input.targetValue,
-      input.currentValue,
-      input.dueDate,
-      input.owner,
-      input.status,
+      reviewed.targetName,
+      reviewed.category,
+      reviewed.unit,
+      reviewed.targetValue,
+      reviewed.currentValue,
+      reviewed.dueDate,
+      reviewed.owner,
+      reviewed.status,
     ],
   );
   return mapTarget(result.rows[0] as Row);
