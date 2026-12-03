@@ -77,9 +77,14 @@ describe('governance applicability rules', () => {
     assert.deepEqual(redactSoaControl({ control_id: 'A.5.1', implementation_description: 'secret', evidence_ids: ['E-1'], risk_ids: ['R-1'], justification: 'Included' }), { control_id: 'A.5.1', justification: 'Included' });
   });
   it('validates SoA dry-run imports without inventing values', () => {
-    const result = validateImportRows([{ controlId: 'A.5.1', scope: 'ISMS', justification: '' }], 'soa');
+    const result = validateImportRows([{ controlId: 'A.5.1', scope: 'ISMS', documentId: 'soa-1', applicable: true, justification: '', implementationStatus: 'not_implemented' }], 'soa');
     assert.equal(result[0].valid, false);
-    assert.ok(result[0].errors.includes('Justification is required.'));
+    assert.ok(result[0].errors.some(error => /justification/i.test(error)));
+    const valid = validateImportRows([{ controlId: 'A.5.1', scope: 'ISMS', documentId: 'soa-1', applicable: 'false', justification: 'Outside the reviewed scope.', implementationStatus: 'not_applicable' }], 'soa');
+    assert.equal(valid[0].valid, true);
+    const invalid = validateImportRows([{ controlId: 'A.5.2', scope: 'ISMS', documentId: 'soa-1', applicable: 'yes', justification: 'Outside the reviewed scope.', implementationStatus: 'not_applicable' }], 'soa');
+    assert.equal(invalid[0].valid, false);
+    assert.ok(invalid[0].errors.some(error => /true or false/.test(error)));
   });
   it('requires bounded, explicit governance import batch metadata', () => {
     assert.match(validateGovernanceImportBatch({ kind: 'unknown', sourceName: 'Register', rows: [{}] }) || '', /raci or soa/);

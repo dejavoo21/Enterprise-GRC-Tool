@@ -66,6 +66,11 @@ test('approved RACI imports revalidate and normalize role assignments during app
   assert.match(source, /normalizedResponsible[\s\S]+?normalizedConsulted[\s\S]+?normalizedInformed[\s\S]+?JSON\.stringify\(normalizedResponsible\)/);
 });
 
+test('approved SoA imports preserve explicit applicability and revalidate assessments during apply', async () => {
+  const source = await readFile(repositoryUrl, 'utf8');
+  assert.match(source, /applyImportBatch[\s\S]+?normalizeSoaImportApplicability\(row\.applicable\)[\s\S]+?validateSoaControl\(input/);
+});
+
 test('external SoA export remains separately publication-gated and redacted', async () => {
   const source = await readFile(repositoryUrl, 'utf8');
   assert.match(source, /publication_status!=='approved'/);

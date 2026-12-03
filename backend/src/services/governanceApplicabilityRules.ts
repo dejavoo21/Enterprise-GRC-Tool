@@ -152,6 +152,12 @@ export function normalizeRaciImportRoles(value: unknown): unknown {
   return value;
 }
 
+export function normalizeSoaImportApplicability(value: unknown): unknown {
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return value;
+}
+
 export function validateImportRows(rows: Array<Record<string, unknown>>, kind: 'raci' | 'soa') {
   const seen = new Set<string>();
   return rows.map((row, index) => {
@@ -167,9 +173,11 @@ export function validateImportRows(rows: Array<Record<string, unknown>>, kind: '
       const validation = validateRaciAssignment({ accountable: row.accountable, responsible: normalizeRaciImportRoles(row.responsible), consulted: normalizeRaciImportRoles(row.consulted ?? []), informed: normalizeRaciImportRoles(row.informed ?? []), frameworkCode: row.frameworkCode ?? row.framework_code, frameworkVersion: row.frameworkVersion ?? row.framework_version, businessUnit: row.businessUnit ?? row.business_unit, location: row.location, controlOwner: row.controlOwner ?? row.control_owner, reviewFrequency: row.reviewFrequency ?? row.review_frequency, lastReview: row.lastReview ?? row.last_review, nextReview: row.nextReview ?? row.next_review, status: 'draft' });
       if (validation) errors.push(validation);
     }
-    if (kind === 'soa' && !String(row.documentId || row.document_id || '').trim()) errors.push('SoA document ID is required.');
-    if (kind === 'soa' && !String(row.justification || '').trim()) errors.push('Justification is required.');
-    if (kind === 'soa' && !String(row.implementationStatus || row.implementation_status || '').trim()) errors.push('Implementation status is required.');
+    if (kind === 'soa') {
+      if (!String(row.documentId || row.document_id || '').trim()) errors.push('SoA document ID is required.');
+      const validation = validateSoaControl({ applicable: normalizeSoaImportApplicability(row.applicable), justification: row.justification, implementationStatus: row.implementationStatus ?? row.implementation_status, implementationDescription: row.implementationDescription ?? row.implementation_description, controlOwner: row.controlOwner ?? row.control_owner });
+      if (validation) errors.push(validation);
+    }
     return { row: index + 1, controlId, valid: errors.length === 0, errors };
   });
 }
