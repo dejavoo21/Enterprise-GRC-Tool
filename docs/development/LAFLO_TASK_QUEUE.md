@@ -354,6 +354,14 @@ For each completed task, append or update its row with:
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 43/43 focused Governance/Continuous Assurance tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated workspace-switch/form behavior, PostgreSQL scope rejection and responsive browser verification. No source push, deployment, migration or production operation performed.
 
+### Completed Offline: Continuous Assurance Evidence Workspace Integrity
+
+- Status: implemented and offline validated in `3dc1903` (`Clear assurance evidence on workspace change`).
+- Scope: the governed Evidence picker clears prior options, search, errors and selected Evidence IDs before loading a new workspace's inventory; stale completions remain rejected.
+- Integrity: same-workspace selections are preserved, while existing result review, exception closure and server-side workspace validation remain authoritative.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 34/34 broader and 16/16 final focused Continuous Assurance/Governance/request tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated workspace-switch/modal behavior, PostgreSQL Evidence scope rejection and responsive browser verification. No source push, deployment, migration or production operation performed.
+
 ### Completed Offline: Governance Document Relationship Context Integrity
 
 - Status: implemented and offline validated in `064cabc` (`Guard document relationship context`).
