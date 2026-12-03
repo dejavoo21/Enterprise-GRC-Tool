@@ -5,7 +5,7 @@ const requiredFields: Record<string, readonly string[]> = {
   '/carbon-records': ['scope', 'sourceName', 'tonnesCo2e', 'intensity', 'reportingYear', 'targetTonnesCo2e', 'reductionTargetPercent', 'trend'],
   '/social-metrics': ['metricName', 'category', 'currentValue', 'targetValue', 'unit', 'owner', 'businessUnit', 'status', 'trend'],
   '/governance-metrics': ['metricName', 'category', 'currentValue', 'targetValue', 'unit', 'owner', 'status', 'trend'],
-  '/risks': ['title', 'category', 'severity', 'status', 'owner', 'riskScore', 'mitigation'],
+  '/risks': ['title', 'category', 'severity', 'owner', 'riskScore', 'mitigation'],
   '/kpis': ['kpiName', 'category', 'targetValue', 'actualValue', 'trend', 'owner', 'businessUnit', 'reportingFrequency', 'status'],
   '/targets': ['targetName', 'category', 'unit', 'targetValue', 'currentValue', 'dueDate', 'owner', 'status'],
   '/suppliers': ['vendorId', 'supplierEsgRating', 'supplierCarbonScore', 'humanRightsCompliance', 'sustainabilityPractices', 'environmentalPerformance', 'assessmentStatus', 'supplierRiskLevel'],

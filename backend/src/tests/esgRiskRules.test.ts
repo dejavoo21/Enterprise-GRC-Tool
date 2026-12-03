@@ -5,7 +5,7 @@ import { EsgRiskValidationError, normalizeEsgRiskIntake } from '../services/esgR
 
 const validInput = {
   title: '  Extreme weather disrupts operations  ', category: 'climate' as const, severity: 'high' as const,
-  status: 'assessed' as const, owner: '  Resilience Office  ', riskScore: 0,
+  owner: '  Resilience Office  ', riskScore: 0,
   mitigation: '  Maintain tested recovery plans and supplier alternatives.  ', linkedEnterpriseRiskId: '  RSK-100  ',
 };
 
@@ -14,16 +14,28 @@ test('ESG Risk intake normalizes reviewed facts and optional canonical link', ()
   assert.equal(normalized.title, 'Extreme weather disrupts operations');
   assert.equal(normalized.owner, 'Resilience Office');
   assert.equal(normalized.riskScore, 0);
+  assert.equal(normalized.status, 'identified');
   assert.equal(normalized.linkedEnterpriseRiskId, 'RSK-100');
   assert.equal(normalizeEsgRiskIntake({ ...validInput, linkedEnterpriseRiskId: null }).linkedEnterpriseRiskId, null);
 });
 
 test('ESG Risk intake rejects caller identity and malformed risk facts', () => {
   assert.throws(() => normalizeEsgRiskIntake({ ...validInput, id: 'ESG-RISK-1' }), EsgRiskValidationError);
+  assert.throws(() => normalizeEsgRiskIntake({ ...validInput, status: 'closed' }), /start in the identified state/);
   assert.throws(() => normalizeEsgRiskIntake({ ...validInput, category: 'privacy' as never }), /Unsupported ESG Risk category/);
   assert.throws(() => normalizeEsgRiskIntake({ ...validInput, severity: 'urgent' as never }), /Unsupported ESG Risk severity/);
   assert.throws(() => normalizeEsgRiskIntake({ ...validInput, riskScore: 101 }), /from 0 to 100/);
   assert.throws(() => normalizeEsgRiskIntake({ ...validInput, mitigation: 'x' }), /between 2 and 2000/);
+});
+
+test('browser and route do not accept a false initial lifecycle outcome', () => {
+  const modal = readFileSync('../frontend/src/components/EsgEntryModal.tsx', 'utf8');
+  const validation = readFileSync('src/services/esgValidation.ts', 'utf8');
+  const start = modal.indexOf("risk: { title: 'Add ESG risk'");
+  const end = modal.indexOf("\n  ] },", start);
+  const risk = modal.slice(start, end);
+  assert.doesNotMatch(risk, /name: 'status'/);
+  assert.match(validation, /'\/risks': \['title', 'category', 'severity', 'owner', 'riskScore', 'mitigation'\]/);
 });
 
 test('ESG Risk persistence atomically enforces the authenticated-workspace relationship', () => {

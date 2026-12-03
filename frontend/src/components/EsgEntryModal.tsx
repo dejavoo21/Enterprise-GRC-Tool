@@ -83,7 +83,6 @@ const configurations: Record<EsgEntryKind, { title: string; fields: EntryField[]
     { name: 'title', label: 'Risk title', required: true, wide: true },
     { name: 'category', label: 'Category', type: 'select', required: true, options: options(['climate', 'environmental', 'human_rights', 'labor', 'reputation', 'ethics', 'governance', 'supply_chain', 'sustainability']) },
     { name: 'severity', label: 'Severity', type: 'select', required: true, options: severityOptions },
-    { name: 'status', label: 'Status', type: 'select', required: true, options: options(['identified', 'assessed', 'mitigating', 'accepted', 'closed']) },
     { name: 'owner', label: 'Owner', required: true },
     { name: 'riskScore', label: 'Risk score', type: 'number', required: true, min: 0, max: 100 },
     { name: 'mitigation', label: 'Mitigation', type: 'textarea', required: true, wide: true },

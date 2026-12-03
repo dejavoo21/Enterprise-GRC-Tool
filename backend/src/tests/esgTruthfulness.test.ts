@@ -63,11 +63,11 @@ test('ESG reads and startup do not create schema or sample business records', ()
 
 test('ESG writes require explicit reviewed values and preserve numeric zero', () => {
   assert.deepEqual(validateEsgInput('/risks', {}), [
-    'title is required', 'category is required', 'severity is required', 'status is required',
+    'title is required', 'category is required', 'severity is required',
     'owner is required', 'riskScore is required', 'mitigation is required',
   ]);
   assert.deepEqual(validateEsgInput('/risks', {
-    title: 'Reviewed risk', category: 'climate', severity: 'low', status: 'identified',
+    title: 'Reviewed risk', category: 'climate', severity: 'low',
     owner: 'Risk owner', riskScore: 0, mitigation: 'Monitor the recorded exposure.',
   }), []);
   assert.match(validateEsgInput('/targets', {
