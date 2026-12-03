@@ -103,9 +103,12 @@ function MiniBarList({
 }
 
 export function RegulatoryChangeManagement() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
   const taskFilter = searchParams.get('task');
+  const requestedType = searchParams.get('recordType') || '';
+  const requestedId = searchParams.get('record') || '';
+  const requestedKey = requestedType && requestedId ? `${requestedType}:${requestedId}` : '';
   const [state, setState] = useState<RegulatoryWorkspaceState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -116,6 +119,7 @@ export function RegulatoryChangeManagement() {
   const stateRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
+  const pageRef = useRef<HTMLDivElement | null>(null);
   currentWorkspaceIdRef.current = currentWorkspace.id;
   const [search, setSearch] = useState('');
   const [entryKind, setEntryKind] = useState<RegulatoryEntryKind | null>(null);
@@ -196,7 +200,21 @@ export function RegulatoryChangeManagement() {
     );
   }, [search, state]);
 
-  const topChanges = useMemo(() => state?.changes.slice(0, 5) || [], [state]);
+  const requestedRequirement = useMemo(() => requestedType === 'regulation_requirement' ? state?.requirements.find((item) => item.id === requestedId) ?? null : null, [requestedId, requestedType, state]);
+  const requestedObligation = useMemo(() => requestedType === 'obligation' ? state?.obligations.find((item) => item.id === requestedId) ?? null : null, [requestedId, requestedType, state]);
+  const requestedChange = useMemo(() => requestedType === 'regulatory_change' ? state?.changes.find((item) => item.id === requestedId) ?? null : null, [requestedId, requestedType, state]);
+  const requestedRecordAvailable = Boolean(requestedRequirement || requestedObligation || requestedChange);
+  const visibleRequirements = useMemo(() => requestedRequirement
+    ? [requestedRequirement, ...filteredRequirements.filter((item) => item.id !== requestedRequirement.id)].slice(0, 14)
+    : filteredRequirements.slice(0, 14), [filteredRequirements, requestedRequirement]);
+  const visibleObligations = useMemo(() => requestedObligation
+    ? [requestedObligation, ...(state?.obligations || []).filter((item) => item.id !== requestedObligation.id)].slice(0, 10)
+    : (state?.obligations || []).slice(0, 10), [requestedObligation, state]);
+  const visibleChanges = useMemo(() => requestedChange
+    ? [requestedChange, ...(state?.changes || []).filter((item) => item.id !== requestedChange.id)].slice(0, 5)
+    : (state?.changes || []).slice(0, 5), [requestedChange, state]);
+
+  const topChanges = visibleChanges;
   const recentImpacts = useMemo(() => state?.impacts.slice(0, 4) || [], [state]);
   const topAlerts = useMemo(() => state?.alerts.slice(0, 5) || [], [state]);
   const selectedTask = useMemo(() => state?.tasks.find((task) => task.id === taskFilter) ?? null, [state, taskFilter]);
@@ -205,6 +223,45 @@ export function RegulatoryChangeManagement() {
     if (!selectedTask) return state.tasks.slice(0, 8);
     return [selectedTask, ...state.tasks.filter((task) => task.id !== selectedTask.id)].slice(0, 8);
   }, [selectedTask, state]);
+
+  const clearRequestedRecord = useCallback(() => {
+    if (!requestedKey) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('recordType');
+    next.delete('record');
+    setSearchParams(next, { replace: true });
+  }, [requestedKey, searchParams, setSearchParams]);
+
+  const openEntry = (kind: RegulatoryEntryKind) => {
+    clearRequestedRecord();
+    setEntryKind(kind);
+  };
+
+  const selectObligation = (item: RegulatoryObligation) => {
+    clearRequestedRecord();
+    setSelectedObligation(item);
+  };
+
+  const targetProps = (type: string, id: string) => ({
+    'data-regulatory-target': `${type}:${id}`,
+    tabIndex: requestedKey === `${type}:${id}` ? -1 : undefined,
+    style: requestedKey === `${type}:${id}` ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2 } : undefined,
+  });
+
+  useEffect(() => {
+    if (requestedObligation) setSelectedObligation(requestedObligation);
+    else if (requestedKey) setSelectedObligation(null);
+  }, [requestedKey, requestedObligation]);
+
+  useEffect(() => {
+    if (!requestedRecordAvailable || !requestedKey) return;
+    const frame = requestAnimationFrame(() => {
+      const target = pageRef.current?.querySelector<HTMLElement>(`[data-regulatory-target="${requestedKey}"]`);
+      target?.scrollIntoView({ block: 'center' });
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedKey, requestedRecordAvailable]);
 
   const metrics = useMemo(() => {
     if (!state) return [];
@@ -347,26 +404,32 @@ export function RegulatoryChangeManagement() {
   }
 
   return (
-    <div style={pageStyle}>
+    <div ref={pageRef} style={pageStyle}>
       <PageHeader
         title="Regulatory Change Management"
         description="Continuously track regulatory requirements, obligations, change impact, and compliance exposure across the enterprise."
         action={
           <>
             <Button variant="outline" onClick={loadState}>Refresh</Button>
-            <Button variant="secondary" onClick={() => setEntryKind('obligation')}>Add Obligation</Button>
-            <Button variant="primary" onClick={() => setEntryKind('change')}>Log Change</Button>
+            <Button variant="secondary" onClick={() => openEntry('obligation')}>Add Obligation</Button>
+            <Button variant="primary" onClick={() => openEntry('change')}>Log Change</Button>
           </>
         }
       />
 
       <SummaryMetricStrip metrics={metrics} />
 
+      {requestedKey && !requestedRecordAvailable ? (
+        <Card role="alert" style={{ padding: theme.spacing[3], borderColor: theme.colors.semantic.danger, backgroundColor: theme.colors.semantic.dangerLight }}>
+          The requested regulatory record is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.
+        </Card>
+      ) : null}
+
       <PageToolbar
         actions={
           <>
-            <Button variant="secondary" onClick={() => setEntryKind('requirement')}>Add Regulation</Button>
-            <Button variant="secondary" onClick={() => setEntryKind('task')} disabled={!state.changes.length}>Add Action</Button>
+            <Button variant="secondary" onClick={() => openEntry('requirement')}>Add Regulation</Button>
+            <Button variant="secondary" onClick={() => openEntry('task')} disabled={!state.changes.length}>Add Action</Button>
             <Button variant="primary" onClick={() => topChanges[0] && runImpact(topChanges[0])} disabled={!topChanges[0] || busyAction === topChanges[0]?.id}>
               {busyAction === topChanges[0]?.id ? 'Modelling...' : 'Generate Impact Index'}
             </Button>
@@ -377,7 +440,7 @@ export function RegulatoryChangeManagement() {
           type="search"
           placeholder="Search requirements, jurisdictions, owners"
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => { clearRequestedRecord(); setSearch(event.target.value); }}
           style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md, minWidth: 260 }}
         />
       </PageToolbar>
@@ -410,7 +473,7 @@ export function RegulatoryChangeManagement() {
           subtitle="Central register of requirements, clauses, jurisdictions, owners, and linked controls."
           action={<Badge variant="default" size="sm">{filteredRequirements.length} requirements</Badge>}
         >
-          {filteredRequirements.length === 0 ? (
+          {visibleRequirements.length === 0 ? (
             <EmptyStatePanel title="No regulatory requirements yet" description="No reviewed requirements have been recorded for this workspace." />
           ) : (
             <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
@@ -435,8 +498,8 @@ export function RegulatoryChangeManagement() {
                 </tr>
               </thead>
               <tbody>
-                {filteredRequirements.slice(0, 14).map((item) => (
-                  <tr key={item.id} style={{ borderTop: `1px solid ${theme.colors.border}` }}>
+                {visibleRequirements.map((item) => (
+                  <tr key={item.id} {...targetProps('regulation_requirement', item.id)} style={{ ...targetProps('regulation_requirement', item.id).style, borderTop: `1px solid ${theme.colors.border}` }}>
                     <td style={{ padding: `${theme.spacing[3]} 0`, fontSize: theme.typography.sizes.sm, color: theme.colors.text.main }}>
                       <div style={cellClampStyle} title={item.requirementId}>{item.requirementId}</div>
                     </td>
@@ -511,18 +574,19 @@ export function RegulatoryChangeManagement() {
               </tr>
             </thead>
             <tbody>
-              {state.obligations.slice(0, 10).map((item) => (
+              {visibleObligations.map((item) => (
                 <tr
                   key={item.id}
+                  {...targetProps('obligation', item.id)}
                   tabIndex={0}
-                  onClick={() => setSelectedObligation(item)}
+                  onClick={() => selectObligation(item)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault();
-                      setSelectedObligation(item);
+                      selectObligation(item);
                     }
                   }}
-                  style={{ borderTop: `1px solid ${theme.colors.border}`, cursor: 'pointer' }}
+                  style={{ ...targetProps('obligation', item.id).style, borderTop: `1px solid ${theme.colors.border}`, cursor: 'pointer' }}
                 >
                   <td style={{ padding: `${theme.spacing[3]} 0` }}>
                     <div style={{ display: 'grid', gap: theme.spacing[1] }}>
@@ -568,7 +632,7 @@ export function RegulatoryChangeManagement() {
         <PageSectionCard
           title={selectedObligation.title}
           subtitle="Selected regulatory obligation and its persisted control governance context."
-          action={<Button variant="ghost" onClick={() => setSelectedObligation(null)}>Close</Button>}
+          action={<Button variant="ghost" onClick={() => { clearRequestedRecord(); setSelectedObligation(null); }}>Close</Button>}
         >
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: theme.spacing[4] }}>
             <div style={{ display: 'grid', gap: theme.spacing[2], alignContent: 'start' }}>
@@ -593,7 +657,7 @@ export function RegulatoryChangeManagement() {
         <PageSectionCard title="Regulatory Change Log" subtitle="Version history, impact assessments, reviewers, and approval posture.">
           <div style={{ display: 'grid', gap: theme.spacing[3] }}>
             {topChanges.map((change) => (
-              <Card key={change.id} style={{ padding: theme.spacing[4], minWidth: 0 }}>
+              <Card key={change.id} {...targetProps('regulatory_change', change.id)} style={{ ...targetProps('regulatory_change', change.id).style, padding: theme.spacing[4], minWidth: 0 }}>
                 <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], alignItems: 'flex-start', flexWrap: 'wrap' }}>
                     <div>
