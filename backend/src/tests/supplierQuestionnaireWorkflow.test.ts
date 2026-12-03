@@ -77,6 +77,9 @@ test('questionnaire routes enforce permissions, workspace scope and audited life
   assert.ok(transitionRepository.indexOf('validateSupplierLifecycleReason') < transitionRepository.indexOf('pool.connect()'));
   assert.match(transitionRepository, /FOR UPDATE OF q/);
   assert.match(transitionRepository, /code: 'STALE_STATE'/);
+  assert.match(transitionRepository, /required_question\.is_required = true/);
+  assert.match(transitionRepository, /requiredUnansweredCount > 0/);
+  assert.doesNotMatch(transitionRepository, /completionPercentage \?\? 0\) < 100/);
   assert.match(routes, /CREATE_QUESTIONNAIRE_ERROR/);
   assert.match(routes, /CREATE_QUESTION_ERROR/);
   assert.match(routes, /invalidRelationship \|\| validationError \? 400 : 500/);

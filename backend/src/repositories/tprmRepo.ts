@@ -403,7 +403,13 @@ export async function transitionQuestionnaire(
               (SELECT COUNT(*)::int FROM vendor_questionnaire_responses r
                JOIN vendor_questionnaire_questions qq ON r.question_id = qq.id
                WHERE qq.questionnaire_id = q.id
-                 AND (NULLIF(BTRIM(r.response_text), '') IS NOT NULL OR r.response_value IS NOT NULL OR NULLIF(BTRIM(r.file_url), '') IS NOT NULL)) AS responded_count
+                 AND (NULLIF(BTRIM(r.response_text), '') IS NOT NULL OR r.response_value IS NOT NULL OR NULLIF(BTRIM(r.file_url), '') IS NOT NULL)) AS responded_count,
+              (SELECT COUNT(*)::int
+               FROM vendor_questionnaire_questions required_question
+               LEFT JOIN vendor_questionnaire_responses required_response ON required_response.question_id = required_question.id
+               WHERE required_question.questionnaire_id = q.id
+                 AND required_question.is_required = true
+                 AND NOT (NULLIF(BTRIM(required_response.response_text), '') IS NOT NULL OR required_response.response_value IS NOT NULL OR NULLIF(BTRIM(required_response.file_url), '') IS NOT NULL)) AS required_unanswered_count
        FROM vendor_questionnaires q
        LEFT JOIN vendors v ON q.vendor_id = v.id
        WHERE q.id = $1 AND q.workspace_id = $2
@@ -415,12 +421,13 @@ export async function transitionQuestionnaire(
       return null;
     }
     const current = rowToQuestionnaire(currentResult.rows[0]);
+    const requiredUnansweredCount = Number(currentResult.rows[0].required_unanswered_count || 0);
     assertQuestionnaireTransition(current.status as SupplierQuestionnaireStatus, nextStatus);
     if (nextStatus === 'sent' && (current.questionCount ?? 0) === 0) throw new Error('At least one question is required before sending a questionnaire.');
-    if (nextStatus === 'submitted' && (current.completionPercentage ?? 0) < 100) throw new Error('All questionnaire responses are required before submission.');
+    if (nextStatus === 'submitted' && requiredUnansweredCount > 0) throw new Error('All required questionnaire responses must be recorded before submission.');
     if (nextStatus === 'reviewed') {
       assertIndependentDecision(current.createdBy, actorId, 'approved');
-      if ((current.completionPercentage ?? 0) < 100) throw new Error('A questionnaire must be complete before independent review.');
+      if (requiredUnansweredCount > 0) throw new Error('All required questionnaire responses must be recorded before independent review.');
     }
     if (nextStatus === 'sent' && current.isTemplate) throw new Error('Template questionnaires cannot be sent to suppliers.');
     const result = await client.query<Record<string, unknown>>(
