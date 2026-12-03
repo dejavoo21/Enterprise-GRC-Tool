@@ -4,7 +4,7 @@ import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
 import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
-import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
+import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
@@ -641,12 +641,12 @@ export async function withdrawConsentRecord(workspaceId: string, id: string, rat
   }
 }
 export async function createDsarRecord(workspaceId: string, input: Partial<DsarRecord>) {
-  const dueDate = input.dueDate || new Date().toISOString();
+  const reviewed = normalizeDsarIntake(input);
   const result = await query(
     `INSERT INTO privacy_dsars
      (id, workspace_id, request_id, request_type, data_subject, submission_date, due_date, status, owner, evidence, completion_date, sla_compliant)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12) RETURNING *`,
-    [generateId('dsar'), workspaceId, input.requestId, input.requestType, input.dataSubject, input.submissionDate || new Date().toISOString(), dueDate, 'submitted', input.owner || '', JSON.stringify(input.evidence || []), null, isDsarWithinSla(dueDate)],
+    [generateId('dsar'), workspaceId, reviewed.requestId, reviewed.requestType, reviewed.dataSubject, reviewed.submissionDate, reviewed.dueDate, reviewed.status, reviewed.owner, JSON.stringify(reviewed.evidence), reviewed.completionDate, reviewed.slaCompliant],
   );
   return mapDsar(result.rows[0] as Row);
 }

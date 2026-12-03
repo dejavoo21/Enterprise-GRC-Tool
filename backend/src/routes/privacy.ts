@@ -33,6 +33,7 @@ import { PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
 import { PrivacyConsentValidationError } from '../services/privacyConsentRules.js';
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
+import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
@@ -320,7 +321,8 @@ router.post('/dsars', requirePermission('Users', 'edit'), async (req, res) => {
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_DSAR_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create DSAR' } });
+    const validation = error instanceof PrivacyDsarValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_DSAR_CREATE_FAILED', message: validation ? error.message : 'Failed to create DSAR' } });
   }
 });
 

@@ -1,7 +1,45 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { assertDsarLifecycleTransition, isDsarWithinSla } from '../services/privacyDsarRules.js';
+import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
+
+const validIntake = {
+  requestId: '  DSAR-2026-001  ',
+  requestType: 'access' as const,
+  dataSubject: '  subject@example.com  ',
+  submissionDate: '2026-12-03',
+  dueDate: '2027-01-03',
+  status: 'submitted' as const,
+  owner: '  Privacy Office  ',
+  evidence: [],
+};
+
+test('DSAR intake normalizes reviewed facts and derives current SLA', () => {
+  const normalized = normalizeDsarIntake(validIntake, new Date('2026-12-04T00:00:00.000Z'));
+  assert.equal(normalized.requestId, 'DSAR-2026-001');
+  assert.equal(normalized.dataSubject, 'subject@example.com');
+  assert.equal(normalized.owner, 'Privacy Office');
+  assert.equal(normalized.submissionDate, '2026-12-03T00:00:00.000Z');
+  assert.equal(normalized.dueDate, '2027-01-03T00:00:00.000Z');
+  assert.equal(normalized.status, 'submitted');
+  assert.equal(normalized.completionDate, null);
+  assert.equal(normalized.slaCompliant, true);
+  assert.deepEqual(normalized.evidence, []);
+});
+
+test('DSAR intake rejects caller-owned lifecycle, evidence, and SLA outcomes', () => {
+  assert.throws(() => normalizeDsarIntake({ ...validIntake, status: 'in_progress' }), PrivacyDsarValidationError);
+  assert.throws(() => normalizeDsarIntake({ ...validIntake, completionDate: '2026-12-04' }), /without a completion date/);
+  assert.throws(() => normalizeDsarIntake({ ...validIntake, slaCompliant: true }), /caller-assessed SLA/);
+  assert.throws(() => normalizeDsarIntake({ ...validIntake, evidence: ['EVD-1'] }), /must be empty/);
+});
+
+test('DSAR intake rejects malformed, regressing, and unbounded facts', () => {
+  assert.throws(() => normalizeDsarIntake({ ...validIntake, requestType: 'complaint' as never }), /Unsupported DSAR request type/);
+  assert.throws(() => normalizeDsarIntake({ ...validIntake, submissionDate: '03/12/2026' }), /valid ISO date/);
+  assert.throws(() => normalizeDsarIntake({ ...validIntake, dueDate: '2026-12-02' }), /cannot be before/);
+  assert.throws(() => normalizeDsarIntake({ ...validIntake, requestId: 'x' }), /between 2 and 200/);
+});
 
 test('open DSAR SLA uses an inclusive UTC due-date boundary', () => {
   assert.equal(isDsarWithinSla('2026-12-03T00:00:00.000Z', null, new Date('2026-12-03T23:59:59.999Z')), true);
@@ -19,10 +57,11 @@ test('DSAR intake owns lifecycle, completion and SLA outcomes', () => {
   const modal = readFileSync('../frontend/src/components/PrivacyRegisterModal.tsx', 'utf8');
   const create = repository.slice(repository.indexOf('export async function createDsarRecord'), repository.indexOf('export async function createPrivacyBreachRecord'));
 
-  assert.match(create, /'submitted'/);
-  assert.match(create, /isDsarWithinSla\(dueDate\)/);
+  assert.match(create, /normalizeDsarIntake\(input\)/);
+  assert.match(create, /reviewed\.slaCompliant/);
   assert.doesNotMatch(create, /input\.slaCompliant|input\.completionDate/);
   assert.match(routes, /Object\.hasOwn\(req\.body, 'slaCompliant'\)/);
+  assert.match(routes, /error instanceof PrivacyDsarValidationError/);
   assert.doesNotMatch(modal, /slaCompliant:/);
 });
 

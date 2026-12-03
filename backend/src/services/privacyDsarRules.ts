@@ -1,3 +1,33 @@
+import type { DsarRecord, DsarRequestType } from '../types/privacy.js';
+
+export class PrivacyDsarValidationError extends Error {}
+
+type DsarIntake = Pick<
+  DsarRecord,
+  'requestId' | 'requestType' | 'dataSubject' | 'submissionDate' | 'dueDate' | 'status' | 'owner' | 'evidence' | 'completionDate' | 'slaCompliant'
+>;
+
+const REQUEST_TYPES: DsarRequestType[] = ['access', 'correction', 'deletion', 'portability', 'restriction', 'objection'];
+
+function boundedText(value: unknown, label: string, min: number, max: number): string {
+  if (typeof value !== 'string') throw new PrivacyDsarValidationError(`${label} must be between ${min} and ${max} characters.`);
+  const normalized = value.trim();
+  if (normalized.length < min || normalized.length > max) {
+    throw new PrivacyDsarValidationError(`${label} must be between ${min} and ${max} characters.`);
+  }
+  return normalized;
+}
+
+function isoTimestamp(value: unknown, label: string): string {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  const pattern = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z)?$/;
+  const date = new Date(raw);
+  if (!pattern.test(raw) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw.slice(0, 10)) {
+    throw new PrivacyDsarValidationError(`${label} must be a valid ISO date or UTC timestamp.`);
+  }
+  return date.toISOString();
+}
+
 export function isDsarWithinSla(dueDate: string, completionDate?: string | null, now = new Date()): boolean {
   const due = new Date(dueDate);
   if (Number.isNaN(due.getTime())) throw new Error('A valid DSAR due date is required.');
@@ -6,6 +36,35 @@ export function isDsarWithinSla(dueDate: string, completionDate?: string | null,
   const assessedAt = completionDate ? new Date(completionDate) : now;
   if (Number.isNaN(assessedAt.getTime())) throw new Error('A valid DSAR completion date is required.');
   return assessedAt.getTime() <= due.getTime();
+}
+
+export function normalizeDsarIntake(input: Partial<DsarRecord>, now = new Date()): DsarIntake {
+  if (!REQUEST_TYPES.includes(input.requestType as DsarRequestType)) {
+    throw new PrivacyDsarValidationError('Unsupported DSAR request type.');
+  }
+  if (input.status !== 'submitted' || input.completionDate != null || input.slaCompliant !== undefined) {
+    throw new PrivacyDsarValidationError('New DSARs must begin submitted without a completion date or caller-assessed SLA outcome.');
+  }
+  if (!Array.isArray(input.evidence) || input.evidence.length > 0) {
+    throw new PrivacyDsarValidationError('New DSAR evidence must be empty until governed completion review.');
+  }
+  const submissionDate = isoTimestamp(input.submissionDate, 'Submission date');
+  const dueDate = isoTimestamp(input.dueDate, 'Due date');
+  if (new Date(dueDate).getTime() < new Date(submissionDate).getTime()) {
+    throw new PrivacyDsarValidationError('DSAR due date cannot be before the submission date.');
+  }
+  return {
+    requestId: boundedText(input.requestId, 'Request ID', 2, 200),
+    requestType: input.requestType as DsarRequestType,
+    dataSubject: boundedText(input.dataSubject, 'Data subject', 2, 320),
+    submissionDate,
+    dueDate,
+    status: 'submitted',
+    owner: boundedText(input.owner, 'DSAR owner', 2, 200),
+    evidence: [],
+    completionDate: null,
+    slaCompliant: isDsarWithinSla(dueDate, null, now),
+  };
 }
 
 export type DsarLifecycleAction = 'start' | 'complete';
