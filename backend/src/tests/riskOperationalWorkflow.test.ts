@@ -44,6 +44,12 @@ test('treatment evidence mutations reject duplicates and stale workspace context
   assert.match(panel, /const visibleChoices = matchedChoices\.slice\(0,100\)/);
   assert.match(panel, /Showing \{visibleChoices\.length\} of \{matchedChoices\.length\} matching records/);
   assert.match(panel, /visibleChoices\.map\(item=>/);
+  assert.match(panel, /const \[unlinkCandidate,setUnlinkCandidate\] = useState<Evidence\|null>\(null\)/);
+  assert.match(panel, /onClick=\{\(\)=>setUnlinkCandidate\(item\)\}/);
+  assert.match(panel, /<Modal accessibleDialog isOpen=\{Boolean\(unlinkCandidate\)\}/);
+  assert.match(panel, /The Evidence record and its review history will remain unchanged/);
+  assert.match(panel, /const candidate=unlinkCandidate;if\(candidate\)\{setUnlinkCandidate\(null\);void change\(candidate\.id,false\)/);
+  assert.doesNotMatch(panel, /onClick=\{\(\)=>void change\(item\.id,false\)\}/);
 });
 
 test('governed risk decisions reject duplicates and stale workspace context', () => {

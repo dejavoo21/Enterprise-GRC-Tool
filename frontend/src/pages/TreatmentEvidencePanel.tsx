@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiCall, API_BASE } from '../lib/api';
-import { Button } from '../components';
+import { Button, Modal } from '../components';
 
 interface Evidence { id: string; name: string; type: string; linked_at?: string; last_reviewed_at?: string | null }
 export function TreatmentEvidencePanel({ workspaceId, treatmentId }: { workspaceId?: string | null; treatmentId: string }) {
@@ -13,6 +13,7 @@ export function TreatmentEvidencePanel({ workspaceId, treatmentId }: { workspace
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [retry,setRetry] = useState(0);
+  const [unlinkCandidate,setUnlinkCandidate] = useState<Evidence|null>(null);
   const generation = useRef(0);
   const mutationSequence = useRef(0);
   const mutationLock = useRef(false);
@@ -20,7 +21,7 @@ export function TreatmentEvidencePanel({ workspaceId, treatmentId }: { workspace
     const request=++generation.current;
     mutationSequence.current += 1;
     mutationLock.current = false;
-    setLinks([]);setChoices([]);setSelected('');setSearch('');setError('');setNotice('');setLoading(true);setSaving(false);
+    setLinks([]);setChoices([]);setSelected('');setSearch('');setError('');setNotice('');setLoading(true);setSaving(false);setUnlinkCandidate(null);
     Promise.all([
       apiCall<{data:Evidence[]}>(`${API_BASE}/risk-treatments/${encodeURIComponent(treatmentId)}/evidence`),
       apiCall<{data:Evidence[]}>(`${API_BASE}/evidence`),
@@ -57,10 +58,11 @@ export function TreatmentEvidencePanel({ workspaceId, treatmentId }: { workspace
     {error && <div role="alert"><p>{error}</p><Button disabled={saving} onClick={()=>{setLoading(true);setRetry(value=>value+1);}}>Retry evidence</Button></div>}
     {notice && <p role="status">{notice}</p>}
     {!loading && !error && !links.length && <p>No evidence linked yet.</p>}
-    <ul className="rdList">{links.map(item=><li key={item.id}><strong>{item.name}</strong><span>{item.type} · {item.last_reviewed_at?`Last reviewed ${new Date(item.last_reviewed_at).toLocaleDateString()}`:'Review not recorded'}</span><Button variant="ghost" disabled={saving} onClick={()=>void change(item.id,false)} aria-label={`Unlink ${item.name}`}>Unlink</Button></li>)}</ul>
+    <ul className="rdList">{links.map(item=><li key={item.id}><strong>{item.name}</strong><span>{item.type} · {item.last_reviewed_at?`Last reviewed ${new Date(item.last_reviewed_at).toLocaleDateString()}`:'Review not recorded'}</span><Button variant="ghost" disabled={saving} onClick={()=>setUnlinkCandidate(item)} aria-label={`Review unlinking ${item.name}`}>Unlink</Button></li>)}</ul>
     <label>Search available evidence<input type="search" value={search} disabled={loading||saving||Boolean(error)} placeholder="Search by name, type or ID" onChange={event=>{setSearch(event.target.value);setSelected('');}} /></label>
     <p role="status">Showing {visibleChoices.length} of {matchedChoices.length} matching records ({availableChoices.length} available).{matchedChoices.length>visibleChoices.length?' Refine the search to narrow the list.':''}</p>
     <label>Evidence record<select aria-label="Evidence to link" value={selected} disabled={loading||saving||Boolean(error)||!visibleChoices.length} onChange={event=>setSelected(event.target.value)}><option value="">Select existing evidence</option>{visibleChoices.map(item=><option key={item.id} value={item.id}>{item.name} ({item.type})</option>)}</select></label>
     <Button disabled={!selected||saving||Boolean(error)} onClick={()=>void change(selected,true)}>{saving?'Saving...':'Link evidence'}</Button>
+    <Modal accessibleDialog isOpen={Boolean(unlinkCandidate)} title="Unlink treatment evidence" onClose={()=>{if(!saving)setUnlinkCandidate(null);}} footer={<><Button variant="ghost" disabled={saving} onClick={()=>setUnlinkCandidate(null)}>Cancel</Button><Button variant="primary" disabled={saving} onClick={()=>{const candidate=unlinkCandidate;if(candidate){setUnlinkCandidate(null);void change(candidate.id,false);}}}>{saving?'Unlinking...':'Confirm unlink'}</Button></>}><p>{unlinkCandidate?`Remove ${unlinkCandidate.name} from this treatment plan?`:''}</p><p>The Evidence record and its review history will remain unchanged. This action removes only the explicit treatment relationship and records an unlink event.</p></Modal>
   </div>;
 }
