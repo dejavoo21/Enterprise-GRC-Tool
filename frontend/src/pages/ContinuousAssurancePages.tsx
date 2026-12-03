@@ -643,7 +643,7 @@ export function ContinuousAssuranceTests() {
             <PageSectionCard title="Failed Test Queue" subtitle="Queue failed tests for retest or justified manual override.">
               <div style={{ display: 'grid', gap: theme.spacing[3] }}>
                 {tests.filter((test) => test.lastResult === 'failed').length === 0 ? (
-                  <EmptyStatePanel title="No failed tests" description="All current automated tests are passing or in warning state." />
+                  <EmptyStatePanel title="No failed tests" description={tests.length === 0 ? 'Create an active control monitor before recording or evaluating automated tests.' : 'No recorded automated test currently has a failed result.'} />
                 ) : tests.filter((test) => test.lastResult === 'failed').map((test) => (
                   <Card key={test.id} style={{ padding: theme.spacing[3] }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], alignItems: 'center' }}>
@@ -661,6 +661,7 @@ export function ContinuousAssuranceTests() {
             </PageSectionCard>
             <DataTableShell title="Automated Test Catalog" subtitle="MFA, backup, access review, evidence freshness, vendor assessment, and policy tests.">
               <div style={{ display: 'grid', gap: theme.spacing[3] }}>
+                {tests.length === 0 ? <EmptyStatePanel title="No automated tests" description="Tests are created with a control monitor. No test execution or provider result is available yet." /> : null}
                 {tests.map((test) => (
                   <Card key={test.id} style={{ padding: theme.spacing[4] }}>
                     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) auto', gap: theme.spacing[3], alignItems: 'center' }}>
@@ -849,22 +850,22 @@ export function ContinuousAssuranceAnalytics() {
       {({ state }) => (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: theme.spacing[4] }}>
           <PageSectionCard title="Controls Monitored by Framework" subtitle="Framework distribution of active monitors.">
-            <DistributionList items={state!.analytics.controlsByFramework.map((item) => ({ label: item.framework, value: item.count, tone: 'default' }))} />
+            {state!.analytics.controlsByFramework.length ? <DistributionList items={state!.analytics.controlsByFramework.map((item) => ({ label: item.framework, value: item.count, tone: 'default' }))} /> : <EmptyStatePanel title="No monitored framework coverage" description="Create an active control monitor to establish recorded framework coverage." />}
           </PageSectionCard>
           <PageSectionCard title="Pass/Fail by Control Domain" subtitle="Failures and pass volume by framework domain.">
-            <DistributionList items={state!.analytics.passFailByDomain.map((item) => ({ label: item.domain, value: item.failed, tone: item.failed > 0 ? 'danger' : 'success' }))} />
+            {state!.analytics.passFailByDomain.length ? <DistributionList items={state!.analytics.passFailByDomain.map((item) => ({ label: item.domain, value: item.failed, tone: item.failed > 0 ? 'danger' : 'success' }))} /> : <EmptyStatePanel title="No domain test results" description="Pass and fail distribution appears after monitored controls have reviewed test results." />}
           </PageSectionCard>
           <PageSectionCard title="Evidence Freshness Trend" subtitle="Trend of evidence freshness over time.">
-            <MiniTrend points={state!.analytics.evidenceFreshnessTrend} color={theme.colors.semantic.success} />
+            {state!.analytics.evidenceFreshnessTrend.length ? <MiniTrend points={state!.analytics.evidenceFreshnessTrend} color={theme.colors.semantic.success} /> : <EmptyStatePanel title="No evidence freshness history" description="No approved evidence collection provider or recorded freshness trend is available." />}
           </PageSectionCard>
           <PageSectionCard title="Connector Reliability Trend" subtitle="Connector reliability by month.">
-            <MiniTrend points={state!.analytics.connectorReliabilityTrend} color={theme.colors.primary} />
+            {state!.analytics.connectorReliabilityTrend.length ? <MiniTrend points={state!.analytics.connectorReliabilityTrend} color={theme.colors.primary} /> : <EmptyStatePanel title="No connector reliability history" description="Connector reliability is unavailable until an approved provider is configured and produces recorded results." />}
           </PageSectionCard>
           <PageSectionCard title="Top Failing Controls" subtitle="Controls with the most recurring failure pressure.">
-            <DistributionList items={state!.analytics.topFailingControls.map((item) => ({ label: item.control, value: item.count, tone: 'danger' }))} />
+            {state!.analytics.topFailingControls.length ? <DistributionList items={state!.analytics.topFailingControls.map((item) => ({ label: item.control, value: item.count, tone: 'danger' }))} /> : <EmptyStatePanel title="No recorded control failures" description="No monitored control currently has a recorded failed result." />}
           </PageSectionCard>
           <PageSectionCard title="Coverage by Business Unit" subtitle="Assurance coverage posture across key operating groups.">
-            <DistributionList items={state!.analytics.coverageByBusinessUnit.map((item) => ({ label: item.unit, value: item.coverage, tone: item.coverage < 70 ? 'warning' : 'success' }))} formatter={(value) => `${value}%`} />
+            {state!.analytics.coverageByBusinessUnit.length ? <DistributionList items={state!.analytics.coverageByBusinessUnit.map((item) => ({ label: item.unit, value: item.coverage, tone: item.coverage < 70 ? 'warning' : 'success' }))} formatter={(value) => `${value}%`} /> : <EmptyStatePanel title="No business-unit coverage" description="Business-unit assurance coverage has not been recorded for this workspace." />}
           </PageSectionCard>
         </div>
       )}

@@ -32,6 +32,12 @@ test('empty assurance coverage is reported as not assessed rather than a critica
   ]);
   assert.match(page, /overview\.scoreAvailable \? overview\.score : 'Not assessed'/);
   assert.match(page, /Assurance score not assessed/);
+  assert.match(page, /Create an active control monitor before recording or evaluating automated tests/);
+  assert.match(page, /No automated tests/);
+  assert.match(page, /No monitored framework coverage/);
+  assert.match(page, /No approved evidence collection provider or recorded freshness trend is available/);
+  assert.match(page, /No connector reliability history/);
+  assert.match(page, /No business-unit coverage/);
   assert.match(frontendService, /overview\.scoreAvailable \? overview\.score : 'Not assessed'/);
 });
 
