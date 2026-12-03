@@ -346,6 +346,14 @@ For each completed task, append or update its row with:
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 13/13 focused Governance/request tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated workspace-switch behavior, PostgreSQL retrieval and responsive browser verification. No source push, deployment, migration or production operation performed.
 
+### Completed Offline: Canonical Control Selection Workspace Integrity
+
+- Status: implemented and offline validated in `94749f7` (`Clear control selection on workspace change`).
+- Scope: the shared canonical Control selector clears the selected ID and resolved record on workspace change, preventing RACI, SoA and Continuous Assurance forms from retaining a previous workspace's Control.
+- Integrity: valid same-workspace selections remain available across transient list failures; existing server-side workspace validation remains authoritative.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 43/43 focused Governance/Continuous Assurance tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated workspace-switch/form behavior, PostgreSQL scope rejection and responsive browser verification. No source push, deployment, migration or production operation performed.
+
 ### Completed Offline: Governance Document Relationship Context Integrity
 
 - Status: implemented and offline validated in `064cabc` (`Guard document relationship context`).
