@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ActivityFeed,
   Badge,
@@ -18,6 +19,7 @@ import {
   generateBoardReportNarrative,
 } from '../lib/api';
 import { formatActivityAction, formatActivityTimestamp } from '../lib/activityLedgerUtils';
+import { resolveActivityTarget } from '../lib/activityTarget';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { theme } from '../theme';
 import type { ActivityLedgerEntry } from '../types/activityLedger';
@@ -47,6 +49,8 @@ function formatDate(value?: string | null) {
 }
 
 function ActivityCard({ activity }: { activity: ActivityLedgerEntry }) {
+  const navigate = useNavigate();
+  const activityTarget = resolveActivityTarget(activity);
   return (
     <Card style={{ padding: theme.spacing[3], minWidth: 0 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
@@ -64,6 +68,7 @@ function ActivityCard({ activity }: { activity: ActivityLedgerEntry }) {
       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>
         {formatActivityTimestamp(activity.timestamp)}
       </div>
+      {activityTarget ? <div style={{ marginTop: theme.spacing[2] }}><Button size="sm" variant="ghost" onClick={() => navigate(activityTarget.path)}>{activityTarget.label}</Button></div> : null}
     </Card>
   );
 }

@@ -10,12 +10,15 @@ test('activity surfaces preserve exact Risk Action targets', () => {
   const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
   const resolver = read('../frontend/src/lib/activityTarget.ts');
   const operations = read('../frontend/src/pages/RiskOperationalActivity.tsx');
+  const executive = read('../frontend/src/pages/ExecutiveOverview.tsx');
   assert.match(layout, /resolveActivityTarget\(entry\)/);
   assert.match(ledger, /resolveActivityTarget\(selected\)/);
   assert.match(resolver, /entry\.targetType === 'risk_action'[\s\S]*tab=tracker&record=/);
   assert.match(resolver, /'Open Risk Action'/);
   assert.match(operations, /resolveActivityTarget\(entry\)/);
   assert.match(operations, /navigate\(activityTarget\.path\)/);
+  assert.match(executive, /resolveActivityTarget\(activity\)/);
+  assert.match(executive, /navigate\(activityTarget\.path\)/);
   assert.match(resolver, /entry\.targetType === 'risk_action'[\s\S]*target\('issues', 'Open Risk Action', id \? `tab=tracker&record=\$\{id\}`/);
   assert.doesNotMatch(resolver, /entry\.targetType === 'risk_treatment'/);
 });
