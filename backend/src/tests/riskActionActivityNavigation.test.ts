@@ -22,7 +22,7 @@ test('activity surfaces preserve exact Risk Action targets', () => {
   assert.match(executive, /resolveActivityTarget\(activity\)/);
   assert.match(executive, /navigate\(activityTarget\.path\)/);
   assert.match(resolver, /entry\.targetType === 'risk_action'[\s\S]*target\('issues', 'Open Risk Action', id \? `tab=tracker&record=\$\{id\}`/);
-  assert.doesNotMatch(resolver, /entry\.targetType === 'risk_treatment'/);
+  assert.match(resolver, /entry\.targetType === 'risk_treatment'[\s\S]*Open Treatment Effectiveness/);
 });
 
 test('Risk Operations resolves exact actions from guarded workspace state', () => {

@@ -5,7 +5,9 @@ import { createAssessment, createContract, createQuestion, getQuestionsByQuestio
 
 test('TPRM questionnaire children are read and written through the authenticated workspace', async () => {
   const original = pool.query.bind(pool);
+  const originalConnect = pool.connect.bind(pool);
   const calls: Array<{ text: string; values: unknown[] }> = [];
+  const clientCalls: Array<{ text: string; values: unknown[] }> = [];
   (pool as unknown as { query: typeof pool.query }).query = (async (text: string, values: unknown[]) => {
     calls.push({ text, values });
     if (text.includes('SELECT questionnaire.status')) {
@@ -13,6 +15,13 @@ test('TPRM questionnaire children are read and written through the authenticated
     }
     return { rows: [], rowCount: 0 } as never;
   }) as typeof pool.query;
+  (pool as unknown as { connect: typeof pool.connect }).connect = (async () => ({
+    query: async (text: string, values: unknown[] = []) => {
+      clientCalls.push({ text, values });
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => undefined,
+  })) as typeof pool.connect;
   try {
     assert.deepEqual(await getQuestionsByQuestionnaireId('workspace-a', 'questionnaire-a'), []);
     await assert.rejects(createQuestion('workspace-a', {
@@ -29,12 +38,13 @@ test('TPRM questionnaire children are read and written through the authenticated
     assert.deepEqual(calls[0].values, ['workspace-a', 'questionnaire-a']);
     assert.match(calls[1].text, /workspace_id = \$12/);
     assert.equal(calls[1].values[11], 'workspace-a');
-    assert.match(calls[2].text, /questionnaire\.workspace_id = \$2/);
-    assert.deepEqual(calls[2].values, ['foreign-question', 'workspace-a']);
-    assert.match(calls[3].text, /questionnaire\.workspace_id = \$6/);
-    assert.equal(calls[3].values[5], 'workspace-a');
+    assert.equal(clientCalls[0].text, 'BEGIN');
+    assert.match(clientCalls[1].text, /questionnaire\.workspace_id = \$2/);
+    assert.deepEqual(clientCalls[1].values, ['foreign-question', 'workspace-a']);
+    assert.equal(clientCalls[2].text, 'ROLLBACK');
   } finally {
     (pool as unknown as { query: typeof pool.query }).query = original;
+    (pool as unknown as { connect: typeof pool.connect }).connect = originalConnect;
   }
 });
 

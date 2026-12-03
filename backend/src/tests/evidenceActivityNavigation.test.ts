@@ -6,11 +6,8 @@ import { resolve } from 'node:path';
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 test('activity surfaces preserve exact evidence targets', () => {
-  const layout = read('../frontend/src/layouts/MainLayout.tsx');
-  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
-  assert.match(layout, /entry\.targetType === 'evidence'[\s\S]*record=/);
-  assert.match(ledger, /entry\.targetType === 'evidence' \? `\/evidence/);
-  assert.match(ledger, /entry\.targetType === 'evidence' \? 'Open Evidence'/);
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
+  assert.match(resolver, /entry\.targetType === 'evidence'[\s\S]*target\('evidence', 'Open Evidence', id \? `record=\$\{id\}`/);
 });
 
 test('evidence register resolves only loaded workspace records and suppresses stale detail responses', () => {

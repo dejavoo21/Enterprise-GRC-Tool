@@ -6,16 +6,9 @@ import { resolve } from 'node:path';
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 test('SoA activity routes to the canonical Statement of Applicability workspace', () => {
-  const layout = read('../frontend/src/layouts/MainLayout.tsx');
-  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
 
-  assert.match(layout, /entry\.targetType === 'soa_document'\) return 'soa'/);
-  assert.match(ledger, /entry\.targetType === 'soa_document' \? `\/soa/);
-  assert.match(ledger, /\?record=\$\{encodeURIComponent\(entry\.targetId\)\}/);
-  assert.match(ledger, /Open Statement of Applicability/);
-  assert.match(ledger, /navigate\(selectedTargetPath\)/);
-  assert.match(layout, /getActivitySearch\(entry: ActivityLedgerEntry\)/);
-  assert.match(layout, /getActivitySearch\(entry\)/);
+  assert.match(resolver, /entry\.targetType === 'soa_document'[\s\S]*target\('soa', 'Open Statement of Applicability', id \? `record=\$\{id\}`/);
 });
 
 test('SoA workspace resolves an activity deep link inside the authenticated workspace', () => {
@@ -28,26 +21,20 @@ test('SoA workspace resolves an activity deep link inside the authenticated work
 });
 
 test('RACI activity opens its canonical current-workspace Control', () => {
-  const layout = read('../frontend/src/layouts/MainLayout.tsx');
-  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
   const controls = read('../frontend/src/pages/Controls.tsx');
 
-  assert.match(layout, /entry\.targetType === 'soa_document' \|\| entry\.targetType === 'control'/);
-  assert.match(ledger, /entry\.targetType === 'control' \? `\/controls/);
-  assert.match(ledger, /Open Control/);
+  assert.match(resolver, /entry\.targetType === 'control'[\s\S]*target\('controls', 'Open Control', id \? `record=\$\{id\}`/);
   assert.match(controls, /searchParams\.get\('record'\)/);
   assert.match(controls, /controls\.find\(control => control\.id === linkedRecord\)/);
   assert.match(controls, /requested Control is not available in this workspace/);
 });
 
 test('Governance document activity opens its canonical current-workspace document', () => {
-  const layout = read('../frontend/src/layouts/MainLayout.tsx');
-  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
   const documents = read('../frontend/src/pages/GovernanceDocuments.tsx');
 
-  assert.match(layout, /entry\.targetType === 'governance_document'\) return `source=/);
-  assert.match(ledger, /entry\.targetType === 'governance_document' \? `\/governance-documents/);
-  assert.match(ledger, /Open Governance Document/);
+  assert.match(resolver, /entry\.targetType === 'governance_document'[\s\S]*target\('governance-documents', 'Open Governance Document', id \? `source=\$\{id\}`/);
   assert.match(documents, /searchParams\.get\('source'\)/);
   assert.match(documents, /loadedDocuments\.find\(\(item\) => item\.id === requestedDocumentId\)/);
   assert.match(documents, /requested Governance Document is not available in this workspace/);

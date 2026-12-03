@@ -78,13 +78,9 @@ test('supplier incident destination renders a governed persisted workflow', () =
 });
 
 test('supplier incident activity opens the exact current-workspace record', () => {
-  const layout = read('../frontend/src/layouts/MainLayout.tsx');
-  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
   const page = read('../frontend/src/pages/SupplierIncidents.tsx');
-  assert.match(layout, /vendor_incident'\) return 'tprm-incidents'/);
-  assert.match(layout, /vendor_incident'\) return `incident=/);
-  assert.match(ledger, /vendor_incident'[\s\S]*`\/tprm-incidents/);
-  assert.match(ledger, /Open Supplier Incident/);
+  assert.match(resolver, /vendor_incident'[\s\S]*target\('tprm-incidents', 'Open Supplier Incident', id \? `incident=\$\{id\}`/);
   assert.match(page, /searchParams\.get\('incident'\)/);
   assert.match(page, /records\.some\(record => record\.id === incidentFilter\)/);
   assert.match(page, /requested supplier incident is not available in this workspace/);

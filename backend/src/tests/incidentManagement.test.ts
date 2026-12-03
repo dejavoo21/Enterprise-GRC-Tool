@@ -82,7 +82,7 @@ test('incident workspace is distinct from Risk Operations and has no sample reco
     readFile(path.join(root, 'frontend/src/App.tsx'), 'utf8'),
     readFile(path.join(root, 'frontend/src/components/Sidebar.tsx'), 'utf8'),
     readFile(path.join(root, 'frontend/src/pages/IncidentManagement.tsx'), 'utf8'),
-    readFile(path.join(root, 'frontend/src/layouts/MainLayout.tsx'), 'utf8'),
+    readFile(path.join(root, 'frontend/src/lib/activityTarget.ts'), 'utf8'),
     readFile(path.join(root, 'frontend/src/pages/Assets.tsx'), 'utf8'),
     readFile(path.join(root, 'frontend/src/pages/Controls.tsx'), 'utf8'),
     readFile(path.join(root, 'frontend/src/pages/Evidence.tsx'), 'utf8'),
@@ -149,7 +149,7 @@ test('incident workspace is distinct from Risk Operations and has no sample reco
   assert.match(page, /RelationshipSelector label="Existing incidents \(optional\)"/);
   assert.match(page, /type="checkbox" checked=\{selected\.includes\(option\.id\)\}/);
   assert.doesNotMatch(page, /Existing (Incident|Risk|Asset|Control|Evidence) IDs/);
-  assert.match(layout, /targetType === 'security_incident'[\s\S]*return 'incidents'/);
+  assert.match(layout, /targetType === 'security_incident'[\s\S]*target\('incidents'/);
   assert.doesNotMatch(page, /INC-00001|VUL-00001|sampleIncident|mockIncident/);
 });
 

@@ -64,13 +64,9 @@ test('subprocessor detail exposes workspace-scoped canonical activity with stale
 });
 
 test('subprocessor activity navigates to the exact current-workspace record', () => {
-  const layout = read('../frontend/src/layouts/MainLayout.tsx');
-  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
   const page = read('../frontend/src/pages/SupplierSubprocessors.tsx');
-  assert.match(layout, /entry\.targetType === 'vendor_subprocessor'\) return 'tprm-subprocessors'/);
-  assert.match(layout, /\['vendor'[^\]]*'vendor_subprocessor'[^\]]*\]\.includes\(entry\.targetType\)\) return `record=/);
-  assert.match(ledger, /entry\.targetType === 'vendor_subprocessor' \? `\/tprm-subprocessors/);
-  assert.match(ledger, /Open Subprocessor/);
+  assert.match(resolver, /entry\.targetType === 'vendor_subprocessor'[\s\S]*target\('tprm-subprocessors', 'Open Subprocessor', id \? `record=\$\{id\}`/);
   assert.match(page, /searchParams\.get\('record'\)/);
   assert.match(page, /records\.find\(record => record\.id === requestedRecord\)/);
   assert.match(page, /requested subprocessor is not available in this workspace/);

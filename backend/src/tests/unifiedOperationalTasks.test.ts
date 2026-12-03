@@ -113,7 +113,7 @@ test('workflow actions deep-link to the authoritative assignment', async () => {
   assert.match(operations, /workflows\?assignment=/);
   assert.match(operations, /Open workflow assignment/);
   assert.match(workflows, /searchParams\.get\('assignment'\)/);
-  assert.match(workflows, /useState<string\|null>\(assignmentFilter\)/);
+  assert.match(workflows, /useState<string\|null>\(assignmentFilter \|\| workflowFilter\)/);
   assert.match(workflows, /Workflow assignment unavailable/);
 });
 test('action editor locks captured fields while persistence is active', async () => {

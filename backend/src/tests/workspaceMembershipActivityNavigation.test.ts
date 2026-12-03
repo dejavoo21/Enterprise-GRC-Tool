@@ -17,7 +17,7 @@ test('workspace membership activity reuses guarded workspace navigation', () => 
   assert.match(page, /No information from another workspace was opened/);
 });
 
-test('aggregate session activity remains ledger-only without a stable record identifier', () => {
+test('aggregate session activity opens the sessions section without inventing a record identifier', () => {
   const resolver = read('frontend/src/lib/activityTarget.ts');
-  assert.doesNotMatch(resolver, /targetType === 'session'/);
+  assert.match(resolver, /targetType === 'session'.*target\('admin-security-settings', 'Open Active Sessions', 'section=sessions'\)/);
 });

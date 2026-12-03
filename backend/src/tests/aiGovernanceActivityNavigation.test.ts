@@ -6,17 +6,14 @@ import path from 'node:path';
 const root = path.resolve(__dirname, '../../..');
 
 test('AI Governance activity opens exact current-workspace records in canonical sections', async () => {
-  const layout = await readFile(path.join(root, 'frontend/src/layouts/MainLayout.tsx'), 'utf8');
-  const ledger = await readFile(path.join(root, 'frontend/src/pages/ActivityLedger.tsx'), 'utf8');
+  const resolver = await readFile(path.join(root, 'frontend/src/lib/activityTarget.ts'), 'utf8');
   const page = await readFile(path.join(root, 'frontend/src/pages/AiGovernance.tsx'), 'utf8');
 
   for (const target of ['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report']) {
-    assert.match(layout, new RegExp(`'${target}'`));
-    assert.match(ledger, new RegExp(`${target}`));
+    assert.match(resolver, new RegExp(`${target}: 'Open`));
   }
-  assert.match(layout, /recordType=\$\{encodeURIComponent\(entry\.targetType\)\}&record=/);
-  assert.match(ledger, /recordType=\$\{encodeURIComponent\(entry\.targetType\)\}&record=/);
-  assert.match(ledger, /Open AI Compliance Program/);
+  assert.match(resolver, /aiLabels\[entry\.targetType\][\s\S]*recordType=\$\{encodeURIComponent\(entry\.targetType\)\}&record=/);
+  assert.match(resolver, /Open AI Compliance Program/);
   assert.match(page, /searchParams\.get\('record'\)/);
   assert.match(page, /searchParams\.get\('recordType'\)/);
   assert.match(page, /hasAiActivityRecord\(state, routeRecordType, routeRecordId\)/);

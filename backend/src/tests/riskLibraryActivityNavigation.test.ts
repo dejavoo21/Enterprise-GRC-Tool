@@ -6,12 +6,8 @@ import { resolve } from 'node:path';
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 test('activity surfaces preserve exact Risk Library template targets', () => {
-  const layout = read('../frontend/src/layouts/MainLayout.tsx');
-  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
-  assert.match(layout, /entry\.targetType === 'risk_library_template'\) return 'risk-library'/);
-  assert.match(layout, /entry\.targetType === 'risk_library_template'[\s\S]*record=/);
-  assert.match(ledger, /entry\.targetType === 'risk_library_template' \? `\/risk-library/);
-  assert.match(ledger, /entry\.targetType === 'risk_library_template' \? 'Open Risk Library Template'/);
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
+  assert.match(resolver, /entry\.targetType === 'risk_library_template'[\s\S]*target\('risk-library', 'Open Risk Library Template', id \? `record=\$\{id\}`/);
 });
 
 test('Risk Library resolves direct targets only from guarded workspace state', () => {

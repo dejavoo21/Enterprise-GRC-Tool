@@ -6,14 +6,10 @@ import path from 'node:path';
 const root = path.resolve(__dirname, '../../..');
 
 test('asset activity opens the exact current-workspace asset record', async () => {
-  const layout = await readFile(path.join(root, 'frontend/src/layouts/MainLayout.tsx'), 'utf8');
-  const ledger = await readFile(path.join(root, 'frontend/src/pages/ActivityLedger.tsx'), 'utf8');
+  const resolver = await readFile(path.join(root, 'frontend/src/lib/activityTarget.ts'), 'utf8');
   const page = await readFile(path.join(root, 'frontend/src/pages/Assets.tsx'), 'utf8');
 
-  assert.match(layout, /entry\.targetType === 'asset'\) return 'assets'/);
-  assert.match(layout, /entry\.targetType === 'soa_document' \|\| entry\.targetType === 'control' \|\| entry\.targetType === 'asset'/);
-  assert.match(ledger, /entry\.targetType === 'asset' \? `\/assets/);
-  assert.match(ledger, /Open Asset/);
+  assert.match(resolver, /entry\.targetType === 'asset'[\s\S]*target\('assets', 'Open Asset', id \? `record=\$\{id\}`/);
   assert.match(page, /searchParams\.get\('record'\)/);
   assert.match(page, /API_BASE\}\/\$\{encodeURIComponent\(routeRecordId\)\}/);
   assert.match(page, /setRouteRecordUnavailable\(true\)/);
