@@ -136,6 +136,7 @@ export interface EsgTargetRecord {
 export interface SupplierEsgRecord {
   id: string;
   workspaceId: string;
+  vendorId: string | null;
   supplierName: string;
   supplierEsgRating: number;
   supplierCarbonScore: number;

@@ -26,6 +26,7 @@ import { normalizeGovernanceMetricIntake, normalizeSocialMetricIntake } from '..
 import { normalizeEsgRiskIntake } from '../services/esgRiskRules.js';
 import { WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 import { normalizeEsgKpiIntake, normalizeEsgTargetIntake } from '../services/esgPerformanceRules.js';
+import { normalizeSupplierEsgIntake } from '../services/esgSupplierRules.js';
 
 type Row = Record<string, unknown>;
 
@@ -190,6 +191,7 @@ function mapSupplier(row: Row): SupplierEsgRecord {
   return {
     id: String(row.id),
     workspaceId: String(row.workspace_id),
+    vendorId: row.vendor_id ? String(row.vendor_id) : null,
     supplierName: String(row.supplier_name),
     supplierEsgRating: num(row.supplier_esg_rating),
     supplierCarbonScore: num(row.supplier_carbon_score),
@@ -500,24 +502,28 @@ export async function listSupplierEsgRecords(workspaceId: string) {
 }
 
 export async function createSupplierEsgRecord(workspaceId: string, input: Partial<SupplierEsgRecord>) {
+  const reviewed = normalizeSupplierEsgIntake(input);
   const result = await query(
     `INSERT INTO esg_suppliers
-     (id, workspace_id, supplier_name, supplier_esg_rating, supplier_carbon_score, human_rights_compliance, sustainability_practices, environmental_performance, assessment_status, supplier_risk_level)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     (id, workspace_id, vendor_id, supplier_name, supplier_esg_rating, supplier_carbon_score, human_rights_compliance, sustainability_practices, environmental_performance, assessment_status, supplier_risk_level)
+     SELECT $1,$2,v.id,v.name,$4,$5,$6,$7,$8,$9,$10
+     FROM vendors v
+     WHERE v.workspace_id=$2 AND v.id=$3::uuid AND v.archived_at IS NULL
      RETURNING *`,
     [
-      input.id || generateId('esgsup'),
+      generateId('esgsup'),
       workspaceId,
-      input.supplierName,
-      input.supplierEsgRating,
-      input.supplierCarbonScore,
-      input.humanRightsCompliance,
-      input.sustainabilityPractices,
-      input.environmentalPerformance,
-      input.assessmentStatus,
-      input.supplierRiskLevel,
+      reviewed.vendorId,
+      reviewed.supplierEsgRating,
+      reviewed.supplierCarbonScore,
+      reviewed.humanRightsCompliance,
+      reviewed.sustainabilityPractices,
+      reviewed.environmentalPerformance,
+      reviewed.assessmentStatus,
+      reviewed.supplierRiskLevel,
     ],
   );
+  if (!result.rows[0]) throw new WorkspaceLinkValidationError();
   return mapSupplier(result.rows[0] as Row);
 }
 

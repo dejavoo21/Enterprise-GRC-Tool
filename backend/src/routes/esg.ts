@@ -22,6 +22,7 @@ import { EsgCarbonValidationError } from '../services/esgCarbonRules.js';
 import { EsgMetricValidationError } from '../services/esgMetricRules.js';
 import { EsgRiskValidationError } from '../services/esgRiskRules.js';
 import { EsgPerformanceValidationError } from '../services/esgPerformanceRules.js';
+import { EsgSupplierValidationError } from '../services/esgSupplierRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -217,7 +218,8 @@ router.post('/suppliers', requirePermission('Vendors', 'assign'), validateEntry(
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_SUPPLIER_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create supplier ESG record' } });
+    const validation = error instanceof EsgSupplierValidationError || error instanceof WorkspaceLinkValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_SUPPLIER_CREATE_FAILED', message: validation ? error.message : 'Failed to create supplier ESG record' } });
   }
 });
 

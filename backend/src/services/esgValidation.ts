@@ -8,7 +8,7 @@ const requiredFields: Record<string, readonly string[]> = {
   '/risks': ['title', 'category', 'severity', 'status', 'owner', 'riskScore', 'mitigation'],
   '/kpis': ['kpiName', 'category', 'targetValue', 'actualValue', 'trend', 'owner', 'businessUnit', 'reportingFrequency', 'status'],
   '/targets': ['targetName', 'category', 'unit', 'targetValue', 'currentValue', 'dueDate', 'owner', 'status'],
-  '/suppliers': ['supplierName', 'supplierEsgRating', 'supplierCarbonScore', 'humanRightsCompliance', 'sustainabilityPractices', 'environmentalPerformance', 'assessmentStatus', 'supplierRiskLevel'],
+  '/suppliers': ['vendorId', 'supplierEsgRating', 'supplierCarbonScore', 'humanRightsCompliance', 'sustainabilityPractices', 'environmentalPerformance', 'assessmentStatus', 'supplierRiskLevel'],
   '/incidents': ['title', 'incidentType', 'severity', 'status', 'owner', 'linkedDomain', 'summary', 'occurredAt'],
 };
 

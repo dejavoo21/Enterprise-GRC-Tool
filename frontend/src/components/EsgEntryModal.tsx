@@ -12,6 +12,7 @@ import {
 } from '../lib/api';
 import { Button } from './Button';
 import { EsgRiskLinkSelector } from './EsgRiskLinkSelector';
+import { EsgVendorSelector } from './EsgVendorSelector';
 import { Modal } from './Modal';
 import './EsgEntryModal.css';
 
@@ -109,7 +110,6 @@ const configurations: Record<EsgEntryKind, { title: string; fields: EntryField[]
     { name: 'status', label: 'Status', type: 'select', required: true, options: statusOptions },
   ] },
   supplier: { title: 'Add supplier ESG review', fields: [
-    { name: 'supplierName', label: 'Supplier name', required: true, wide: true },
     { name: 'supplierEsgRating', label: 'ESG rating', type: 'number', required: true, min: 0, max: 100 },
     { name: 'supplierCarbonScore', label: 'Carbon score', type: 'number', required: true, min: 0, max: 100 },
     { name: 'humanRightsCompliance', label: 'Human-rights status', type: 'select', required: true, options: statusOptions },
@@ -181,6 +181,7 @@ export function EsgEntryModal({ kind, onClose, onSaved }: { kind: EsgEntryKind |
           {field.type === 'textarea' ? <textarea id={`esg-${kind}-${field.name}`} rows={4} required={field.required} value={values[field.name] || ''} onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))} /> : field.type === 'select' ? <select id={`esg-${kind}-${field.name}`} required={field.required} value={values[field.name] || ''} onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))}><option value="">Select...</option>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : <input id={`esg-${kind}-${field.name}`} type={field.type || 'text'} required={field.required} min={field.min} max={field.max} step={field.step} value={values[field.name] || ''} onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))} />}
         </label>)}
         {kind === 'risk' ? <EsgRiskLinkSelector value={values.linkedEnterpriseRiskId || ''} onChange={(linkedEnterpriseRiskId) => setValues((current) => ({ ...current, linkedEnterpriseRiskId }))} disabled={saving} /> : null}
+        {kind === 'supplier' ? <EsgVendorSelector value={values.vendorId || ''} onChange={(vendorId) => setValues((current) => ({ ...current, vendorId }))} disabled={saving} /> : null}
       </fieldset>
       {error ? <div className="esgEntryError" role="alert">{error}</div> : null}
       <div className="esgEntryActions"><Button type="button" variant="secondary" disabled={saving} onClick={requestClose}>Cancel</Button><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Saving...' : 'Save reviewed record'}</Button></div>
