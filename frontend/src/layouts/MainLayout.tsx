@@ -113,6 +113,7 @@ function isBusinessActivity(entry: ActivityLedgerEntry) {
 function getActivityRouteKey(entry: ActivityLedgerEntry) {
   if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') return 'incidents';
   if (entry.targetType === 'soa_document') return 'soa';
+  if (entry.targetType === 'vendor') return 'vendors';
   if (entry.targetType === 'vendor_subprocessor') return 'tprm-subprocessors';
   if (entry.targetType === 'vendor_assessment') return 'tprm-assessments';
   if (entry.targetType === 'vendor_contract') return 'tprm-contracts';
@@ -153,7 +154,7 @@ function getActivitySearch(entry: ActivityLedgerEntry) {
   if (!entry.targetId) return undefined;
   if (entry.targetType === 'soa_document' || entry.targetType === 'control') return `record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'governance_document') return `source=${encodeURIComponent(entry.targetId)}`;
-  if (['vendor_subprocessor', 'vendor_assessment', 'vendor_contract', 'vendor_questionnaire'].includes(entry.targetType)) return `record=${encodeURIComponent(entry.targetId)}`;
+  if (['vendor', 'vendor_subprocessor', 'vendor_assessment', 'vendor_contract', 'vendor_questionnaire'].includes(entry.targetType)) return `record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'vendor_incident') return `incident=${encodeURIComponent(entry.targetId)}`;
   return undefined;
 }
