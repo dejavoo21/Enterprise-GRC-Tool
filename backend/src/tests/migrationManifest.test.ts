@@ -63,8 +63,13 @@ test('control, governance document, and training links are owned by a schema-onl
   assert.match(links, /CREATE TABLE IF NOT EXISTS control_training_courses/i);
   assert.match(links, /CREATE TABLE IF NOT EXISTS governance_document_training_courses/i);
   assert.match(links, /uq_governance_documents_id_workspace[\s\S]*governance_documents \(id, workspace_id\)/i);
-  assert.equal((links.match(/FOREIGN KEY \(control_id, workspace_id\)/gi) ?? []).length, 2);
-  assert.equal((links.match(/FOREIGN KEY \(document_id, workspace_id\)/gi) ?? []).length, 2);
+  assert.match(links, /ALTER TABLE control_governance_documents[\s\S]*ADD CONSTRAINT fk_control_gov_docs_control_workspace/i);
+  assert.match(links, /ALTER TABLE control_governance_documents[\s\S]*ADD CONSTRAINT fk_control_gov_docs_document_workspace/i);
+  assert.match(links, /ALTER TABLE control_training_courses[\s\S]*ADD CONSTRAINT fk_control_training_control_workspace/i);
+  assert.match(links, /ALTER TABLE governance_document_training_courses[\s\S]*ADD CONSTRAINT fk_gov_doc_training_document_workspace/i);
+  assert.match(links, /ADD CONSTRAINT chk_control_gov_docs_relation/i);
+  assert.match(links, /ADD CONSTRAINT chk_control_training_relation/i);
+  assert.match(links, /ADD CONSTRAINT chk_gov_doc_training_relation/i);
   assert.match(links, /REFERENCES controls\(id, workspace_id\)/i);
   assert.match(links, /REFERENCES governance_documents\(id, workspace_id\)/i);
   assert.match(links, /course_id TEXT NOT NULL REFERENCES training_courses\(id\)/i);

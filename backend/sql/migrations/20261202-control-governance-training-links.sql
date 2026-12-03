@@ -7,14 +7,50 @@ CREATE TABLE IF NOT EXISTS control_governance_documents (
   control_id TEXT NOT NULL,
   document_id TEXT NOT NULL,
   relation_type TEXT NOT NULL DEFAULT 'supports'
-    CHECK (relation_type IN ('supports', 'implements', 'references')),
+    CONSTRAINT chk_control_gov_docs_relation
+      CHECK (relation_type IN ('supports', 'implements', 'references')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (workspace_id, control_id, document_id),
-  FOREIGN KEY (control_id, workspace_id)
+  CONSTRAINT fk_control_gov_docs_control_workspace
+    FOREIGN KEY (control_id, workspace_id)
     REFERENCES controls(id, workspace_id) ON DELETE CASCADE,
-  FOREIGN KEY (document_id, workspace_id)
+  CONSTRAINT fk_control_gov_docs_document_workspace
+    FOREIGN KEY (document_id, workspace_id)
     REFERENCES governance_documents(id, workspace_id) ON DELETE CASCADE
 );
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'control_governance_documents'::regclass
+      AND conname = 'chk_control_gov_docs_relation'
+  ) THEN
+    ALTER TABLE control_governance_documents
+      ADD CONSTRAINT chk_control_gov_docs_relation
+      CHECK (relation_type IN ('supports', 'implements', 'references'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'control_governance_documents'::regclass
+      AND conname = 'fk_control_gov_docs_control_workspace'
+  ) THEN
+    ALTER TABLE control_governance_documents
+      ADD CONSTRAINT fk_control_gov_docs_control_workspace
+      FOREIGN KEY (control_id, workspace_id)
+      REFERENCES controls(id, workspace_id) ON DELETE CASCADE;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'control_governance_documents'::regclass
+      AND conname = 'fk_control_gov_docs_document_workspace'
+  ) THEN
+    ALTER TABLE control_governance_documents
+      ADD CONSTRAINT fk_control_gov_docs_document_workspace
+      FOREIGN KEY (document_id, workspace_id)
+      REFERENCES governance_documents(id, workspace_id) ON DELETE CASCADE;
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_control_gov_docs_workspace_control
   ON control_governance_documents (workspace_id, control_id);
@@ -27,12 +63,37 @@ CREATE TABLE IF NOT EXISTS control_training_courses (
   control_id TEXT NOT NULL,
   course_id TEXT NOT NULL REFERENCES training_courses(id) ON DELETE CASCADE,
   relation_type TEXT NOT NULL DEFAULT 'reinforces'
-    CHECK (relation_type IN ('reinforces', 'introduces', 'advanced')),
+    CONSTRAINT chk_control_training_relation
+      CHECK (relation_type IN ('reinforces', 'introduces', 'advanced')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (workspace_id, control_id, course_id),
-  FOREIGN KEY (control_id, workspace_id)
+  CONSTRAINT fk_control_training_control_workspace
+    FOREIGN KEY (control_id, workspace_id)
     REFERENCES controls(id, workspace_id) ON DELETE CASCADE
 );
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'control_training_courses'::regclass
+      AND conname = 'chk_control_training_relation'
+  ) THEN
+    ALTER TABLE control_training_courses
+      ADD CONSTRAINT chk_control_training_relation
+      CHECK (relation_type IN ('reinforces', 'introduces', 'advanced'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'control_training_courses'::regclass
+      AND conname = 'fk_control_training_control_workspace'
+  ) THEN
+    ALTER TABLE control_training_courses
+      ADD CONSTRAINT fk_control_training_control_workspace
+      FOREIGN KEY (control_id, workspace_id)
+      REFERENCES controls(id, workspace_id) ON DELETE CASCADE;
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_control_training_workspace_control
   ON control_training_courses (workspace_id, control_id);
@@ -45,12 +106,37 @@ CREATE TABLE IF NOT EXISTS governance_document_training_courses (
   document_id TEXT NOT NULL,
   course_id TEXT NOT NULL REFERENCES training_courses(id) ON DELETE CASCADE,
   relation_type TEXT NOT NULL DEFAULT 'enforces'
-    CHECK (relation_type IN ('enforces', 'explains')),
+    CONSTRAINT chk_gov_doc_training_relation
+      CHECK (relation_type IN ('enforces', 'explains')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (workspace_id, document_id, course_id),
-  FOREIGN KEY (document_id, workspace_id)
+  CONSTRAINT fk_gov_doc_training_document_workspace
+    FOREIGN KEY (document_id, workspace_id)
     REFERENCES governance_documents(id, workspace_id) ON DELETE CASCADE
 );
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'governance_document_training_courses'::regclass
+      AND conname = 'chk_gov_doc_training_relation'
+  ) THEN
+    ALTER TABLE governance_document_training_courses
+      ADD CONSTRAINT chk_gov_doc_training_relation
+      CHECK (relation_type IN ('enforces', 'explains'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'governance_document_training_courses'::regclass
+      AND conname = 'fk_gov_doc_training_document_workspace'
+  ) THEN
+    ALTER TABLE governance_document_training_courses
+      ADD CONSTRAINT fk_gov_doc_training_document_workspace
+      FOREIGN KEY (document_id, workspace_id)
+      REFERENCES governance_documents(id, workspace_id) ON DELETE CASCADE;
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_gov_doc_training_workspace_document
   ON governance_document_training_courses (workspace_id, document_id);
