@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft } from '../services/governanceApplicabilityRules.js';
+import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateGovernanceScope, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft } from '../services/governanceApplicabilityRules.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -19,6 +19,13 @@ describe('governance applicability rules', () => {
     assert.match(validateSoaDraft({ frameworkCode: 'ISO27001', frameworkVersion: '2022', scopeName: ' ' }) || '', /Scope name/);
     assert.match(validateSoaDraft({ frameworkCode: 'ISO27001', frameworkVersion: '2022', scopeName: 'ISMS', changeJustification: {} }) || '', /must be text/);
     assert.equal(validateSoaDraft({ frameworkCode: ' ISO27001 ', frameworkVersion: ' 2022 ', scopeName: ' ISMS ' }), null);
+  });
+  it('requires bounded governance scope metadata', () => {
+    assert.match(validateGovernanceScope({ name: ' ' }) || '', /Scope name/);
+    assert.match(validateGovernanceScope({ name: 'ISMS', businessUnit: {} }) || '', /must be text/);
+    assert.match(validateGovernanceScope({ name: 'ISMS', location: 'x'.repeat(201) }) || '', /200/);
+    assert.match(validateGovernanceScope({ name: 'ISMS', description: 'x'.repeat(2001) }) || '', /2000/);
+    assert.equal(validateGovernanceScope({ name: ' ISMS ', businessUnit: ' Security ', location: ' London ' }), null);
   });
   it('separates scope assignments and detects duplicate import rows', () => {
     const result = validateImportRows([{ controlId: 'A.5.1', scope: 'London', accountable: 'CISO', responsible:['Security'] }, { controlId: 'A.5.1', scope: 'Paris', accountable: 'CISO', responsible:['Security'] }, { controlId: 'A.5.1', scope: 'London', accountable: 'CISO', responsible:['Security'] }], 'raci');

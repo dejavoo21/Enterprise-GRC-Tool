@@ -31,6 +31,22 @@ export function validateSoaDraft(input: { frameworkCode?: unknown; frameworkVers
   return null;
 }
 
+export function validateGovernanceScope(input: { name?: unknown; businessUnit?: unknown; location?: unknown; description?: unknown }) {
+  const fields = [
+    ['Scope name', input.name, 200, true],
+    ['Business unit', input.businessUnit, 200, false],
+    ['Location', input.location, 200, false],
+    ['Description', input.description, 2000, false],
+  ] as const;
+  for (const [label, raw, maximum, required] of fields) {
+    if (raw !== undefined && raw !== null && typeof raw !== 'string') return `${label} must be text.`;
+    const value = typeof raw === 'string' ? raw.trim() : '';
+    if (required && !value) return `${label} is required.`;
+    if (value.length > maximum) return `${label} must be ${maximum} characters or fewer.`;
+  }
+  return null;
+}
+
 export function validateSoaControl(input: { applicable: boolean; justification?: string | null; implementationStatus?: ImplementationStatus; implementationDescription?: string | null }) {
   if (!input.justification?.trim()) return 'Applicability justification is required.';
   if (!input.applicable && input.implementationStatus && input.implementationStatus !== 'not_applicable') return 'Excluded controls must use the not_applicable implementation status.';

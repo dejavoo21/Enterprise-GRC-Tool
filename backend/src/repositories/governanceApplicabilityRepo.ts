@@ -1,5 +1,5 @@
 import { generateId, pool, query } from '../db.js';
-import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft, type RaciStatus, type SoaStatus } from '../services/governanceApplicabilityRules.js';
+import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateGovernanceScope, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft, type RaciStatus, type SoaStatus } from '../services/governanceApplicabilityRules.js';
 
 export type RaciInput = { controlId:string; scopeId?:string|null; frameworkCode?:string; frameworkVersion?:string; businessUnit?:string; location?:string; responsible?:string[]; accountable?:string; consulted?:string[]; informed?:string[]; controlOwner?:string; reviewFrequency?:string; lastReview?:string; nextReview?:string };
 export type SoaInput = { frameworkCode:string; frameworkVersion:string; scopeId?:string|null; scopeName:string; changeJustification?:string };
@@ -20,8 +20,9 @@ async function assertRelatedRecords(workspaceId:string,input:{riskIds?:string[];
 
 export async function listScopes(workspaceId:string) { return (await query(`SELECT * FROM governance_scopes WHERE workspace_id=$1 ORDER BY name`,[workspaceId])).rows; }
 export async function createScope(workspaceId:string, actor:string, input:{name:string;businessUnit?:string;location?:string;description?:string}) {
+  const validation=validateGovernanceScope(input);if(validation)throw new Error(validation);
   const id=generateId('gscope');
-  return (await query(`INSERT INTO governance_scopes(id,workspace_id,name,business_unit,location,description,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[id,workspaceId,input.name,input.businessUnit||null,input.location||null,input.description||null,actor])).rows[0];
+  return (await query(`INSERT INTO governance_scopes(id,workspace_id,name,business_unit,location,description,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[id,workspaceId,input.name.trim(),input.businessUnit?.trim()||null,input.location?.trim()||null,input.description?.trim()||null,actor])).rows[0];
 }
 
 export async function listRaci(workspaceId:string, filters:{framework?:string;scopeId?:string;location?:string;owner?:string;missing?:string}={}) {
