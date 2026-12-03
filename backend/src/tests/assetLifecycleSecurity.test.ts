@@ -86,6 +86,15 @@ test('asset mutations synchronously lock captured values during persistence', ()
   assert.equal((page.match(/role="alert"/g) || []).length, 6);
 });
 
+test('asset bulk updates require a selection and at least one reviewed change', () => {
+  const page = read('../frontend/src/pages/Assets.tsx');
+  assert.match(page, /if \(selectedCount === 0\) \{\s*setSubmitError\('Select at least one asset before applying a bulk update\.'\)/);
+  assert.match(page, /if \(!Object\.values\(formData\)\.some/);
+  assert.match(page, /disabled=\{submitting \|\| selectedCount === 0 \|\| !Object\.values\(formData\)\.some/);
+  assert.match(page, /if \(selectedIds\.length === 0\) throw new Error\('Select at least one asset before applying a bulk update\.'\)/);
+  assert.doesNotMatch(page, /title="No assets in the register yet"[\s\S]*?onClick=\{\(\) => setIsBulkModalOpen\(true\)\}>Bulk Update<\/Button>[\s\S]*?\) : \(/);
+});
+
 test('asset register refresh uses stable selection identity and restores route search', () => {
   const page = read('../frontend/src/pages/Assets.tsx');
   assert.match(page, /const selectedAssetId = selectedAsset\?\.asset\.id;/);

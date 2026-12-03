@@ -265,6 +265,14 @@ function BulkUpdateModal({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitLock.current) return;
+    if (selectedCount === 0) {
+      setSubmitError('Select at least one asset before applying a bulk update.');
+      return;
+    }
+    if (!Object.values(formData).some((value) => value !== undefined && value !== '')) {
+      setSubmitError('Enter at least one ownership, lifecycle, classification, or location change.');
+      return;
+    }
     const submission = ++submitSequence.current;
     const reviewedPayload = { ...formData };
     submitLock.current = true;
@@ -305,7 +313,7 @@ function BulkUpdateModal({
           {submitError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{submitError}</div> : null}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[3] }}>
             <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={submitting}>{submitting ? 'Updating...' : 'Apply Changes'}</Button>
+            <Button type="submit" variant="primary" disabled={submitting || selectedCount === 0 || !Object.values(formData).some((value) => value !== undefined && value !== '')}>{submitting ? 'Updating...' : 'Apply Changes'}</Button>
           </div>
           </fieldset>
         </form>
@@ -594,6 +602,8 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const bulkUpdate = async (payload: Omit<BulkAssetUpdateInput, 'assetIds'>) => {
+    if (selectedIds.length === 0) throw new Error('Select at least one asset before applying a bulk update.');
+    if (!Object.values(payload).some((value) => value !== undefined && value !== '')) throw new Error('Enter at least one bulk update change.');
     await apiCall<ApiResponse<Asset[]>>(`${API_BASE}/bulk`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -773,10 +783,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
           title="No assets in the register yet"
           description="Start with manual entry or use the bulk update flow later for imported records. QR, barcode, reviews, and compliance mappings become available as soon as the first asset exists."
           actions={
-            <>
-              <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>Add Asset</Button>
-              <Button variant="outline" onClick={() => setIsBulkModalOpen(true)}>Bulk Update</Button>
-            </>
+            <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>Add Asset</Button>
           }
         />
       ) : (
