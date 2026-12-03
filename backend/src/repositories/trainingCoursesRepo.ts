@@ -424,6 +424,9 @@ export async function createTrainingAssignment(
     );
     if (!course.rows[0]) throw Object.assign(new Error('Training course is not available in this workspace.'), { code: 'INVALID_COURSE' });
 
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `training-assignment:${workspaceId}:${input.courseId}:${input.userId}`,
+    ]);
     const duplicate = await client.query(
       `SELECT id FROM training_assignments
        WHERE workspace_id = $1 AND course_id = $2 AND user_id = $3
