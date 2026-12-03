@@ -77,6 +77,8 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (aiLabels[entry.targetType]) return target('ai-governance', aiLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (privacyLabels[entry.targetType]) return target('privacy-data-governance', privacyLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (businessContinuityLabels[entry.targetType]) return target('business-continuity', businessContinuityLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
+  if (entry.targetType === 'audit_action') return target('audit-readiness', 'Open Audit Corrective Action', id ? `action=${id}` : undefined);
+  if (entry.targetType === 'audit_evidence_request') return target('audit-readiness', 'Open Audit Evidence Request', id ? `request=${id}` : undefined);
   if (entry.targetType === 'governance_document') return target('governance-documents', 'Open Governance Document', id ? `source=${id}` : undefined);
   if (entry.targetType === 'vendor') return target('vendors', 'Open Supplier', id ? `record=${id}` : undefined);
   if (entry.targetType === 'vendor_subprocessor') return target('tprm-subprocessors', 'Open Subprocessor', id ? `record=${id}` : undefined);
