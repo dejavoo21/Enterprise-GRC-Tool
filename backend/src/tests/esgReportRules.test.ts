@@ -39,3 +39,12 @@ test('repository owns identity, title, status and generation time', () => {
   assert.match(source, /generateId\('esgrpt'\)/);
   assert.doesNotMatch(source, /input\.(title|status|generatedAt)/);
 });
+
+test('ESG snapshots hand governed reporting off to the canonical Reporting Center', () => {
+  const page = readFileSync('../frontend/src/pages/EsgManagement.tsx', 'utf8');
+  assert.match(page, /Governed approval, scheduling and distribution remain in the canonical Reporting Center/);
+  assert.match(page, /onClick=\{\(\) => navigate\('\/reports'\)\}[^>]*>Open Reporting Center/);
+  assert.match(page, /Internal ESG snapshot only\. This record does not prove review, approval or distribution/);
+  assert.match(page, /report\.status === 'generated' \? 'Generated snapshot' : 'Legacy status unverified'/);
+  assert.doesNotMatch(page, /report\.status === 'approved' \? 'success'/);
+});

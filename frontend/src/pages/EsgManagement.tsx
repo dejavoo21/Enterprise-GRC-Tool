@@ -1080,7 +1080,7 @@ export function EsgManagement() {
 
             <PageSectionCard
               title="ESG Reporting & Maturity"
-              subtitle="Generate internal reporting snapshots. Maturity reflects only the latest governed assessment."
+              subtitle="Generate factual internal snapshots. Governed approval, scheduling and distribution remain in the canonical Reporting Center."
               action={<Badge variant="default" size="sm">{stateData.maturity.level}</Badge>}
             >
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', marginBottom: theme.spacing[3] }}>
@@ -1088,6 +1088,7 @@ export function EsgManagement() {
                 <Button variant="outline" onClick={() => void handleAction('report-issb', async () => { await generateReport('issb_report'); })} disabled={Boolean(working)}>ISSB Report</Button>
                 <Button variant="outline" onClick={() => void handleAction('report-gri', async () => { await generateReport('gri_report'); })} disabled={Boolean(working)}>GRI Report</Button>
                 <Button variant="outline" onClick={() => void handleAction('report-supplier', async () => { await generateReport('supplier_esg_report'); })} disabled={Boolean(working)}>Supplier ESG Report</Button>
+                <Button variant="outline" onClick={() => navigate('/reports')} disabled={Boolean(working)}>Open Reporting Center</Button>
                 <Button variant="outline" onClick={() => setMaturityReviewOpen(true)} disabled={Boolean(working)}>Record maturity assessment</Button>
               </div>
               <Card
@@ -1117,8 +1118,9 @@ export function EsgManagement() {
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{report.title}</div>
                         <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{report.generatedBy} · {formatDate(report.generatedAt)}</div>
+                        <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Internal ESG snapshot only. This record does not prove review, approval or distribution.</div>
                       </div>
-                      <Badge variant={report.status === 'approved' ? 'success' : 'default'} size="sm">{report.status}</Badge>
+                      <Badge variant="default" size="sm">{report.status === 'generated' ? 'Generated snapshot' : 'Legacy status unverified'}</Badge>
                     </div>
                   </Card>
                 ))}
