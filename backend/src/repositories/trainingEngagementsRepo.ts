@@ -30,6 +30,26 @@ function rowToEngagement(row: any): TrainingEngagement {
   };
 }
 
+function normalizePricingModelId(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string') {
+    throw Object.assign(new Error('Pricing model ID must be text.'), { code: 'INVALID_PRICING_MODEL' });
+  }
+  const id = value.trim();
+  if (!id || id.length > 200) {
+    throw Object.assign(new Error('Pricing model ID must contain 1 to 200 characters.'), { code: 'INVALID_PRICING_MODEL' });
+  }
+  return id;
+}
+
+async function assertPricingModelExists(client: PoolClient, pricingModelId: string | null): Promise<void> {
+  if (!pricingModelId) return;
+  const result = await client.query('SELECT id FROM pricing_models WHERE id=$1', [pricingModelId]);
+  if (!result.rowCount) {
+    throw Object.assign(new Error('Pricing model is unavailable.'), { code: 'INVALID_PRICING_MODEL' });
+  }
+}
+
 export async function getTrainingEngagements(workspaceId: string, filters?: EngagementFilter): Promise<TrainingEngagement[]> {
   try {
     let whereClause = 'te.workspace_id = $1';
@@ -80,6 +100,8 @@ export async function createTrainingEngagement(workspaceId: string, input: Creat
   try {
     await client.query('BEGIN');
     const id = `ENG-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+    const pricingModelId = normalizePricingModelId(input.pricingModelId);
+    await assertPricingModelExists(client, pricingModelId);
 
     const result = await client.query<any>(
       `INSERT INTO training_engagements (
@@ -94,7 +116,7 @@ export async function createTrainingEngagement(workspaceId: string, input: Creat
         input.clientName || null,
         input.engagementType,
         input.status || 'draft',
-        input.pricingModelId || null,
+        pricingModelId,
         input.estimatedUsers || null,
         input.startDate || null,
         input.endDate || null,
@@ -125,7 +147,18 @@ export async function updateTrainingEngagement(
   id: string,
   input: Partial<CreateTrainingEngagementInput>
 ): Promise<TrainingEngagement | null> {
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
+    const current = await client.query<any>(
+      'SELECT * FROM training_engagements WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, id],
+    );
+    if (!current.rowCount) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
     const updates: string[] = [];
     const params: any[] = [id, workspaceId];
     let paramIndex = 3;
@@ -146,8 +179,10 @@ export async function updateTrainingEngagement(
       paramIndex++;
     }
     if (input.pricingModelId !== undefined) {
+      const pricingModelId = normalizePricingModelId(input.pricingModelId);
+      await assertPricingModelExists(client, pricingModelId);
       updates.push(`pricing_model_id = $${paramIndex}`);
-      params.push(input.pricingModelId || null);
+      params.push(pricingModelId);
       paramIndex++;
     }
     if (input.estimatedUsers !== undefined) {
@@ -181,19 +216,25 @@ export async function updateTrainingEngagement(
       paramIndex++;
     }
 
-    if (updates.length === 0) return getTrainingEngagementById(workspaceId, id);
+    if (updates.length === 0) {
+      await client.query('COMMIT');
+      return rowToEngagement(current.rows[0]);
+    }
 
     updates.push(`updated_at = NOW()`);
 
-    const result = await query<any>(
+    const result = await client.query<any>(
       `UPDATE training_engagements SET ${updates.join(', ')} WHERE id = $1 AND workspace_id = $2 RETURNING *`,
       params
     );
-
+    await client.query('COMMIT');
     return result.rows.length > 0 ? rowToEngagement(result.rows[0]) : null;
   } catch (error) {
+    await client.query('ROLLBACK');
     console.error('Error updating training engagement:', error);
     throw error;
+  } finally {
+    client.release();
   }
 }
 

@@ -192,6 +192,9 @@ router.post('/', requirePermission('Training', 'create'), async (req, res) => {
 
     res.status(201).json(response);
   } catch (error) {
+    if ((error as { code?: string }).code === 'INVALID_PRICING_MODEL') {
+      return res.status(400).json({ data: null, error: { code: 'INVALID_PRICING_MODEL', message: (error as Error).message } });
+    }
     const response: ApiResponse<null> = {
       data: null,
       error: {
@@ -266,6 +269,9 @@ router.patch('/:id', requirePermission('Training', 'edit'), async (req, res) => 
 
     res.json(response);
   } catch (error) {
+    if ((error as { code?: string }).code === 'INVALID_PRICING_MODEL') {
+      return res.status(400).json({ data: null, error: { code: 'INVALID_PRICING_MODEL', message: (error as Error).message } });
+    }
     const response: ApiResponse<null> = {
       data: null,
       error: {
