@@ -263,7 +263,7 @@ For each completed task, append or update its row with:
 
 - Status: implemented and offline validated in `38bacff` (`Deep link passkey activity`).
 - Scope: canonical `passkey` activity opens Authentication settings and focuses the exact credential when it belongs to the authenticated account. Removed and other-user targets are reported unavailable without exposing metadata; manual add/remove actions clear stale route intent.
-- Truthfulness: aggregate `session` activity remains read-only ledger history because its recorded target does not identify a stable individual session record.
+- Truthfulness: aggregate `session` activity does not claim an individual record; the later `2c53342` correction provides a safe aggregate Active Sessions destination.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 6/6 focused Administration/passkey tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated browser/WebAuthn and focus acceptance, other-user target rejection, remove-flow behavior and responsive visual verification. No source push, deployment, migration or production operation performed.
 
@@ -287,7 +287,7 @@ For each completed task, append or update its row with:
 
 - Status: implemented and offline validated in `6ec6418` (`Link workspace membership activity`).
 - Scope: canonical `workspace_membership` security activity opens the existing Workspace Inventory on the recorded workspace ID. The guarded accessible-workspace collection determines whether the record can be focused or must be reported unavailable without metadata disclosure.
-- Truthfulness: aggregate `session` activity remains ledger-only because emitted session failures and revocations do not carry a stable individual session ID.
+- Truthfulness: emitted session failures and revocations still carry no stable individual session ID; `2c53342` safely routes them only to the aggregate Active Sessions section.
 - Validation: frontend production build PASS (247 modules); scoped frontend ESLint PASS; 3/3 focused Workspace activity tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated re-login/navigation, removed-membership behavior, PostgreSQL activity retrieval and responsive visual verification. No source push, deployment, migration or production operation performed.
 
@@ -303,6 +303,14 @@ For each completed task, append or update its row with:
 
 - Status: implemented and offline validated in `6d05c8f` (`Guard activity target coverage`).
 - Scope: a server-free contract scans route/middleware activity emitters and fails when a statically emitted canonical target lacks a shared resolver destination. Explicit ledger-only targets must remain emitted and separately justified.
-- Current invariant: every static emitted target is actionable except aggregate `session`; all five session emitters are verified to omit a stable `targetId`. Dynamic target families remain covered by their focused module tests.
+- Current invariant: every static emitted target is actionable. Aggregate `session` activity resolves only to the Active Sessions section, and all five session emitters remain verified to omit a stable `targetId`. Dynamic target families remain covered by their focused module tests.
 - Validation: focused activity traceability suite PASS (8/8); whitespace check PASS.
 - Remaining: runtime/browser verification remains module-specific. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Aggregate Session Activity Navigation
+
+- Status: implemented and offline validated in `2c53342` (`Link session security activity`).
+- Scope: canonical aggregate `session` activity opens and focuses the existing Active Sessions section in Security Settings. A visible status message explains that the event concerns account session security but does not identify an individual session.
+- Security and truthfulness: the five session emitters continue to omit `targetId`; navigation does not expose another account, infer a revoked record or perform logout/revocation. Manual return consumes the route intent.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 4/4 focused activity/passkey tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated activity navigation and focus, revoked-session behavior, PostgreSQL activity retrieval and responsive browser verification. No source push, deployment, migration or production operation performed.
