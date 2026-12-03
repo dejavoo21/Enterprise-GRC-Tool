@@ -94,5 +94,6 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'training_engagement') return target('training-engagements', 'Open Training Engagement', id ? `record=${id}` : undefined);
   if (entry.targetType === 'training_assignment') return target('training-assignments', 'Open Training Assignment', id ? `record=${id}` : undefined);
   if (entry.targetType === 'awareness_campaign') return target('training', 'Open Awareness Campaign', id ? `tab=awareness&record=${id}` : 'tab=awareness');
+  if (entry.targetType === 'data_quality_issue') return target('data-quality', 'Open Data Quality Issue', id ? `record=${id}` : undefined);
   return null;
 }
