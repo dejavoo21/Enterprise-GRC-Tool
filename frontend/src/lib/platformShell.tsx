@@ -354,14 +354,32 @@ export function canAccessWorkspace(workspaceId: WorkspaceId, role: WorkspaceRole
   return Boolean(workspace && workspace.allowedRoles.includes(role));
 }
 
-export const activeKeyToWorkspaceId = workspaceDefinitions.reduce<Record<string, WorkspaceId>>((acc, workspace) => {
-  // Canonical workspace routes take precedence over shortcut links exposed elsewhere.
+const canonicalActiveKeyToWorkspaceId: Record<string, WorkspaceId> = {
+  risks: 'risk',
+  'audit-readiness': 'audit',
+  'compliance-tracker': 'compliance',
+  'regulatory-change': 'compliance',
+  'data-protection': 'privacy',
+  'ai-governance': 'ai-governance',
+  'esg-management': 'esg',
+  'group-governance': 'group-governance',
+  'managed-clients': 'managed-clients',
+  'workflow-management': 'administration',
+  reports: 'executive',
+};
+
+const discoveredActiveKeyToWorkspaceId = workspaceDefinitions.reduce<Record<string, WorkspaceId>>((acc, workspace) => {
   acc[workspace.routeKey] = workspace.id;
   workspace.items.forEach((item) => {
-    acc[item.key] ??= workspace.id;
+    acc[item.key] = workspace.id;
   });
   return acc;
 }, {});
+
+export const activeKeyToWorkspaceId = {
+  ...discoveredActiveKeyToWorkspaceId,
+  ...canonicalActiveKeyToWorkspaceId,
+};
 
 export function getWorkspaceDefinitionForKey(activeKey: string) {
   const workspaceId = activeKeyToWorkspaceId[activeKey] || 'executive';

@@ -28,14 +28,22 @@ test('governance routes continue to render canonical pages', () => {
 test('canonical workspace routes cannot be reassigned by later shortcut links', () => {
   const shell = read('../frontend/src/lib/platformShell.tsx');
 
-  assert.match(shell, /acc\[workspace\.routeKey\] = workspace\.id/);
-  assert.match(shell, /acc\[item\.key\] \?\?= workspace\.id/);
-  assert.doesNotMatch(shell, /acc\[item\.key\] = workspace\.id/);
+  const expectedOwners = {
+    risks: 'risk',
+    'audit-readiness': 'audit',
+    'compliance-tracker': 'compliance',
+    'regulatory-change': 'compliance',
+    'data-protection': 'privacy',
+    'ai-governance': 'ai-governance',
+    'esg-management': 'esg',
+    'group-governance': 'group-governance',
+    'managed-clients': 'managed-clients',
+    'workflow-management': 'administration',
+    reports: 'executive',
+  } as const;
 
-  const executiveStart = shell.indexOf("id: 'executive'");
-  const riskStart = shell.indexOf("id: 'risk'", executiveStart);
-  const executive = executiveStart >= 0 && riskStart > executiveStart
-    ? shell.slice(executiveStart, riskStart)
-    : '';
-  assert.match(executive, /key: 'reports'/);
+  for (const [key, workspace] of Object.entries(expectedOwners)) {
+    assert.match(shell, new RegExp(`['"]?${key}['"]?: ['"]${workspace}['"]`));
+  }
+  assert.match(shell, /\.\.\.discoveredActiveKeyToWorkspaceId,[\s\S]*\.\.\.canonicalActiveKeyToWorkspaceId/);
 });
