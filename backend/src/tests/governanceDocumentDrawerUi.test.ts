@@ -19,9 +19,9 @@ test('governance document filters ignore stale responses', async () => {
   const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceDocuments.tsx'), 'utf8');
   assert.match(page, /const documentRequestSequence = useRef\(0\)/);
   assert.match(page, /const sequence = \+\+documentRequestSequence\.current/);
-  assert.match(page, /if \(sequence !== documentRequestSequence\.current\) return/);
-  assert.match(page, /sequence === documentRequestSequence\.current\) setError/);
-  assert.match(page, /sequence === documentRequestSequence\.current\) setLoading\(false\)/);
+  assert.match(page, /if \(sequence !== documentRequestSequence\.current \|\| workspaceId !== currentWorkspaceIdRef\.current\) return/);
+  assert.match(page, /sequence === documentRequestSequence\.current && workspaceId === currentWorkspaceIdRef\.current\) setError/);
+  assert.match(page, /sequence === documentRequestSequence\.current && workspaceId === currentWorkspaceIdRef\.current\) setLoading\(false\)/);
   assert.match(page, /return \(\) => \{ sequenceRef\.current\+\+; \}/);
 });
 
@@ -32,4 +32,20 @@ test('governance document relationships use authenticated requests and safe erro
   assert.match(page, /apiCall<ApiResponse<LinkedTrainingCourse\[\]>>\(`\$\{API_BASE\}\/links\/documents/);
   assert.match(page, /relationshipErrorMessage\(err, 'Linked controls are unavailable\.'\)/);
   assert.match(page, /\/token\|unauthenticated\|unauthorized\|forbidden\/i/);
+});
+
+test('governance document relationship requests stay bound to their workspace and document', async () => {
+  const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceDocuments.tsx'), 'utf8');
+  assert.match(page, /const relationLock = useRef\(false\)/);
+  assert.match(page, /requestContextRef\.current = `\$\{currentWorkspace\?\.id \|\| ''\}:\$\{document\?\.id \|\| ''\}`/);
+  assert.match(page, /const isCurrent = \(\) => active && requestContextRef\.current === requestContext/);
+  assert.match(page, /setAllControls\(\[\]\)[\s\S]*setAllCourses\(\[\]\)[\s\S]*setShowLinkControlModal\(false\)[\s\S]*setShowLinkCourseModal\(false\)/);
+  assert.match(page, /if \(result\.data && isCurrent\(\)\)/);
+  assert.match(page, /if \(result\.data && requestContextRef\.current === requestContext\)/);
+  assert.match(page, /const documentId = document\.id/);
+  assert.match(page, /const capturedControlId = controlId/);
+  assert.match(page, /const capturedCourseId = courseId/);
+  assert.match(page, /if \(requestContextRef\.current !== requestContext\) return/);
+  assert.match(page, /The control link was created; refresh document details before retrying\./);
+  assert.match(page, /The training link was created; refresh document details before retrying\./);
 });
