@@ -633,13 +633,13 @@ export function EsgManagement() {
 
       {stateData ? (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(340px, 0.9fr)', gap: theme.spacing[4] }}>
+          <div className="esgPanelGrid esgPanelGridWeighted">
             <PageSectionCard
               title="ESG Command Center"
               subtitle="Unified view of environmental, social, governance, carbon, supplier, and compliance posture for executive and board reporting."
               action={<Badge variant={stateData.summary.overallScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.overallScore}% overall</Badge>}
             >
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: theme.spacing[3] }}>
+              <div className="esgScoreGrid">
                 {[
                   { label: 'Environmental', value: stateData.summary.environmentalScore, detail: `${stateData.environmentalMetrics.length} tracked metrics` },
                   { label: 'Social', value: stateData.summary.socialScore, detail: `${stateData.socialMetrics.length} people metrics` },
@@ -655,7 +655,7 @@ export function EsgManagement() {
                 ))}
               </div>
 
-              <div style={{ marginTop: theme.spacing[4], display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: theme.spacing[2] }}>
+              <div className="esgTrendGrid">
                 {stateData.analytics.esgTrend.length === 0 ? <div style={{ gridColumn: '1 / -1', color: theme.colors.text.secondary }}>Historical ESG trend is unavailable until comparable recorded snapshots exist.</div> : stateData.analytics.esgTrend.map((point) => (
                   <div key={point.month} style={{ textAlign: 'center' }}>
                     <div style={{ height: 72, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
@@ -698,7 +698,7 @@ export function EsgManagement() {
             </PageSectionCard>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: theme.spacing[4] }}>
+          <div className="esgPanelGrid">
             <DataTableShell
               title="Environmental Management"
               subtitle="Energy, water, waste, recycling, incident, renewable, and operational environmental KPIs."
@@ -781,7 +781,7 @@ export function EsgManagement() {
             </DataTableShell>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: theme.spacing[4] }}>
+          <div className="esgPanelGrid">
             <PageSectionCard
               title="Social Responsibility"
               subtitle="Diversity, wellbeing, health and safety, human rights, training, and engagement metrics."
@@ -823,7 +823,7 @@ export function EsgManagement() {
             </PageSectionCard>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(340px, 0.9fr)', gap: theme.spacing[4] }}>
+          <div className="esgPanelGrid esgPanelGridWeighted">
             <DataTableShell
               title="ESG Risk Register"
               subtitle="Climate, environmental, human rights, labor, ethics, reputation, governance, and supply-chain risks mapped into enterprise risk management."
@@ -941,7 +941,7 @@ export function EsgManagement() {
             </PageSectionCard>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: theme.spacing[4] }}>
+          <div className="esgPanelGrid">
             <DataTableShell
               title="Supplier ESG Management"
               subtitle="Supplier ESG rating, carbon performance, human rights compliance, sustainability practices, and third-party ESG risk."
@@ -1050,7 +1050,7 @@ export function EsgManagement() {
             </ActivityFeed>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: theme.spacing[4] }}>
+          <div className="esgPanelGrid">
             <PageSectionCard
               title="ESG Compliance Engine"
               subtitle="Framework coverage, control coverage, evidence coverage, assessment coverage, supplier coverage, and policy coverage."
@@ -1066,7 +1066,7 @@ export function EsgManagement() {
                       </div>
                       <Badge variant={statusVariant(program.status as EsgStatus)} size="sm">{program.score}%</Badge>
                     </div>
-                    <div style={{ marginTop: theme.spacing[2], display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
+                    <div className="esgCoverageGrid" style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
                       <div>Controls {program.controlCoveragePercent}%</div>
                       <div>Evidence {program.evidenceCoveragePercent}%</div>
                       <div>Assessments {program.assessmentCoveragePercent}%</div>
