@@ -83,18 +83,18 @@ test('asset mutations synchronously lock captured values during persistence', ()
   assert.match(page, /const reviewedPayload = \{ \.\.\.formData/);
   assert.match(page, /const reviewedReviewer = reviewer;/);
   assert.match(page, /const reviewedRiskId = riskId\.trim\(\);/);
-  assert.equal((page.match(/role="alert"/g) || []).length, 5);
+  assert.equal((page.match(/role="alert"/g) || []).length, 6);
 });
 
 test('asset register refresh uses stable selection identity and restores route search', () => {
   const page = read('../frontend/src/pages/Assets.tsx');
   assert.match(page, /const selectedAssetId = selectedAsset\?\.asset\.id;/);
   assert.match(page, /else if \(selectedAssetId\) \{\s*const detail = await apiCall<ApiResponse<AssetDetailResponse>>\(`\$\{API_BASE\}\/\$\{selectedAssetId\}`\)/);
-  assert.match(page, /\[search, statusFilter, typeFilter, selectedAssetId\]/);
+  assert.match(page, /\[currentWorkspace\.id, routeRecordId, search, statusFilter, typeFilter, selectedAssetId\]/);
   assert.doesNotMatch(page, /\[search, statusFilter, typeFilter, selectedAsset\]/);
   assert.match(page, /if \(routeSearch !== routeSearchRef\.current\) \{\s*routeSearchRef\.current = routeSearch;\s*setSearch\(routeSearch\)/);
   assert.match(page, /const requestSequence = useRef\(0\);/);
   assert.match(page, /const sequence = \+\+requestSequence\.current;/);
-  assert.match(page, /if \(sequence !== requestSequence\.current\) return;/);
+  assert.match(page, /if \(sequence !== requestSequence\.current \|\| requestedWorkspace !== workspaceRef\.current\) return;/);
   assert.match(page, /return \(\) => \{ sequenceRef\.current\+\+; \};/);
 });

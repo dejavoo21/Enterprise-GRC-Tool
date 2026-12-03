@@ -484,12 +484,13 @@ function EventRow({ event }: { event: AssetLifecycleEvent }) {
 
 export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = {}) {
   const { currentWorkspace } = useWorkspace();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [dashboard, setDashboard] = useState<AssetDashboardData | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<AssetDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [routeRecordUnavailable, setRouteRecordUnavailable] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
@@ -500,7 +501,10 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const selectedAssetId = selectedAsset?.asset.id;
+  const routeRecordId = searchParams.get('record') || '';
   const requestSequence = useRef(0);
+  const workspaceRef = useRef(currentWorkspace.id);
+  workspaceRef.current = currentWorkspace.id;
 
   useEffect(() => {
     const routeSearch = searchParams.get('search') || '';
@@ -512,6 +516,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
 
   const fetchAssets = useCallback(async () => {
     const sequence = ++requestSequence.current;
+    const requestedWorkspace = currentWorkspace.id;
     try {
       setLoading(true);
       setError(null);
@@ -524,24 +529,43 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
           ...(statusFilter ? { lifecycleStatus: statusFilter } : {}),
         }).toString()}`),
       ]);
-      if (sequence !== requestSequence.current) return;
+      if (sequence !== requestSequence.current || requestedWorkspace !== workspaceRef.current) return;
 
       setDashboard(dashboardRes.data);
       setAssets(assetsRes.data);
 
-      if (!selectedAssetId && assetsRes.data[0]) {
+      if (routeRecordId) {
+        try {
+          const detail = await apiCall<ApiResponse<AssetDetailResponse>>(`${API_BASE}/${encodeURIComponent(routeRecordId)}`);
+          if (sequence === requestSequence.current && requestedWorkspace === workspaceRef.current) {
+            setSelectedAsset(detail.data);
+            setRouteRecordUnavailable(false);
+          }
+        } catch {
+          if (sequence === requestSequence.current && requestedWorkspace === workspaceRef.current) {
+            setSelectedAsset(null);
+            setRouteRecordUnavailable(true);
+          }
+        }
+      } else if (!selectedAssetId && assetsRes.data[0]) {
         const detail = await apiCall<ApiResponse<AssetDetailResponse>>(`${API_BASE}/${assetsRes.data[0].id}`);
-        if (sequence === requestSequence.current) setSelectedAsset(detail.data);
+        if (sequence === requestSequence.current && requestedWorkspace === workspaceRef.current) {
+          setSelectedAsset(detail.data);
+          setRouteRecordUnavailable(false);
+        }
       } else if (selectedAssetId) {
         const detail = await apiCall<ApiResponse<AssetDetailResponse>>(`${API_BASE}/${selectedAssetId}`);
-        if (sequence === requestSequence.current) setSelectedAsset(detail.data);
+        if (sequence === requestSequence.current && requestedWorkspace === workspaceRef.current) {
+          setSelectedAsset(detail.data);
+          setRouteRecordUnavailable(false);
+        }
       }
     } catch (err) {
-      if (sequence === requestSequence.current) setError(err instanceof Error ? err.message : 'Failed to load assets');
+      if (sequence === requestSequence.current && requestedWorkspace === workspaceRef.current) setError(err instanceof Error ? err.message : 'Failed to load assets');
     } finally {
-      if (sequence === requestSequence.current) setLoading(false);
+      if (sequence === requestSequence.current && requestedWorkspace === workspaceRef.current) setLoading(false);
     }
-  }, [search, statusFilter, typeFilter, selectedAssetId]);
+  }, [currentWorkspace.id, routeRecordId, search, statusFilter, typeFilter, selectedAssetId]);
 
   useEffect(() => {
     const sequenceRef = requestSequence;
@@ -552,6 +576,12 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   const selectAsset = async (assetId: string) => {
     const detail = await apiCall<ApiResponse<AssetDetailResponse>>(`${API_BASE}/${assetId}`);
     setSelectedAsset(detail.data);
+    setRouteRecordUnavailable(false);
+    if (routeRecordId) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('record');
+      setSearchParams(next, { replace: true });
+    }
   };
 
   const createAsset = async (payload: CreateAssetInput) => {
@@ -709,6 +739,13 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
       />
 
       <SummaryMetricStrip metrics={metrics} />
+
+      {routeRecordUnavailable ? (
+        <Card role="alert" style={{ padding: theme.spacing[4] }}>
+          <strong>Requested asset is not available in this workspace.</strong>
+          <div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary }}>Choose an asset from the current register or confirm that the activity belongs to this workspace.</div>
+        </Card>
+      ) : null}
 
       <PageToolbar
         actions={<Button variant="secondary" onClick={fetchAssets}>Refresh</Button>}
