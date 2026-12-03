@@ -219,3 +219,10 @@ For each completed task, append or update its row with:
 - Scope: canonical Team Access owner/admin invitation form and register, pending/accepted/expired states, workspace-scoped revocation, one-time private-channel link copy, truthful restricted/unavailable states and exact invitation activity navigation.
 - Validation: frontend production build PASS (244 modules); scoped frontend ESLint PASS; 9/9 focused invitation tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated owner/admin/denied-role browser verification, PostgreSQL persistence, clipboard fallback UX, approved invitation-email delivery and responsive visual verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Invitation Owner-Grant Integrity
+
+- Status: implemented and offline validated in `ba4a882` (`Harden invitation owner grants`).
+- Scope: admin-to-owner escalation blocked at creation, current-owner authority revalidated under the acceptance row lock, Owner option restricted to current owners, manual link-copy fallback and truthful Team Access guidance.
+- Validation: backend TypeScript PASS; frontend production build PASS (244 modules); scoped frontend ESLint PASS; 10/10 focused invitation tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated owner/admin browser verification, PostgreSQL lock/transaction verification, approved email delivery and responsive acceptance. No source push, deployment, migration or production operation performed.
