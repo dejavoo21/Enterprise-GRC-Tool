@@ -83,6 +83,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'risk_library_template') return target('risk-library', 'Open Risk Library Template', id ? `record=${id}` : undefined);
   if (entry.targetType === 'risk_action') return target('issues', 'Open Risk Action', id ? `tab=tracker&record=${id}` : 'tab=tracker');
   if (entry.targetType === 'risk_treatment_plan') return target('risks', 'Open Treatment Plan', id ? `tab=treatment-plans&plan=${id}` : 'tab=treatment-plans');
+  if (entry.targetType === 'risk_treatment') return target('risks', 'Open Treatment Effectiveness', id ? `tab=intelligence&signalType=risk_treatment&signal=${id}` : 'tab=intelligence');
   if (entry.targetType === 'kri') return target('risks', 'Open KRI', id ? `tab=intelligence&signalType=kri&signal=${id}` : 'tab=intelligence');
   if (entry.targetType === 'loss_event') return target('risks', 'Open Loss Event', id ? `tab=intelligence&signalType=loss_event&signal=${id}` : 'tab=intelligence');
   if (entry.targetType === 'near_miss') return target('risks', 'Open Near Miss', id ? `tab=intelligence&signalType=near_miss&signal=${id}` : 'tab=intelligence');

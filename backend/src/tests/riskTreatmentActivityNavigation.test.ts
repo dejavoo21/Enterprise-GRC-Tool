@@ -26,3 +26,14 @@ test('Treatment Plan direct intent resolves only from loaded workspace plans', (
   assert.match(page, /clearPlanIntent\(\); selectionTrigger\.current = event\.currentTarget/);
   assert.match(page, /clearPlanIntent\(\); setSelection\(null\)/);
 });
+
+test('Risk Intelligence treatment effectiveness activity opens its canonical persisted record', () => {
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
+  const page = read('../frontend/src/pages/RiskIntelligenceWorkspace.tsx');
+  assert.match(resolver, /entry\.targetType === 'risk_treatment'[\s\S]*signalType=risk_treatment&signal=/);
+  assert.match(resolver, /'Open Treatment Effectiveness'/);
+  assert.match(page, /requestedSignalType==='risk_treatment'[\s\S]*state\.treatments\.find\(item=>item\.id===requestedSignalId\)/);
+  assert.match(page, /kind:'Treatment effectiveness'/);
+  assert.match(page, /'riskId' in selectedSignal\.record[\s\S]*selectedSignal\.record\.riskId/);
+  assert.match(page, /The requested record is not available in this workspace/);
+});

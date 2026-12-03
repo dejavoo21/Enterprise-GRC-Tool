@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Badge, Button } from '../components';
 import { ActivityIcon, AlertCircleIcon, FrameworkIcon, TargetIcon, TrendUpIcon } from '../components/icons';
 import { createEmergingRisk, createLossEvent, createNearMiss, createRiskKri } from '../lib/api';
-import type { EmergingRiskRecord, KriDefinition, LossEventRecord, NearMissRecord } from '../types/riskIntelligence';
+import type { EmergingRiskRecord, KriDefinition, LossEventRecord, NearMissRecord, RiskTreatmentEffectiveness } from '../types/riskIntelligence';
 import type { RiskWorkspaceViewProps } from './RiskWorkspaceViews';
 import './RiskDecisionWorkspace.css';
 
@@ -15,7 +15,7 @@ const fields: Record<string,Field[]> = {
   emerging: [{key:'title',label:'Risk title'},{key:'category',label:'Category'},{key:'description',label:'Description'},{key:'likelihood',label:'Watchlist likelihood (1-5)',type:'number',min:1,max:5},{key:'impact',label:'Watchlist impact (1-5)',type:'number',min:1,max:5},{key:'monitoringStatus',label:'Monitoring status',options:['watchlist','monitoring','escalated','closed']},{key:'triggerEvents',label:'Trigger events (one per line)'}],
 };
 const label = (value: string) => value.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
-type SelectedSignal = {kind:'KRI';record:KriDefinition}|{kind:'Loss event';record:LossEventRecord}|{kind:'Near miss';record:NearMissRecord}|{kind:'Emerging risk';record:EmergingRiskRecord};
+type SelectedSignal = {kind:'KRI';record:KriDefinition}|{kind:'Loss event';record:LossEventRecord}|{kind:'Near miss';record:NearMissRecord}|{kind:'Emerging risk';record:EmergingRiskRecord}|{kind:'Treatment effectiveness';record:RiskTreatmentEffectiveness};
 type IntelligenceConfigTarget = 'risk_tolerance_profile'|'risk_capacity_profile'|'risk_quantification_weights';
 function RecordForm({kind,title,onSaved}: {kind:keyof typeof fields;title:string;onSaved:()=>void}) {
   const [busy,setBusy] = useState(false);
@@ -59,6 +59,7 @@ export function RiskIntelligenceWorkspace(props: RiskWorkspaceViewProps) {
     if(requestedSignalType==='loss_event'){const record=state.lossEvents.find(item=>item.id===requestedSignalId);return record?{kind:'Loss event',record}:null;}
     if(requestedSignalType==='near_miss'){const record=state.nearMisses.find(item=>item.id===requestedSignalId);return record?{kind:'Near miss',record}:null;}
     if(requestedSignalType==='emerging_risk'){const record=state.emergingRisks.find(item=>item.id===requestedSignalId);return record?{kind:'Emerging risk',record}:null;}
+    if(requestedSignalType==='risk_treatment'){const record=state.treatments.find(item=>item.id===requestedSignalId);return record?{kind:'Treatment effectiveness',record}:null;}
     return null;
   },[requestedSignalId,requestedSignalType,state]);
   const clearSignalIntent = () => setSearchParams(current=>{const next=new URLSearchParams(current);next.delete('signal');next.delete('signalType');return next;},{replace:true});
@@ -120,7 +121,13 @@ export function RiskIntelligenceWorkspace(props: RiskWorkspaceViewProps) {
     {title:'Red KRIs',value:redKris,note:'Filter indicators beyond threshold',Icon:TargetIcon,tone:'violet'},
     {title:'Emerging risks',value:emerging,note:'Review active watchlist signals',Icon:TrendUpIcon,tone:'green'},
   ];
-  const selectedLinkedRiskId = selectedSignal && 'linkedRiskId' in selectedSignal.record ? selectedSignal.record.linkedRiskId : undefined;
+  const selectedLinkedRiskId = selectedSignal
+    ? 'linkedRiskId' in selectedSignal.record
+      ? selectedSignal.record.linkedRiskId
+      : 'riskId' in selectedSignal.record
+        ? selectedSignal.record.riskId
+        : undefined
+    : undefined;
   return <div className="rdWorkspace riWorkspace">
     {requestedConfigId&&!requestedConfig?<div className="rdNotice" role="status">The requested Risk Intelligence configuration is not available in this workspace. No record from another workspace was opened. <Button variant="ghost" onClick={clearConfigIntent}>Return to intelligence dashboard</Button></div>:null}
     <section className="riKpiStrip" aria-label="Risk intelligence summary">
