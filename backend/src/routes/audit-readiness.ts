@@ -35,6 +35,18 @@ function invalidParent(res: Response) {
   return res.status(400).json({ data: null, error: { code: 'INVALID_LINK_TARGET', message: 'One or more linked audit records are unavailable' } });
 }
 
+async function createWithValidParent<T>(res: Response, operation: () => Promise<T>) {
+  try {
+    return await operation();
+  } catch (error) {
+    if (error instanceof auditRepo.AuditParentUnavailableError) {
+      invalidParent(res);
+      return null;
+    }
+    throw error;
+  }
+}
+
 router.get('/state', async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
@@ -92,7 +104,8 @@ router.post('/engagements', requirePermission('Audits','create'), async (req, re
   if (!workspaceId) return;
   if (!requireFields(res, req.body || {}, ['planItemId','auditName','auditType','auditFramework','testingStrategy','samplingApproach','leadAuditor'])) return;
   if (!(await auditRepo.listAnnualPlan(workspaceId)).some((item) => item.id === req.body.planItemId)) return invalidParent(res);
-  const created = await auditRepo.createEngagement(workspaceId, req.body || {});
+  const created = await createWithValidParent(res, () => auditRepo.createEngagement(workspaceId, req.body || {}));
+  if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.approved',
     category: 'audit',
@@ -113,7 +126,8 @@ router.post('/workpapers', requirePermission('Audits','edit'), async (req, res) 
   if (!workspaceId) return;
   if (!requireFields(res, req.body || {}, ['engagementId','title','samplingNotes','notes','versionTag'])) return;
   if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === req.body.engagementId)) return invalidParent(res);
-  const created = await auditRepo.createWorkpaper(workspaceId, req.body || {});
+  const created = await createWithValidParent(res, () => auditRepo.createWorkpaper(workspaceId, req.body || {}));
+  if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.workpaper_added',
     category: 'audit',
@@ -134,7 +148,8 @@ router.post('/findings', requirePermission('Audits','create'), async (req, res) 
   if (!workspaceId) return;
   if (!requireFields(res, req.body || {}, ['engagementId','findingId','title','description','rootCause','riskLevel','businessImpact','owner','targetDate'])) return;
   if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === req.body.engagementId)) return invalidParent(res);
-  const created = await auditRepo.createFinding(workspaceId, req.body || {});
+  const created = await createWithValidParent(res, () => auditRepo.createFinding(workspaceId, req.body || {}));
+  if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.finding_raised',
     category: 'audit',
@@ -155,7 +170,8 @@ router.post('/recommendations', requirePermission('Audits','create'), async (req
   if (!workspaceId) return;
   if (!requireFields(res, req.body || {}, ['findingRecordId','recommendation','owner','priority','dueDate'])) return;
   if (!(await auditRepo.listFindings(workspaceId)).some((item) => item.id === req.body.findingRecordId)) return invalidParent(res);
-  const created = await auditRepo.createRecommendation(workspaceId, req.body || {});
+  const created = await createWithValidParent(res, () => auditRepo.createRecommendation(workspaceId, req.body || {}));
+  if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.recommendation_issued',
     category: 'audit',
@@ -176,7 +192,8 @@ router.post('/actions', requirePermission('Audits','create'), async (req, res) =
   if (!workspaceId) return;
   if (!requireFields(res, req.body || {}, ['findingRecordId','actionTitle','owner','deadline'])) return;
   if (!(await auditRepo.listFindings(workspaceId)).some((item) => item.id === req.body.findingRecordId)) return invalidParent(res);
-  const created = await auditRepo.createCorrectiveAction(workspaceId, req.body || {});
+  const created = await createWithValidParent(res, () => auditRepo.createCorrectiveAction(workspaceId, req.body || {}));
+  if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.action_recorded',
     category: 'audit',
@@ -217,7 +234,8 @@ router.post('/evidence-requests', requirePermission('Audits','create'), async (r
   if (!workspaceId) return;
   if (!requireFields(res, req.body || {}, ['engagementId','requestTitle','owner','dueDate'])) return;
   if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === req.body.engagementId)) return invalidParent(res);
-  const created = await auditRepo.createEvidenceRequest(workspaceId, req.body || {});
+  const created = await createWithValidParent(res, () => auditRepo.createEvidenceRequest(workspaceId, req.body || {}));
+  if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.evidence_uploaded',
     category: 'audit',

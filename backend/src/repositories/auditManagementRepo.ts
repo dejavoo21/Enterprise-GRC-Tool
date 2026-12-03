@@ -21,6 +21,13 @@ import type {
 } from '../types/auditManagement.js';
 import { assertActionCompletion, assertActionSubmissionStatus, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
 
+export class AuditParentUnavailableError extends Error {
+  constructor(parentType: string) {
+    super(`${parentType} is unavailable in this workspace.`);
+    this.name = 'AuditParentUnavailableError';
+  }
+}
+
 type RowBase = {
   id: string;
   workspace_id: string;
@@ -610,7 +617,9 @@ export async function createEngagement(workspaceId: string, input: Partial<Audit
   const result = await query<EngagementRow>(
     `INSERT INTO audit_engagements
      (id, workspace_id, plan_item_id, audit_name, audit_type, objectives, scope, out_of_scope, audit_criteria, audit_framework, risk_areas, testing_strategy, sampling_approach, lead_auditor, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15
+     FROM audit_plan_items
+     WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
     [
       generateId('aeng'),
@@ -630,6 +639,7 @@ export async function createEngagement(workspaceId: string, input: Partial<Audit
       input.status || 'scoping',
     ],
   );
+  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit plan item');
   return mapEngagementRow(result.rows[0]);
 }
 
@@ -637,10 +647,13 @@ export async function createWorkpaper(workspaceId: string, input: Partial<AuditW
   const result = await query<WorkpaperRow>(
     `INSERT INTO audit_workpapers
      (id, workspace_id, engagement_id, title, testing_procedures, sampling_notes, evidence_collection, notes, observations, attachments, reviewer_signoff, version_tag)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
+     FROM audit_engagements
+     WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
     [generateId('awp'), workspaceId, input.engagementId || '', input.title || 'New Workpaper', input.testingProcedures || [], input.samplingNotes || '', input.evidenceCollection || [], input.notes || '', input.observations || [], input.attachments || [], input.reviewerSignoff || null, input.versionTag || 'v1.0'],
   );
+  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
   return mapWorkpaperRow(result.rows[0]);
 }
 
@@ -648,10 +661,13 @@ export async function createFinding(workspaceId: string, input: Partial<AuditFin
   const result = await query<FindingRow>(
     `INSERT INTO audit_findings
      (id, workspace_id, engagement_id, finding_id, title, description, root_cause, risk_level, business_impact, owner, target_date, status, validation_status, closure_date)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14
+     FROM audit_engagements
+     WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
     [generateId('afnd'), workspaceId, input.engagementId || '', input.findingId || `FND-${Date.now()}`, input.title || 'New finding', input.description || '', input.rootCause || 'Process', input.riskLevel || 'medium', input.businessImpact || '', input.owner || 'Business Owner', input.targetDate || new Date(Date.now() + 14 * 86400000).toISOString(), input.status || 'open', input.validationStatus || 'Pending validation', input.closureDate || null],
   );
+  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
   return mapFindingRow(result.rows[0]);
 }
 
@@ -659,10 +675,13 @@ export async function createRecommendation(workspaceId: string, input: Partial<A
   const result = await query<RecommendationRow>(
     `INSERT INTO audit_recommendations
      (id, workspace_id, finding_record_id, recommendation, owner, priority, due_date, status, completion_percent, evidence_of_closure)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
+     FROM audit_findings
+     WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
     [generateId('arec'), workspaceId, input.findingRecordId || '', input.recommendation || '', input.owner || 'Business Owner', input.priority || 'medium', input.dueDate || new Date(Date.now() + 21 * 86400000).toISOString(), input.status || 'open', input.completionPercent ?? 0, input.evidenceOfClosure || []],
   );
+  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit finding');
   return mapRecommendationRow(result.rows[0]);
 }
 
@@ -670,10 +689,13 @@ export async function createCorrectiveAction(workspaceId: string, input: Partial
   const result = await query<ActionRow>(
     `INSERT INTO audit_corrective_actions
      (id, workspace_id, finding_record_id, action_title, owner, deadline, dependencies, progress_percent, verification, closure_status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
+     FROM audit_findings
+     WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
     [generateId('aact'), workspaceId, input.findingRecordId || '', input.actionTitle || '', input.owner || 'Business Owner', input.deadline || new Date(Date.now() + 14 * 86400000).toISOString(), input.dependencies || [], input.progressPercent ?? 0, input.verification || 'Pending verification', input.closureStatus || 'Open'],
   );
+  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit finding');
   return mapActionRow(result.rows[0]);
 }
 
@@ -698,10 +720,13 @@ export async function createEvidenceRequest(workspaceId: string, input: Partial<
   const result = await query<EvidenceRequestRow>(
     `INSERT INTO audit_evidence_requests
      (id, workspace_id, engagement_id, request_title, owner, due_date, status, evidence_reuse_count, linked_evidence)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9
+     FROM audit_engagements
+     WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
     [generateId('aerq'), workspaceId, input.engagementId || '', input.requestTitle || '', input.owner || 'Control Owner', input.dueDate || new Date(Date.now() + 7 * 86400000).toISOString(), input.status || 'requested', input.evidenceReuseCount ?? 0, input.linkedEvidence || []],
   );
+  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
   return mapEvidenceRequestRow(result.rows[0]);
 }
 

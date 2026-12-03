@@ -148,3 +148,29 @@ test('audit entry routes validate required fields, workspace parents, and report
   assert.match(routes, /executive-summary.*findings.*corrective-actions.*framework-readiness/s);
   assert.match(routes, /INVALID_REPORT_TYPE/);
 });
+
+test('audit child creation atomically validates canonical workspace parents', () => {
+  const repository = read('src/repositories/auditManagementRepo.ts');
+  const relationships = [
+    ['createEngagement', 'createWorkpaper', 'audit_plan_items'],
+    ['createWorkpaper', 'createFinding', 'audit_engagements'],
+    ['createFinding', 'createRecommendation', 'audit_engagements'],
+    ['createRecommendation', 'createCorrectiveAction', 'audit_findings'],
+    ['createCorrectiveAction', 'submitCorrectiveActionForVerification', 'audit_findings'],
+    ['createEvidenceRequest', 'buildFrameworkReadiness', 'audit_engagements'],
+  ] as const;
+
+  relationships.forEach(([start, end, parentTable]) => {
+    const operation = repository.slice(repository.indexOf(`export async function ${start}`), repository.indexOf(`export async function ${end}`));
+    assert.match(operation, new RegExp(`FROM ${parentTable}`));
+    assert.match(operation, /WHERE workspace_id = \$2 AND id = \$3/);
+    assert.match(operation, /AuditParentUnavailableError/);
+  });
+});
+
+test('audit parent races return a bounded unavailable-link response', () => {
+  const routes = read('src/routes/audit-readiness.ts');
+  assert.match(routes, /error instanceof auditRepo\.AuditParentUnavailableError/);
+  assert.match(routes, /INVALID_LINK_TARGET/);
+  assert.equal([...routes.matchAll(/createWithValidParent\(res/g)].length, 6);
+});
