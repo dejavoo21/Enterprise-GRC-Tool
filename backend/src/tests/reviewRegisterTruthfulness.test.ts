@@ -42,6 +42,11 @@ test('review register routes do not fabricate operational records', async () => 
   assert.match(workspaces, /Review and prepare governed reporting from the active workspace/);
   assert.doesNotMatch(workspaces, /Signals', value: 'Live'/);
   assert.doesNotMatch(workspaces, /Export board snapshot/);
+  assert.match(workspaces, /Board Readiness', value: 'Not assessed'/);
+  assert.match(workspaces, /Regulatory Readiness', value: 'Not assessed'/);
+  assert.match(workspaces, /Workspace Status', value: 'Available'/);
+  assert.doesNotMatch(workspaces, /Workspace Status', value: '(?:Ready|Operational)'/);
+  assert.doesNotMatch(workspaces, /(?:Treatment Flow|Awareness Ops|Board Readiness)', value: 'Active'/);
   assert.match(shell, /Periodic reviews for persisted application assets/);
   assert.match(shell, /Current recorded enterprise posture and operational overview/);
   assert.doesNotMatch(shell, /Real-time enterprise posture and operational overview/);

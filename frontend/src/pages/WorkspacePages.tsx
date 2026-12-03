@@ -80,8 +80,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Core Views', value: 3, detail: 'Register, assessments, and operations.', tone: 'primary' },
-      { label: 'Treatment Flow', value: 'Active', detail: 'Remediation and issue handling are linked.', tone: 'warning' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Risk workflows can be launched directly.', tone: 'success' },
+      { label: 'Treatment Flow', value: 'Available', detail: 'Remediation and issue workflows can be opened here.', tone: 'primary' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Risk workflows can be launched directly.', tone: 'primary' },
     ],
     panels: [
       {
@@ -112,8 +112,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Programs', value: 3, detail: 'Coverage operations, obligations, and reports.', tone: 'primary' },
-      { label: 'Obligations', value: 'Tracked', detail: 'Regulatory and coverage changes are centralized.', tone: 'warning' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Compliance workflows are active.', tone: 'success' },
+      { label: 'Obligations', value: 'Available', detail: 'Regulatory and coverage records are reviewed in their governed workflows.', tone: 'primary' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Compliance workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -142,8 +142,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Control Views', value: 2, detail: 'Controls and coverage operations.', tone: 'primary' },
-      { label: 'Audit Linkage', value: 'Mapped', detail: 'Control posture feeds readiness and assurance.', tone: 'success' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Control operations are available.', tone: 'success' },
+      { label: 'Audit Linkage', value: 'Available', detail: 'Recorded control posture can inform readiness and assurance.', tone: 'primary' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Control operations can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -172,8 +172,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Evidence Views', value: 3, detail: 'Inventory, coverage, and audit support.', tone: 'primary' },
-      { label: 'Freshness', value: 'Monitored', detail: 'Evidence aging and follow-up are centralized.', tone: 'warning' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Evidence workflows are available.', tone: 'success' },
+      { label: 'Freshness', value: 'Recorded', detail: 'Evidence dates and follow-up are reviewed from persisted records.', tone: 'warning' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Evidence workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -202,8 +202,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Audit Views', value: 3, detail: 'Command center, access reviews, and application reviews.', tone: 'primary' },
-      { label: 'Review Paths', value: '2 active', detail: 'Access reviews and application asset reviews use persisted workspace records.', tone: 'success' },
-      { label: 'Workspace Status', value: 'Operational', detail: 'Core audit, access-review, and application-review workflows are available.', tone: 'success' },
+      { label: 'Review Paths', value: '2 available', detail: 'Access reviews and application asset reviews use persisted workspace records.', tone: 'primary' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Core audit, access-review, and application-review workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -233,8 +233,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Workspace Views', value: 6, detail: 'Overview, campaigns, assignments, records, phishing, and metrics.', tone: 'primary' },
-      { label: 'Awareness Ops', value: 'Active', detail: 'Completion, campaigns, and phishing outcomes are tracked.', tone: 'success' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Training workflows are available.', tone: 'success' },
+      { label: 'Awareness Ops', value: 'Recorded', detail: 'Completion, campaigns, and phishing outcomes use persisted records.', tone: 'primary' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Training workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -294,8 +294,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Asset Views', value: 1, detail: 'Asset operations and lifecycle tracking.', tone: 'primary' },
-      { label: 'Field Flow', value: 'Enabled', detail: 'Assets link to risk and evidence workflows.', tone: 'success' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Asset tracking is available.', tone: 'success' },
+      { label: 'Field Flow', value: 'Available', detail: 'Asset records can link to governed risk and evidence workflows.', tone: 'primary' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Asset tracking can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -324,7 +324,7 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     metrics: [
       { label: 'Vendor Views', value: 2, detail: 'Register and TPRM dashboard.', tone: 'primary' },
       { label: 'Monitoring', value: 'Recorded', detail: 'Persisted assessments and incidents contribute to third-party posture.', tone: 'warning' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Vendor workflows are available.', tone: 'success' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Vendor workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -353,8 +353,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Privacy Views', value: 3, detail: 'Privacy governance, reports, and obligations.', tone: 'primary' },
-      { label: 'Program Status', value: 'Managed', detail: 'Privacy inventory and reviews are centralized.', tone: 'success' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Privacy workflows are available.', tone: 'success' },
+      { label: 'Program Status', value: 'Recorded', detail: 'Privacy inventory and reviews use persisted workspace records.', tone: 'primary' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Privacy workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -383,8 +383,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'AI Views', value: 1, detail: 'Inventory, controls, and incident oversight.', tone: 'primary' },
-      { label: 'Regulatory Readiness', value: 'Tracked', detail: 'AI obligations and model controls are in scope.', tone: 'warning' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'AI governance workflows are available.', tone: 'success' },
+      { label: 'Regulatory Readiness', value: 'Not assessed', detail: 'Use governed AI records and assessments to establish readiness.', tone: 'warning' },
+      { label: 'Workspace Status', value: 'Available', detail: 'AI governance workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -413,8 +413,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'ESG Views', value: 1, detail: 'Sustainability and board readiness hub.', tone: 'primary' },
-      { label: 'Board Readiness', value: 'Active', detail: 'ESG reporting and exposure are in scope.', tone: 'success' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'ESG workflows are available.', tone: 'success' },
+      { label: 'Board Readiness', value: 'Not assessed', detail: 'A governed maturity assessment is required before claiming readiness.', tone: 'warning' },
+      { label: 'Workspace Status', value: 'Available', detail: 'ESG workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
@@ -457,7 +457,7 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     metrics: [
       { label: 'Admin Views', value: 8, detail: 'Workspace, access, roles, permissions, and security.', tone: 'primary' },
       { label: 'Privileged Scope', value: 'Restricted', detail: 'Only admin roles should access this workspace.', tone: 'danger' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Administrative workflows are available.', tone: 'success' },
+      { label: 'Workspace Status', value: 'Available', detail: 'Administrative workflows can be opened here.', tone: 'primary' },
     ],
     panels: [
       {
