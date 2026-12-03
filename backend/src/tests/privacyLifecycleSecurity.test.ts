@@ -143,11 +143,13 @@ test('DSAR lifecycle is permission protected, reviewed and evidence backed', () 
 
 test('privacy breach intake records facts without claiming notification delivery', () => {
   const routes = read('src/routes/privacy.ts');
+  const repository = read('src/repositories/privacyRepo.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/breaches', requirePermission\('Audits', 'create'\)/);
   assert.match(routes, /Affected counts must be non-negative whole numbers/);
   assert.match(routes, /Notification status must be required or not_required at intake/);
+  assert.match(repository, /normalizePrivacyBreachIntake\(input\)/);
   assert.match(page, /createPrivacyBreachEntry\(draft\)/);
   assert.match(page, /setRegisterEntry\('breach'\)/);
   assert.match(modal, /status: 'open'/);

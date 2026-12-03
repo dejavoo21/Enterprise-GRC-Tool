@@ -1,5 +1,6 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
+import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
 import { validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
@@ -672,11 +673,12 @@ export async function transitionDsarRecord(workspaceId: string, id: string, acti
   }
 }
 export async function createPrivacyBreachRecord(workspaceId: string, input: Partial<PrivacyBreachRecord>) {
+  const reviewed = normalizePrivacyBreachIntake(input);
   const result = await query(
     `INSERT INTO privacy_breaches
      (id, workspace_id, breach_type, discovery_date, affected_records, affected_individuals, root_cause, risk_level, regulator_notification_status, customer_notification_status, remediation, status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-    [generateId('breach'), workspaceId, input.breachType, input.discoveryDate || new Date().toISOString(), input.affectedRecords || 0, input.affectedIndividuals || 0, input.rootCause || '', input.riskLevel || 'medium', input.regulatorNotificationStatus || 'not_required', input.customerNotificationStatus || 'not_required', input.remediation || '', input.status || 'open'],
+    [generateId('breach'), workspaceId, reviewed.breachType, reviewed.discoveryDate, reviewed.affectedRecords, reviewed.affectedIndividuals, reviewed.rootCause, reviewed.riskLevel, reviewed.regulatorNotificationStatus, reviewed.customerNotificationStatus, reviewed.remediation, reviewed.status],
   );
   return mapBreach(result.rows[0] as Row);
 }
