@@ -58,6 +58,8 @@ test('generic supplier mutations cannot bypass lifecycle transition controls', (
   );
 
   assert.match(vendorsRepository, /input\.status !== 'onboarding'/);
+  assert.match(vendorsRepository, /createVendor[\s\S]+?validateSupplierRecordInput\(input as unknown as Record<string, unknown>\)[\s\S]+?normalizeVendorInput\(input\)/);
+  assert.match(vendorsRepository, /updateVendor[\s\S]+?validateSupplierRecordInput\(input as Record<string, unknown>, true\)[\s\S]+?normalizeVendorInput\(input\)/);
   assert.match(vendorsRepository, /Supplier status can only be changed through the lifecycle transition endpoint/);
   assert.doesNotMatch(vendorsRepository, /fields\.push\(`status = \$/);
   assert.match(tprmRepository, /Assessment status can only be changed through the lifecycle transition endpoint/);

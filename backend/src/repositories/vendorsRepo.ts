@@ -1,7 +1,7 @@
 import { Vendor } from '../types/models';
 import { query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertSupplierCanOffboard, assertSupplierTransition, validateSupplierLifecycleReason, type SupplierStatus } from '../services/supplierContractRules.js';
+import { assertSupplierCanOffboard, assertSupplierTransition, validateSupplierLifecycleReason, validateSupplierRecordInput, type SupplierStatus } from '../services/supplierContractRules.js';
 
 export interface VendorFilter {
   riskLevel?: string;
@@ -26,6 +26,19 @@ export interface CreateVendorInput {
   onboardingStatus?: string;
   dueDiligenceStatus?: string;
   workspaceId?: string;
+}
+
+function normalizeVendorInput<T extends Partial<CreateVendorInput>>(input: T): T {
+  const normalized: Partial<CreateVendorInput> = { ...input };
+  for (const key of ['name', 'category', 'owner', 'businessService', 'criticality', 'informationAccess', 'onboardingStatus', 'dueDiligenceStatus'] as const) {
+    const value = input[key];
+    if (typeof value === 'string') normalized[key] = value.trim() as never;
+  }
+  for (const key of ['regions', 'dataTypesProcessed', 'businessLocations'] as const) {
+    const value = input[key];
+    if (Array.isArray(value)) normalized[key] = [...new Set(value.map(item => item.trim()))] as never;
+  }
+  return normalized as T;
 }
 
 // Map database row to Vendor object
@@ -93,7 +106,10 @@ export async function getVendorById(workspaceId: string, id: string): Promise<Ve
 }
 
 export async function createVendor(workspaceId: string, input: CreateVendorInput): Promise<Vendor> {
+  const validation = validateSupplierRecordInput(input as unknown as Record<string, unknown>);
+  if (validation) throw new Error(validation);
   if (input.status !== 'onboarding') throw new Error('New suppliers must start in onboarding. Use the lifecycle transition endpoint for later states.');
+  const normalized = normalizeVendorInput(input);
   const id = uuidv4();
 
   const result = await query<any>(
@@ -107,22 +123,22 @@ export async function createVendor(workspaceId: string, input: CreateVendorInput
     [
       id,
       workspaceId,
-      input.name,
-      input.category,
-      input.owner,
-      input.riskLevel,
+      normalized.name,
+      normalized.category,
+      normalized.owner,
+      normalized.riskLevel,
       input.status,
-      input.nextReviewDate || null,
-      input.hasDPA || false,
-      input.regions || [],
-      input.dataTypesProcessed || [],
+      normalized.nextReviewDate || null,
+      normalized.hasDPA ?? false,
+      normalized.regions || [],
+      normalized.dataTypesProcessed || [],
       `SUP-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`,
-      input.businessService || null,
-      input.criticality || 'medium',
-      input.informationAccess || 'none',
-      input.businessLocations || [],
-      input.onboardingStatus || 'not_started',
-      input.dueDiligenceStatus || 'not_started',
+      normalized.businessService || null,
+      normalized.criticality || 'medium',
+      normalized.informationAccess || 'none',
+      normalized.businessLocations || [],
+      normalized.onboardingStatus || 'not_started',
+      normalized.dueDiligenceStatus || 'not_started',
     ]
   );
 
@@ -131,6 +147,9 @@ export async function createVendor(workspaceId: string, input: CreateVendorInput
 
 export async function updateVendor(workspaceId: string, id: string, input: Partial<CreateVendorInput>): Promise<Vendor | null> {
   if (input.status !== undefined) throw new Error('Supplier status can only be changed through the lifecycle transition endpoint.');
+  const validation = validateSupplierRecordInput(input as Record<string, unknown>, true);
+  if (validation) throw new Error(validation);
+  input = normalizeVendorInput(input) as Partial<CreateVendorInput>;
   const fields: string[] = [];
   const params: any[] = [id, workspaceId];
   let paramCount = 3;

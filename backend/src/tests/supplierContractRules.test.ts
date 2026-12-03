@@ -8,6 +8,7 @@ import {
   assertSupplierTransition,
   calculateContractDates,
   validateSupplierLifecycleReason,
+  validateSupplierRecordInput,
 } from '../services/supplierContractRules.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -49,6 +50,18 @@ test('supplier lifecycle history requires a substantive bounded rationale', () =
   assert.match(validateSupplierLifecycleReason('short') || '', /at least 10/);
   assert.match(validateSupplierLifecycleReason('x'.repeat(1001)) || '', /1000/);
   assert.equal(validateSupplierLifecycleReason('Reviewed against the current supplier record.'), null);
+});
+
+test('supplier records require bounded typed canonical input', () => {
+  const valid = { name: ' Supplier ', category: ' Technology ', owner: ' Risk Office ', riskLevel: 'high', nextReviewDate: '2027-01-31', hasDPA: true, regions: [' UK '], dataTypesProcessed: [' Personal data '] };
+  assert.equal(validateSupplierRecordInput(valid), null);
+  assert.match(validateSupplierRecordInput({ ...valid, name: ' ' }) || '', /name is required/);
+  assert.match(validateSupplierRecordInput({ ...valid, riskLevel: 'severe' }) || '', /low, medium, high or critical/);
+  assert.match(validateSupplierRecordInput({ ...valid, nextReviewDate: '2027-02-31' }) || '', /valid ISO date/);
+  assert.match(validateSupplierRecordInput({ ...valid, hasDPA: 'yes' }) || '', /true or false/);
+  assert.match(validateSupplierRecordInput({ ...valid, regions: 'UK' }) || '', /must be an array/);
+  assert.match(validateSupplierRecordInput({ owner: ' ' }, true) || '', /Owner is required/);
+  assert.equal(validateSupplierRecordInput({ owner: ' Risk Office ', regions: [' UK '] }, true), null);
 });
 
 test('assessment and contract lifecycle decisions lock the current workspace record', async () => {

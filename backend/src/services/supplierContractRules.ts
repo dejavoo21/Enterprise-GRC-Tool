@@ -76,6 +76,39 @@ export function validateSupplierLifecycleReason(reason: unknown) {
   return null;
 }
 
+export function validateSupplierRecordInput(input: Record<string, unknown>, partial = false) {
+  for (const [label, key] of [['Supplier name', 'name'], ['Category', 'category'], ['Owner', 'owner']] as const) {
+    const raw = input[key];
+    if (raw === undefined && partial) continue;
+    if (typeof raw !== 'string' || !raw.trim()) return `${label} is required.`;
+    if (raw.trim().length > 200) return `${label} must be 200 characters or fewer.`;
+  }
+  if (input.riskLevel !== undefined || !partial) {
+    if (!['low', 'medium', 'high', 'critical'].includes(String(input.riskLevel))) return 'Risk level must be low, medium, high or critical.';
+  }
+  if (input.nextReviewDate !== undefined || !partial) {
+    const raw = input.nextReviewDate;
+    if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return 'Next review date must be a valid ISO date.';
+    const timestamp = Date.parse(`${raw}T00:00:00Z`);
+    if (Number.isNaN(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== raw) return 'Next review date must be a valid ISO date.';
+  }
+  if (input.hasDPA !== undefined && typeof input.hasDPA !== 'boolean') return 'DPA status must be true or false.';
+  for (const [label, key] of [['Regions', 'regions'], ['Data types processed', 'dataTypesProcessed'], ['Business locations', 'businessLocations']] as const) {
+    const raw = input[key];
+    if (raw === undefined) continue;
+    if (!Array.isArray(raw)) return `${label} must be an array.`;
+    if (raw.length > 100) return `${label} must contain 100 entries or fewer.`;
+    if (raw.some(value => typeof value !== 'string' || !value.trim() || value.trim().length > 200)) return `${label} must contain valid values.`;
+  }
+  for (const [label, key] of [['Business service', 'businessService'], ['Criticality', 'criticality'], ['Information access', 'informationAccess'], ['Onboarding status', 'onboardingStatus'], ['Due diligence status', 'dueDiligenceStatus']] as const) {
+    const raw = input[key];
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw !== 'string') return `${label} must be text.`;
+    if (raw.trim().length > 200) return `${label} must be 200 characters or fewer.`;
+  }
+  return null;
+}
+
 function assertTransition<T extends string>(current: T, next: T, transitions: Record<T, readonly T[]>, label: string) {
   if (current === next) return;
   if (!transitions[current]?.includes(next)) {
