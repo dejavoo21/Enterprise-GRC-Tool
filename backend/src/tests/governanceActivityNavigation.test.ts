@@ -10,10 +10,12 @@ test('SoA activity routes to the canonical Statement of Applicability workspace'
   const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
 
   assert.match(layout, /entry\.targetType === 'soa_document'\) return 'soa'/);
-  assert.match(ledger, /entry\.targetType === 'soa_document' \? `\/soa\$\{entry\.targetId \? `\?record=\$\{encodeURIComponent\(entry\.targetId\)\}` : ''\}` : null/);
+  assert.match(ledger, /entry\.targetType === 'soa_document' \? `\/soa/);
+  assert.match(ledger, /\?record=\$\{encodeURIComponent\(entry\.targetId\)\}/);
   assert.match(ledger, /Open Statement of Applicability/);
   assert.match(ledger, /navigate\(selectedTargetPath\)/);
-  assert.match(layout, /entry\.targetType === 'soa_document' && entry\.targetId \? `record=\$\{encodeURIComponent\(entry\.targetId\)\}` : undefined/);
+  assert.match(layout, /getActivitySearch\(entry: ActivityLedgerEntry\)/);
+  assert.match(layout, /getActivitySearch\(entry\)/);
 });
 
 test('SoA workspace resolves an activity deep link inside the authenticated workspace', () => {
@@ -23,4 +25,17 @@ test('SoA workspace resolves an activity deep link inside the authenticated work
   assert.match(page, /soa\.find\(candidate=>candidate\.id===requestedSoaId\)/);
   assert.match(page, /setTab\('soa'\)/);
   assert.match(page, /requested Statement of Applicability version is not available in this workspace/);
+});
+
+test('RACI activity opens its canonical current-workspace Control', () => {
+  const layout = read('../frontend/src/layouts/MainLayout.tsx');
+  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
+  const controls = read('../frontend/src/pages/Controls.tsx');
+
+  assert.match(layout, /entry\.targetType === 'soa_document' \|\| entry\.targetType === 'control'/);
+  assert.match(ledger, /entry\.targetType === 'control' \? `\/controls/);
+  assert.match(ledger, /Open Control/);
+  assert.match(controls, /searchParams\.get\('record'\)/);
+  assert.match(controls, /controls\.find\(control => control\.id === linkedRecord\)/);
+  assert.match(controls, /requested Control is not available in this workspace/);
 });

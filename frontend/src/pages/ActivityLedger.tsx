@@ -13,7 +13,8 @@ const categories = ['audit','ai','risk','control','evidence','issue','vendor','a
 const makeInitialFilters = (category: ActivityLedgerFilters['category'] = ''): ActivityLedgerFilters => ({ limit: 100, category, severity: '', outcome: '' });
 const stringify = (value: unknown) => value == null ? 'Not recorded' : JSON.stringify(value, null, 2);
 const outcomeTone = (outcome: string) => outcome === 'success' ? 'success' : outcome === 'pending' ? 'warning' : 'danger';
-const targetPath = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? `/soa${entry.targetId ? `?record=${encodeURIComponent(entry.targetId)}` : ''}` : null;
+const targetPath = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? `/soa${entry.targetId ? `?record=${encodeURIComponent(entry.targetId)}` : ''}` : entry.targetType === 'control' ? `/controls${entry.targetId ? `?record=${encodeURIComponent(entry.targetId)}` : ''}` : null;
+const targetLabel = (entry: ActivityLedgerEntry) => entry.targetType === 'soa_document' ? 'Open Statement of Applicability' : entry.targetType === 'control' ? 'Open Control' : null;
 
 export function ActivityLedger({
   initialCategory = '',
@@ -125,7 +126,7 @@ function ActivityLedgerContent({ initialCategory, title, description }: { initia
         <div className="adminRowButtons"><Badge size="sm" variant={outcomeTone(selected.outcome)}>{selected.outcome}</Badge><Badge size="sm">{selected.severity}</Badge></div>
         <dl className="adminDetailGrid">{Object.entries({ Actor: selected.actorName, Role: selected.actorRole, Category: selected.category, Target: selected.targetName || selected.targetType, Source: selected.source, Timestamp: formatActivityTimestamp(selected.timestamp), Workspace: selected.workspaceId, 'Correlation ID': selected.correlationId }).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not recorded'}</dd></div>)}</dl>
         <h3>Recorded reason</h3><p className="adminHelp">{selected.notes || 'No reason or notes recorded for this event.'}</p>
-        <div className="adminFooterActions"><Button size="sm" onClick={() => setFullDetails(true)}>View full event details</Button>{selectedTargetPath && <Button size="sm" variant="outline" onClick={() => navigate(selectedTargetPath)}>Open Statement of Applicability</Button>}</div>
+        <div className="adminFooterActions"><Button size="sm" onClick={() => setFullDetails(true)}>View full event details</Button>{selectedTargetPath && <Button size="sm" variant="outline" onClick={() => navigate(selectedTargetPath)}>{targetLabel(selected)}</Button>}</div>
       </AdminCard>}
     </div>
     <div className="adminGridTwo">

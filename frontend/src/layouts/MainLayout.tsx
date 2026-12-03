@@ -144,6 +144,12 @@ function getActivityRouteKey(entry: ActivityLedgerEntry) {
   }
 }
 
+function getActivitySearch(entry: ActivityLedgerEntry) {
+  if (!entry.targetId) return undefined;
+  if (entry.targetType === 'soa_document' || entry.targetType === 'control') return `record=${encodeURIComponent(entry.targetId)}`;
+  return undefined;
+}
+
 function getActivityFeedIcon(entry: ActivityLedgerEntry) {
   switch (entry.category) {
     case 'risk':
@@ -597,7 +603,7 @@ export function MainLayout({ children, activeKey, onNavigate }: MainLayoutProps)
             <button
               key={entry.id}
               type="button"
-              onClick={() => handleNavigate(getActivityRouteKey(entry), entry.targetType === 'soa_document' && entry.targetId ? `record=${encodeURIComponent(entry.targetId)}` : undefined)}
+              onClick={() => handleNavigate(getActivityRouteKey(entry), getActivitySearch(entry))}
               style={{
                 border: 'none',
                 borderBottom: `1px solid ${theme.colors.border}`,

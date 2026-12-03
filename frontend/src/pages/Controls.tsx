@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useWorkspace } from '../context/WorkspaceContext';
 import {
   Button,
   ControlDetailPanel,
@@ -58,9 +59,12 @@ function StatusBadge({ status }: { status: ControlStatus }) {
 }
 
 export function Controls() {
-  const [searchParams] = useSearchParams();
+  const { currentWorkspace } = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
   const linkedSearch = searchParams.get('search') || '';
+  const linkedRecord = searchParams.get('record') || '';
   const [controls, setControls] = useState<ControlWithFrameworks[]>([]);
+  const [controlsWorkspaceId, setControlsWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -68,15 +72,19 @@ export function Controls() {
   const [selectedControl, setSelectedControl] = useState<ControlWithFrameworks | null>(null);
   const [archiveCandidate, setArchiveCandidate] = useState<ControlWithFrameworks | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [frameworkFilter, setFrameworkFilter] = useState<ControlFramework | ''>('');
   const [statusFilter, setStatusFilter] = useState<ControlStatus | ''>('');
   const [availableFrameworks, setAvailableFrameworks] = useState<ControlFramework[]>([]);
   const archiveLock = useRef(false);
   const controlRequestSequence = useRef(0);
+  const currentWorkspaceIdRef = useRef(currentWorkspace.id);
+  currentWorkspaceIdRef.current = currentWorkspace.id;
 
   const fetchControls = useCallback(async () => {
     const sequence = ++controlRequestSequence.current;
+    const workspaceId = currentWorkspace.id;
     try {
       setLoading(true);
       setError(null);
@@ -84,24 +92,25 @@ export function Controls() {
       if (frameworkFilter) params.append('framework', frameworkFilter);
       if (statusFilter) params.append('status', statusFilter);
       const result = await apiCall<ApiResponse<ControlWithFrameworks[]>>(`${API_BASE}/controls${params.toString() ? `?${params.toString()}` : ''}`);
-      if (sequence === controlRequestSequence.current) setControls(result.data || []);
+      if (sequence === controlRequestSequence.current && workspaceId === currentWorkspaceIdRef.current) { setControls(result.data || []); setControlsWorkspaceId(workspaceId); }
     } catch (err) {
-      if (sequence === controlRequestSequence.current) setError(err instanceof Error ? err.message : 'Failed to fetch controls');
+      if (sequence === controlRequestSequence.current && workspaceId === currentWorkspaceIdRef.current) setError(err instanceof Error ? err.message : 'Failed to fetch controls');
     } finally {
-      if (sequence === controlRequestSequence.current) setLoading(false);
+      if (sequence === controlRequestSequence.current && workspaceId === currentWorkspaceIdRef.current) setLoading(false);
     }
-  }, [frameworkFilter, statusFilter]);
+  }, [currentWorkspace.id, frameworkFilter, statusFilter]);
 
   const fetchFrameworks = useCallback(async () => {
+    const workspaceId = currentWorkspace.id;
     try {
       const result = await apiCall<ApiResponse<{ id: ControlFramework; name: string; controlCount: number }[]>>(`${API_BASE}/control-mappings/frameworks`);
-      if (result.data) {
+      if (result.data && workspaceId === currentWorkspaceIdRef.current) {
         setAvailableFrameworks(result.data.map((framework) => framework.id));
       }
     } catch {
-      setAvailableFrameworks([]);
+      if (workspaceId === currentWorkspaceIdRef.current) setAvailableFrameworks([]);
     }
-  }, []);
+  }, [currentWorkspace.id]);
 
   useEffect(() => {
     void fetchFrameworks();
@@ -109,9 +118,20 @@ export function Controls() {
 
   useEffect(() => {
     const sequenceRef = controlRequestSequence;
+    setControls([]);
+    setControlsWorkspaceId('');
+    setSelectedControl(null);
+    setDeepLinkError(null);
     void fetchControls();
     return () => { sequenceRef.current++; };
-  }, [fetchControls]);
+  }, [currentWorkspace.id, fetchControls]);
+
+  useEffect(() => {
+    if (!linkedRecord || loading || controlsWorkspaceId !== currentWorkspace.id) return;
+    const match = controls.find(control => control.id === linkedRecord);
+    setSelectedControl(match || null);
+    setDeepLinkError(match ? null : 'The requested Control is not available in this workspace.');
+  }, [controls, controlsWorkspaceId, currentWorkspace.id, linkedRecord, loading]);
 
   const handleCreateControl = async (input: CreateControlInput) => {
     const result = await apiCall<ApiResponse<ControlWithFrameworks>>(`${API_BASE}/controls${editingControl ? `/${editingControl.id}` : ''}`, {
@@ -223,6 +243,8 @@ export function Controls() {
       />
 
       <SummaryMetricStrip metrics={metrics} />
+
+      {deepLinkError ? <PageSectionCard title="Control unavailable" subtitle={deepLinkError} action={<Button variant="outline" onClick={() => { const next = new URLSearchParams(searchParams); next.delete('record'); setSearchParams(next); setDeepLinkError(null); }}>Return to Control Register</Button>}><p>The activity target was not found in the controls returned for the active workspace.</p></PageSectionCard> : null}
 
       {error ? (
         <EmptyStatePanel
