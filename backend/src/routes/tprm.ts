@@ -137,10 +137,11 @@ router.post('/assessments', requireRole(ROLES.CAN_EDIT), async (req, res) => {
     res.status(201).json({ data: assessment, error: null });
   } catch (error) {
     const invalidRelationship = error && typeof error === 'object' && 'code' in error && error.code === 'INVALID_RELATIONSHIP';
-    res.status(invalidRelationship ? 400 : 500).json({
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(invalidRelationship || validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: invalidRelationship ? 'INVALID_RELATIONSHIP' : 'CREATE_ASSESSMENT_ERROR',
+        code: invalidRelationship ? 'INVALID_RELATIONSHIP' : validationError ? 'VALIDATION_ERROR' : 'CREATE_ASSESSMENT_ERROR',
         message: error instanceof Error ? error.message : 'Failed to create assessment',
       },
     });
@@ -170,10 +171,11 @@ router.patch('/assessments/:id', requireRole(ROLES.CAN_EDIT), async (req, res) =
 
     res.json({ data: assessment, error: null });
   } catch (error) {
-    res.status(500).json({
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'UPDATE_ASSESSMENT_ERROR',
+        code: validationError ? 'VALIDATION_ERROR' : 'UPDATE_ASSESSMENT_ERROR',
         message: error instanceof Error ? error.message : 'Failed to update assessment',
       },
     });

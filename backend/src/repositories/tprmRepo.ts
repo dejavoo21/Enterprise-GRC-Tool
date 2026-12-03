@@ -18,7 +18,7 @@ import {
 } from '../types/models';
 import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateContractRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
+import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -141,11 +141,26 @@ export async function getAssessmentById(
   return rowToAssessment(result.rows[0]);
 }
 
+function normalizeAssessmentInput<T extends Partial<CreateVendorRiskAssessmentInput & VendorRiskAssessment>>(input: T): T {
+  const normalized = { ...input } as Record<string, unknown>;
+  for (const key of ['vendorId', 'assessorId', 'reviewerId', 'notes']) {
+    if (typeof normalized[key] === 'string') normalized[key] = normalized[key].trim();
+  }
+  for (const key of ['evidenceRequirements', 'evidenceReferences']) {
+    const value = normalized[key];
+    if (Array.isArray(value)) normalized[key] = [...new Set(value.map(item => String(item).trim()))];
+  }
+  return normalized as T;
+}
+
 export async function createAssessment(
   workspaceId: string,
   input: CreateVendorRiskAssessmentInput,
   actorId?: string,
 ): Promise<VendorRiskAssessment> {
+  const validation = validateAssessmentRecordInput(input as unknown as Record<string, unknown>);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  const normalized = normalizeAssessmentInput(input);
   const id = uuidv4();
   const result = await query<Record<string, unknown>>(
     `INSERT INTO vendor_risk_assessments (
@@ -157,12 +172,12 @@ export async function createAssessment(
     [
       id,
       workspaceId,
-      input.vendorId,
-      input.assessmentType || 'initial',
-      input.riskTier || null,
-      input.dueDate || null,
-      input.assessorId || null,
-      input.notes || null,
+      normalized.vendorId,
+      normalized.assessmentType || 'initial',
+      normalized.riskTier || null,
+      normalized.dueDate || null,
+      normalized.assessorId || null,
+      normalized.notes || null,
       actorId || null,
     ]
   );
@@ -176,6 +191,9 @@ export async function updateAssessment(
   input: Partial<VendorRiskAssessment>
 ): Promise<VendorRiskAssessment | null> {
   if (input.status !== undefined) throw new Error('Assessment status can only be changed through the lifecycle transition endpoint.');
+  const validation = validateAssessmentRecordInput(input as unknown as Record<string, unknown>, true);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  input = normalizeAssessmentInput(input);
   const fields: string[] = [];
   const params: unknown[] = [id, workspaceId];
   let paramCount = 3;

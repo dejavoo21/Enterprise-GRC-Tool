@@ -57,6 +57,19 @@ test('contract input failures are returned as bounded client errors', () => {
   }
 });
 
+test('assessment input validation is enforced before persistence and returned as a client error', () => {
+  const repository = source('repositories/tprmRepo.ts');
+  const routes = source('routes/tprm.ts');
+  const create = repository.slice(repository.indexOf('export async function createAssessment'), repository.indexOf('export async function updateAssessment'));
+  const update = repository.slice(repository.indexOf('export async function updateAssessment'), repository.indexOf('export async function deleteAssessment'));
+  assert.ok(create.indexOf('validateAssessmentRecordInput') < create.indexOf('const result = await query'));
+  assert.ok(update.indexOf('validateAssessmentRecordInput') < update.indexOf('const result = await query'));
+  const createRoute = routes.slice(routes.indexOf("router.post('/assessments'"), routes.indexOf("router.patch('/assessments/:id'"));
+  const updateRoute = routes.slice(routes.indexOf("router.patch('/assessments/:id'"), routes.indexOf("router.post('/assessments/:id/transition'"));
+  assert.match(createRoute, /invalidRelationship \|\| validationError \? 400 : 500/);
+  assert.match(updateRoute, /res\.status\(validationError \? 400 : 500\)/);
+});
+
 test('vendor creation uses a responsive accessible dialog with retained failures', () => {
   const page = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/Vendors.tsx'), 'utf8');
   assert.match(page, /<Modal accessibleDialog/);

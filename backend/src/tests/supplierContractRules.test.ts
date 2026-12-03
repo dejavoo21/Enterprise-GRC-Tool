@@ -7,6 +7,7 @@ import {
   assertSupplierCanOffboard,
   assertSupplierTransition,
   calculateContractDates,
+  validateAssessmentRecordInput,
   validateContractRecordInput,
   validateSupplierLifecycleReason,
   validateSupplierRecordInput,
@@ -28,6 +29,19 @@ test('assessment decisions require review and independent approval', () => {
   assert.throws(() => assertIndependentDecision('user-a', 'user-a', 'approved'), /creator cannot/);
   assert.doesNotThrow(() => assertIndependentDecision('user-a', 'user-b', 'approved'));
   assert.doesNotThrow(() => assertIndependentDecision('user-a', 'user-a', 'under_review'));
+});
+
+test('assessment records require bounded typed canonical input', () => {
+  const valid = { vendorId: 'vendor-a', assessmentType: 'periodic', riskTier: 'high', dueDate: '2027-04-30', inherentRiskScore: 80, residualRiskScore: 45, targetRiskScore: 20, notes: ' Reviewed ', evidenceRequirements: [' SOC 2 '] };
+  assert.equal(validateAssessmentRecordInput(valid), null);
+  assert.match(validateAssessmentRecordInput({ ...valid, vendorId: ' ' }) || '', /Supplier is required/);
+  assert.match(validateAssessmentRecordInput({ ...valid, assessmentType: 'annual' }) || '', /type is invalid/);
+  assert.match(validateAssessmentRecordInput({ ...valid, riskTier: 'severe' }) || '', /tier is invalid/);
+  assert.match(validateAssessmentRecordInput({ ...valid, dueDate: '2027-02-31' }) || '', /valid ISO date/);
+  assert.match(validateAssessmentRecordInput({ ...valid, inherentRiskScore: 101 }) || '', /between 0 and 100/);
+  assert.match(validateAssessmentRecordInput({ ...valid, evidenceReferences: 'EVD-1' }) || '', /100 valid entries/);
+  assert.match(validateAssessmentRecordInput({ ...valid, configuration: [] }) || '', /invalid structure/);
+  assert.equal(validateAssessmentRecordInput({ notes: ' Updated ', targetRiskScore: 10 }, true), null);
 });
 
 test('contract renewal dates are timezone-safe and transitions are constrained', () => {

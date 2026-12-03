@@ -165,6 +165,39 @@ export function validateContractRecordInput(input: Record<string, unknown>, part
   return null;
 }
 
+export function validateAssessmentRecordInput(input: Record<string, unknown>, partial = false) {
+  const vendorId = input.vendorId;
+  if (!(partial && vendorId === undefined) && (typeof vendorId !== 'string' || !vendorId.trim() || vendorId.trim().length > 200)) return 'Supplier is required.';
+  if (input.assessmentType !== undefined && !['initial', 'periodic', 'triggered'].includes(String(input.assessmentType))) return 'Assessment type is invalid.';
+  if (input.riskTier !== undefined && input.riskTier !== null && !['critical', 'high', 'medium', 'low'].includes(String(input.riskTier))) return 'Risk tier is invalid.';
+  for (const [label, key] of [['Due date', 'dueDate'], ['Completed date', 'completedDate'], ['Next review date', 'nextReviewDate']] as const) {
+    const raw = input[key];
+    if (raw !== undefined && raw !== null && raw !== '' && !isIsoDate(raw)) return `${label} must be a valid ISO date.`;
+  }
+  for (const [label, key] of [['Inherent risk score', 'inherentRiskScore'], ['Residual risk score', 'residualRiskScore'], ['Target risk score', 'targetRiskScore']] as const) {
+    const raw = input[key];
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > 100) return `${label} must be an integer between 0 and 100.`;
+  }
+  if (input.notes !== undefined && input.notes !== null && (typeof input.notes !== 'string' || input.notes.trim().length > 5000)) return 'Notes must be text of 5000 characters or fewer.';
+  for (const [label, key] of [['Evidence requirements', 'evidenceRequirements'], ['Evidence references', 'evidenceReferences']] as const) {
+    const raw = input[key];
+    if (raw === undefined || raw === null) continue;
+    if (!Array.isArray(raw) || raw.length > 100 || raw.some(value => typeof value !== 'string' || !value.trim() || value.trim().length > 500)) return `${label} must contain 100 valid entries or fewer.`;
+  }
+  for (const [label, key, arrayRequired] of [['Findings', 'findings', true], ['Remediation actions', 'remediationActions', true], ['Configuration', 'configuration', false]] as const) {
+    const raw = input[key];
+    if (raw === undefined || raw === null) continue;
+    if (arrayRequired ? !Array.isArray(raw) : (typeof raw !== 'object' || Array.isArray(raw))) return `${label} has an invalid structure.`;
+    try {
+      if (JSON.stringify(raw).length > 50_000) return `${label} must be 50000 characters or fewer.`;
+    } catch {
+      return `${label} must be valid JSON.`;
+    }
+  }
+  return null;
+}
+
 function assertTransition<T extends string>(current: T, next: T, transitions: Record<T, readonly T[]>, label: string) {
   if (current === next) return;
   if (!transitions[current]?.includes(next)) {

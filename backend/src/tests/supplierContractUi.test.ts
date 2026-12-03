@@ -37,8 +37,8 @@ test('supplier assessment assignees are constrained to authenticated workspace m
   assert.match(repository, /key === 'assessorId' \|\| key === 'reviewerId'/);
   assert.ok(repository.includes('workspace_user_memberships WHERE workspace_id=$2 AND user_id=$${param}::uuid'));
   assert.match(repository, /Supplier or assigned assessor is unavailable in this workspace/);
-  assert.match(routes, /invalidRelationship \? 400 : 500/);
-  assert.match(routes, /invalidRelationship \? 'INVALID_RELATIONSHIP' : 'CREATE_ASSESSMENT_ERROR'/);
+  assert.match(routes, /invalidRelationship \|\| validationError \? 400 : 500/);
+  assert.match(routes, /invalidRelationship \? 'INVALID_RELATIONSHIP' : validationError \? 'VALIDATION_ERROR' : 'CREATE_ASSESSMENT_ERROR'/);
 });
 
 test('supplier register details are keyboard accessible and lock lifecycle actions', async () => {
