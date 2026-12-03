@@ -28,6 +28,7 @@ import { WorkspaceLinkValidationError } from '../services/workspaceLinkValidatio
 import { normalizeEsgKpiIntake, normalizeEsgTargetIntake } from '../services/esgPerformanceRules.js';
 import { normalizeSupplierEsgIntake } from '../services/esgSupplierRules.js';
 import { normalizeEsgIncidentIntake } from '../services/esgIncidentRules.js';
+import { normalizeEsgReportSnapshot } from '../services/esgReportRules.js';
 
 type Row = Record<string, unknown>;
 
@@ -655,19 +656,20 @@ export async function listEsgReports(workspaceId: string) {
 }
 
 export async function createEsgReport(workspaceId: string, input: Partial<EsgReportRecord>) {
+  const reviewed = normalizeEsgReportSnapshot(input);
   const result = await query(
     `INSERT INTO esg_reports (id, workspace_id, report_type, title, status, generated_by, summary, generated_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)
      RETURNING *`,
     [
-      input.id || generateId('esgrpt'),
+      generateId('esgrpt'),
       workspaceId,
-      input.reportType,
-      input.title,
-      input.status || 'generated',
-      input.generatedBy || 'System',
-      JSON.stringify(input.summary || []),
-      input.generatedAt || new Date().toISOString(),
+      reviewed.reportType,
+      reviewed.title,
+      reviewed.status,
+      reviewed.generatedBy,
+      JSON.stringify(reviewed.summary),
+      new Date().toISOString(),
     ],
   );
   return mapReport(result.rows[0] as Row);

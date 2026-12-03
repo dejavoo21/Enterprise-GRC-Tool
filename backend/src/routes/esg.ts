@@ -24,6 +24,7 @@ import { EsgRiskValidationError } from '../services/esgRiskRules.js';
 import { EsgPerformanceValidationError } from '../services/esgPerformanceRules.js';
 import { EsgSupplierValidationError } from '../services/esgSupplierRules.js';
 import { EsgIncidentValidationError } from '../services/esgIncidentRules.js';
+import { buildEsgReportSummary, EsgReportValidationError, ESG_REPORT_TYPES } from '../services/esgReportRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -248,12 +249,12 @@ router.post('/incidents', requirePermission('Audits', 'create'), validateEntry('
 router.post('/reports/:reportType', requirePermission('Reports', 'export'), async (req, res) => {
   try {
     const reportType = req.params.reportType as EsgReportType;
+    if (!ESG_REPORT_TYPES.includes(reportType)) throw new EsgReportValidationError('Unsupported ESG report type.');
+    const state = await getEsgState(getWorkspaceId(req));
     const report = await createEsgReport(getWorkspaceId(req), {
       reportType,
-      title: reportTitle(reportType),
       generatedBy: req.authUser?.email || 'System',
-      summary: reportSummary(reportType),
-      status: 'generated',
+      summary: buildEsgReportSummary(reportType, state),
     });
     await recordActivity(buildActivityFromRequest(req, {
       action: 'ESG report generated',
@@ -269,41 +270,9 @@ router.post('/reports/:reportType', requirePermission('Reports', 'export'), asyn
     }));
     res.status(201).json({ data: report, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_REPORT_FAILED', message: error instanceof Error ? error.message : 'Failed to generate ESG report' } });
+    const validation = error instanceof EsgReportValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_REPORT_FAILED', message: validation ? error.message : 'Failed to generate ESG report' } });
   }
 });
-
-function reportTitle(reportType: EsgReportType) {
-  switch (reportType) {
-    case 'board_esg_report':
-      return 'Board ESG Report';
-    case 'carbon_report':
-      return 'Carbon Accounting Report';
-    case 'supplier_esg_report':
-      return 'Supplier ESG Report';
-    case 'csrd_report':
-      return 'CSRD Readiness Report';
-    case 'issb_report':
-      return 'ISSB Disclosure Pack';
-    case 'gri_report':
-      return 'GRI Sustainability Report';
-    case 'executive_summary':
-      return 'Executive ESG Summary';
-    case 'sustainability_report':
-      return 'Sustainability Report';
-    default:
-      return 'Enterprise ESG Report';
-  }
-}
-
-function reportSummary(reportType: EsgReportType) {
-  if (reportType === 'carbon_report') {
-    return ['Scope 1-3 emissions consolidated.', 'Intensity trend and reduction pathway refreshed.', 'Supplier emission disclosures highlighted for escalation.'];
-  }
-  if (reportType === 'board_esg_report') {
-    return ['Board readiness, top ESG risks, and target progress summarized.', 'Supplier ESG exposure and carbon trends highlighted.', 'Open ESG findings and compliance gaps included.'];
-  }
-  return ['ESG program posture refreshed.', 'Framework readiness and gap analysis updated.', 'Key management actions prepared for review.'];
-}
 
 export default router;
