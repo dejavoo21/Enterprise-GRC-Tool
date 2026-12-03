@@ -76,3 +76,13 @@ test('control, governance document, and training links are owned by a schema-onl
   assert.doesNotMatch(links, /INSERT\s+INTO/i);
   assert.doesNotMatch(links, /ws-001/i);
 });
+
+test('risk methodology mode rationale is added without rewriting historical events', async () => {
+  const rationale = await readFile(path.join(migrationDirectory, '20261203-risk-methodology-decision-rationale.sql'), 'utf8');
+
+  assert.match(rationale, /ALTER TABLE risk_methodology_mode_events/i);
+  assert.match(rationale, /ADD COLUMN IF NOT EXISTS rationale TEXT/i);
+  assert.match(rationale, /char_length\(btrim\(rationale\)\) BETWEEN 10 AND 2000/i);
+  assert.doesNotMatch(rationale, /UPDATE\s+risk_methodology_mode_events/i);
+  assert.doesNotMatch(rationale, /INSERT\s+INTO/i);
+});

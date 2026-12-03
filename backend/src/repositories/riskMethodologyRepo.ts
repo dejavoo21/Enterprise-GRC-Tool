@@ -16,9 +16,17 @@ export type MethodologyHistoryEvent = {
   previousMode: 'legacy' | 'enforced' | null;
   nextMode: 'legacy' | 'enforced' | null;
   historicalRisksPreserved: number | null;
+  rationale: string | null;
 };
 const select = `SELECT id, workspace_id AS "workspaceId", version, status, config,
   created_at AS "createdAt", updated_at AS "updatedAt" FROM risk_methodologies`;
+function validateDecisionRationale(rationale: string) {
+  const normalized = rationale.trim();
+  if (normalized.length < 10 || normalized.length > 2000) {
+    throw new MethodologyValidationError('A decision rationale between 10 and 2000 characters is required.');
+  }
+  return normalized;
+}
 export async function workspaceState(workspace: string) {
   const row = (await query(`SELECT w.risk_methodology_mode AS "methodologyMode",
     m.id AS "activeMethodologyId", m.version AS "activeMethodologyVersion"
@@ -32,8 +40,9 @@ export async function workspaceState(workspace: string) {
       : 'Legacy scoring mode. Methodology pinning is not active. Configure and activate a methodology before switching to enforced mode.'};
 }
 
-export async function setWorkspaceMode(workspace: string, actor: string, mode: 'legacy' | 'enforced') {
+export async function setWorkspaceMode(workspace: string, actor: string, mode: 'legacy' | 'enforced', rationale: string) {
   if (!['legacy','enforced'].includes(mode)) throw new MethodologyValidationError('Invalid methodology mode.');
+  rationale = validateDecisionRationale(rationale);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -41,8 +50,8 @@ export async function setWorkspaceMode(workspace: string, actor: string, mode: '
     if (!row) throw new MethodologyValidationError('Workspace not found.');
     if (row.risk_methodology_mode !== mode) {
       await client.query('UPDATE workspaces SET risk_methodology_mode=$2 WHERE id=$1',[workspace,mode]);
-      await client.query('INSERT INTO risk_methodology_mode_events(id,workspace_id,actor_id,previous_mode,next_mode) VALUES($1,$2,$3,$4,$5)',
-        [randomUUID(),workspace,actor,row.risk_methodology_mode,mode]);
+      await client.query('INSERT INTO risk_methodology_mode_events(id,workspace_id,actor_id,previous_mode,next_mode,rationale) VALUES($1,$2,$3,$4,$5,$6)',
+        [randomUUID(),workspace,actor,row.risk_methodology_mode,mode,rationale]);
     }
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
@@ -61,20 +70,23 @@ export async function history(workspace: string): Promise<MethodologyHistoryEven
       e.created_at AS "createdAt", m.version::integer AS "methodologyVersion",
       NULL::text AS "previousMode", NULL::text AS "nextMode",
       CASE WHEN e.action = 'activated' AND jsonb_typeof(e.snapshot -> 'historicalRisksPreserved') = 'number'
-        THEN (e.snapshot ->> 'historicalRisksPreserved')::integer ELSE NULL::integer END AS "historicalRisksPreserved"
+        THEN (e.snapshot ->> 'historicalRisksPreserved')::integer ELSE NULL::integer END AS "historicalRisksPreserved",
+      CASE WHEN e.action = 'activated' THEN e.snapshot ->> 'rationale' ELSE NULL::text END AS rationale
     FROM risk_methodology_events e
     JOIN risk_methodologies m ON m.id = e.methodology_id AND m.workspace_id = e.workspace_id
     WHERE e.workspace_id = $1
     UNION ALL
     SELECT e.id, 'mode'::text AS "eventType", 'mode_changed'::text AS action, e.actor_id AS "actorId",
       e.created_at AS "createdAt", NULL::integer AS "methodologyVersion",
-      e.previous_mode AS "previousMode", e.next_mode AS "nextMode", NULL::integer AS "historicalRisksPreserved"
+      e.previous_mode AS "previousMode", e.next_mode AS "nextMode", NULL::integer AS "historicalRisksPreserved",
+      e.rationale
     FROM risk_methodology_mode_events e
     WHERE e.workspace_id = $1
   ) events ORDER BY "createdAt" DESC, id DESC LIMIT 100`, [workspace])).rows;
 }
 
-export async function activate(workspace: string, id: string, actor: string, confirmed: boolean) {
+export async function activate(workspace: string, id: string, actor: string, confirmed: boolean, rationale: string) {
+  rationale = validateDecisionRationale(rationale);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -89,7 +101,7 @@ export async function activate(workspace: string, id: string, actor: string, con
     if (!confirmed) throw new MethodologyValidationError(`Confirm activation explicitly. ${count} existing risks will retain their original or legacy methodology.`);
     const previous = (await client.query("UPDATE risk_methodologies SET status='Retired', retired_at=NOW(), updated_at=NOW() WHERE workspace_id=$1 AND status='Active' RETURNING id,version", [workspace])).rows;
     await client.query("UPDATE risk_methodologies SET status='Active',effective_from=NOW(),updated_at=NOW() WHERE workspace_id=$1 AND id=$2", [workspace, id]);
-    await client.query(`INSERT INTO risk_methodology_events (id,workspace_id,methodology_id,actor_id,action,snapshot) VALUES ($1,$2,$3,$4,'activated',$5::jsonb)`, [randomUUID(),workspace,id,actor,JSON.stringify({ previous, next: { ...item, status: 'Active' }, historicalRisksPreserved: count })]);
+    await client.query(`INSERT INTO risk_methodology_events (id,workspace_id,methodology_id,actor_id,action,snapshot) VALUES ($1,$2,$3,$4,'activated',$5::jsonb)`, [randomUUID(),workspace,id,actor,JSON.stringify({ previous, next: { ...item, status: 'Active' }, historicalRisksPreserved: count, rationale })]);
     const active = (await client.query(`${select} WHERE workspace_id=$1 AND id=$2`, [workspace,id])).rows[0];
     await client.query('COMMIT');
     return { ...active, warning: `${count} historical risks retained their existing scores and methodology.`, historicalRisksPreserved: count };

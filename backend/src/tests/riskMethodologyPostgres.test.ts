@@ -48,9 +48,9 @@ test('PostgreSQL methodology migration and write guards', { skip: !url }, async 
     const insert = (id: string, likelihood = 4) => client.query(`INSERT INTO risks(id,workspace_id,inherent_likelihood,inherent_impact,residual_likelihood,residual_impact) VALUES ($1,'w',$2,4,2,2) RETURNING *`, [id,likelihood]);
     await assert.rejects(insert('no-policy'), /must be configured/);
     await client.query(`INSERT INTO risk_methodologies(id,workspace_id,version,status,config) VALUES ('v1','w',1,'Draft',$1),('v2','w',2,'Draft',$1)`, [JSON.stringify(legacyMethodology)]);
-    await assert.rejects(methodologyRepo.activate('w','v1','tester',false), /Confirm activation/);
-    await assert.rejects(methodologyRepo.activate('other','v1','tester',true), /draft in this workspace/);
-    const active = await methodologyRepo.activate('w','v1','tester',true);
+    await assert.rejects(methodologyRepo.activate('w','v1','tester',false,'Controlled methodology test decision.'), /Confirm activation/);
+    await assert.rejects(methodologyRepo.activate('other','v1','tester',true,'Controlled methodology test decision.'), /draft in this workspace/);
+    const active = await methodologyRepo.activate('w','v1','tester',true,'Controlled methodology test decision.');
     assert.equal(active.historicalRisksPreserved,1);
     assert.equal(active.status,'Active');
     const created = (await insert('new')).rows[0];
@@ -59,7 +59,7 @@ test('PostgreSQL methodology migration and write guards', { skip: !url }, async 
     assert.equal(created.target_score, null);
     await assert.rejects(insert('invalid', 6), /Invalid likelihood/);
     await assert.rejects(client.query("UPDATE risk_methodologies SET status='Active' WHERE id='v2'"), /unique/);
-    await methodologyRepo.activate('w','v2','tester',true);
+    await methodologyRepo.activate('w','v2','tester',true,'Controlled methodology test decision.');
     assert.equal((await insert('new-v2')).rows[0].methodology_id, 'v2');
     const updated = (await client.query("UPDATE risks SET residual_likelihood=3 WHERE id='new' RETURNING *")).rows[0];
     assert.equal(updated.methodology_id, 'v1'); assert.equal(Number(updated.residual_score), 6);
@@ -79,7 +79,7 @@ test('PostgreSQL methodology migration and write guards', { skip: !url }, async 
       ratingBands: [{label:'Elevated',minScore:1,maxScore:16,colour:'#112233',severityOrder:1}],
       appetiteMaxScore:8,treatmentRequiredFromScore:9,escalationRequiredFromScore:12 };
     const draft = await methodologyRepo.saveDraft('w','tester',four);
-    await methodologyRepo.activate('w',draft.id,'tester',true);
+    await methodologyRepo.activate('w',draft.id,'tester',true,'Controlled methodology test decision.');
     assert.equal((await insert('four')).rows[0].inherent_rating,'Elevated');
     await assert.rejects(insert('outside-four',5), /Invalid likelihood/);
     await client.query("INSERT INTO risk_treatment_plans(id,workspace_id,risk_id,expected_residual_score) VALUES ('four-plan','w','four',16)");
@@ -88,7 +88,7 @@ test('PostgreSQL methodology migration and write guards', { skip: !url }, async 
     await client.query("UPDATE risks SET residual_likelihood=5 WHERE id='new'");
     assert.equal((await client.query("SELECT methodology_id FROM risks WHERE id='new'")).rows[0].methodology_id,'v1');
     const drafts = await Promise.all([methodologyRepo.saveDraft('w','tester',four),methodologyRepo.saveDraft('w','tester',four)]);
-    await Promise.all([...drafts.map(row=>methodologyRepo.activate('w',row.id,'tester',true)),insert('concurrent-create')]);
+    await Promise.all([...drafts.map(row=>methodologyRepo.activate('w',row.id,'tester',true,'Controlled methodology test decision.')),insert('concurrent-create')]);
     assert.equal(Number((await client.query("SELECT count(*) FROM risk_methodologies WHERE workspace_id='w' AND status='Active'")).rows[0].count),1);
     const concurrent=(await client.query("SELECT r.inherent_score,r.inherent_rating,m.config FROM risks r JOIN risk_methodologies m ON m.id=r.methodology_id AND m.version=r.methodology_version WHERE r.id='concurrent-create'")).rows[0];
     assert.equal(concurrent.inherent_rating,scoreRisk(concurrent.config,4,4).rating);
@@ -101,22 +101,22 @@ test('PostgreSQL methodology migration and write guards', { skip: !url }, async 
       }
     }
     await client.query("INSERT INTO risk_methodologies(id,workspace_id,version,config) VALUES ('invalid-policy','w',99,'{}')");
-    await assert.rejects(methodologyRepo.activate('w','invalid-policy','tester',true));
+    await assert.rejects(methodologyRepo.activate('w','invalid-policy','tester',true,'Controlled methodology test decision.'));
     const required=await methodologyRepo.saveDraft('w','tester',{...four,targetRequired:true});
-    await methodologyRepo.activate('w',required.id,'tester',true);
+    await methodologyRepo.activate('w',required.id,'tester',true,'Controlled methodology test decision.');
     await assert.rejects(insert('missing-target'),/Target likelihood and impact required/);
     await assert.rejects(client.query("UPDATE risks SET target_likelihood=2 WHERE id='four'"),/Invalid impact/);
     const beforeFailure=(await client.query("SELECT id FROM risk_methodologies WHERE workspace_id='w' AND status='Active'")).rows[0].id;
     const rollbackDraft=await methodologyRepo.saveDraft('w','tester',four);
     await client.query("ALTER TABLE risk_methodology_events ADD CONSTRAINT reject_test_actor CHECK(actor_id <> 'rejected-audit')");
-    await assert.rejects(methodologyRepo.activate('w',rollbackDraft.id,'rejected-audit',true),/reject_test_actor/);
+    await assert.rejects(methodologyRepo.activate('w',rollbackDraft.id,'rejected-audit',true,'Controlled methodology test decision.'),/reject_test_actor/);
     assert.equal((await client.query("SELECT id FROM risk_methodologies WHERE workspace_id='w' AND status='Active'")).rows[0].id,beforeFailure);
     assert.equal((await methodologyRepo.get('w',rollbackDraft.id))?.status,'Draft');
     assert.equal((await client.query("SELECT inherent_score FROM risks WHERE id='legacy'")).rows[0].inherent_score,null);
 
     await client.query("INSERT INTO workspaces(id,risk_methodology_mode) VALUES ('weighted','enforced')");
     const weightedDraft = await methodologyRepo.saveDraft('weighted','tester',weightedMethodology);
-    await methodologyRepo.activate('weighted',weightedDraft.id,'tester',true);
+    await methodologyRepo.activate('weighted',weightedDraft.id,'tester',true,'Controlled methodology test decision.');
     const factors = { likelihood:4, impact:5, control_weakness:3, exposure:4 };
     const weightedRisk = (await client.query(`INSERT INTO risks(id,workspace_id,title,inherent_factors,residual_factors,target_factors)
       VALUES ('weighted-risk','weighted','Weighted risk',$1,$1,$2) RETURNING *`, [factors,{likelihood:2,impact:2,control_weakness:2,exposure:2}])).rows[0];

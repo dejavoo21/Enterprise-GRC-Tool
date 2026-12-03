@@ -34,12 +34,15 @@ test('methodology history is workspace scoped, bounded and hides configuration s
 test('methodology mode changes require active policy, release gate and explicit review', () => {
   const page = read('../frontend/src/pages/RiskMethodology.tsx');
   assert.match(routes, /confirmModeChange !== true/);
+  assert.match(routes, /decisionRationale\(req\.body\.rationale\)/);
+  assert.match(routes, /A decision rationale between 10 and 2000 characters is required/);
   assert.match(routes, /Activate a methodology before enabling enforced mode/);
   assert.match(routes, /RISK_METHODOLOGY_ACTIVATION_ENABLED !== 'true'/);
-  assert.match(routes, /repo\.setWorkspaceMode\(getWorkspaceId\(req\), req\.authUser!\.userId, mode\)/);
-  assert.match(page, /body: JSON\.stringify\(\{ mode: requestedMode, confirmModeChange: true \}\)/);
-  assert.match(page, /if \(!modeTarget \|\| !modeConfirmed \|\| submitLock\.current\) return/);
+  assert.match(routes, /repo\.setWorkspaceMode\(getWorkspaceId\(req\), req\.authUser!\.userId, mode, rationale\)/);
+  assert.match(page, /body: JSON\.stringify\(\{ mode: requestedMode, confirmModeChange: true, rationale \}\)/);
+  assert.match(page, /if \(!modeTarget \|\| !modeConfirmed \|\| rationale\.length < 10 \|\| rationale\.length > 2000 \|\| submitLock\.current\) return/);
   assert.match(page, /Existing methodology pins, scores and activation history will remain recorded/);
+  assert.match(page, /value=\{modeRationale\}/);
 });
 
 test('methodology router keeps authentication and workspace scope without method-derived permissions', () => {
@@ -76,11 +79,27 @@ test('methodology template and operation cleanup reject stale workspace outcomes
 test('methodology activation uses the governed endpoint and reviewed confirmation', () => {
   const page = read('../frontend/src/pages/RiskMethodology.tsx');
   assert.match(page, /const \[activationTarget, setActivationTarget\] = useState<Version \| null>\(null\)/);
-  assert.match(page, /if \(!activationTarget \|\| !activationConfirmed \|\| submitLock\.current\) return/);
+  assert.match(page, /if \(!activationTarget \|\| !activationConfirmed \|\| rationale\.length < 10 \|\| rationale\.length > 2000 \|\| submitLock\.current\) return/);
   assert.match(page, /confirmPreserveExisting: true/);
+  assert.match(page, /confirmPreserveExisting: true, rationale/);
   assert.match(page, /\/activate`/);
   assert.match(page, /role === 'owner' \|\| role === 'admin'/);
   assert.match(page, /Existing risks will not be recalculated or silently moved to this version/);
-  assert.match(page, /setActivationTarget\(null\); setActivationConfirmed\(false\); setSelected\(null\)/);
+  assert.match(page, /value=\{activationRationale\}/);
+  assert.match(page, /Retained in methodology audit history/);
+  assert.match(page, /setActivationTarget\(null\); setActivationConfirmed\(false\); setActivationRationale\(''\); setSelected\(null\)/);
   assert.doesNotMatch(page, /<button type="button" disabled aria-describedby="methodology-activation-note">Activate version<\/button>/);
+});
+
+test('methodology decision rationales are persisted and exposed without configuration snapshots', () => {
+  const repository = read('src/repositories/riskMethodologyRepo.ts');
+  const migration = read('sql/migrations/20261203-risk-methodology-decision-rationale.sql');
+  assert.match(repository, /risk_methodology_mode_events\(id,workspace_id,actor_id,previous_mode,next_mode,rationale\)/);
+  assert.match(repository, /validateDecisionRationale\(rationale\)/);
+  assert.match(repository, /historicalRisksPreserved: count, rationale/);
+  assert.match(repository, /e\.snapshot ->> 'rationale'/);
+  assert.match(repository, /e\.rationale/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS rationale TEXT/);
+  assert.match(migration, /char_length\(btrim\(rationale\)\) BETWEEN 10 AND 2000/);
+  assert.doesNotMatch(migration, /INSERT\s+INTO/i);
 });

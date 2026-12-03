@@ -68,7 +68,7 @@ test('real risk/treatment repositories and methodology route on disposable core 
     const { legacyRiskSeedQuery } = await import('../services/legacyRiskSeed.js');
     await legacyRiskSeedQuery('UPDATE risks SET title=\'Overwritten fixture\',residual_likelihood=1 WHERE id=$1 AND workspace_id=$2', [legacy.id, 'other']);
     assert.deepEqual(await risks.getRiskById('other',legacy.id),legacy, 'Startup seed preserves existing legacy scores and narrative');
-    await methodologies.setWorkspaceMode('w','tester','enforced');
+    await methodologies.setWorkspaceMode('w','tester','enforced','Controlled methodology test decision.');
     await assert.rejects(risks.createRisk('w',input),/must be configured/);
     const draft = await methodologies.saveDraft('w','tester',legacyMethodology);
     await assert.rejects(risks.createRisk('w',input),/must be configured/);
@@ -103,11 +103,11 @@ test('real risk/treatment repositories and methodology route on disposable core 
     assert.equal(risk.treatmentRequired,false);
     assert.equal((await methodologies.workspaceState('other')).legacyCompatibility,true);
     assert.equal((await risks.createRisk('other',input)).methodologyId,null);
-    await methodologies.setWorkspaceMode('other','tester','enforced');
+    await methodologies.setWorkspaceMode('other','tester','enforced','Controlled methodology test decision.');
     await assert.rejects(risks.createRisk('other',input),/must be configured/);
     await assert.rejects(risks.updateRisk('other',legacy.id,{residualImpact:4}),/explicit migration workflow/);
     assert.equal((await risks.updateRisk('other',legacy.id,{title:'Non-scoring edit'}))?.residualScore,9);
-    await methodologies.setWorkspaceMode('other','tester','legacy');
+    await methodologies.setWorkspaceMode('other','tester','legacy','Controlled methodology test decision.');
     assert.equal(Number((await client.query("SELECT count(*) FROM risk_methodology_mode_events WHERE workspace_id='other'")).rows[0].count),2);
     assert.equal((await risks.updateRisk('other',legacy.id,{residualImpact:4}))?.residualScore,12);
     assert.equal((await risks.getRiskById('w',risk.id))?.methodology?.version,draft.version);
@@ -143,8 +143,8 @@ test('real risk/treatment repositories and methodology route on disposable core 
         escalationRequiredFromScore: size === 4 ? 13 : 9,
       });
       const policy = await methodologies.saveDraft(workspace,'synthetic-validation-actor',config);
-      await assert.rejects(methodologies.activate(workspace,policy.id,'synthetic-validation-actor',false), /Confirm activation/);
-      await methodologies.activate(workspace,policy.id,'synthetic-validation-actor',true);
+      await assert.rejects(methodologies.activate(workspace,policy.id,'synthetic-validation-actor',false,'Controlled methodology test decision.'), /Confirm activation/);
+      await methodologies.activate(workspace,policy.id,'synthetic-validation-actor',true,'Controlled methodology test decision.');
       assert.equal(await methodologies.get('other',policy.id),null);
       assert.ok((await methodologies.list('other')).every(row => row.id !== policy.id));
       if (historical) {
@@ -201,7 +201,7 @@ test('real risk/treatment repositories and methodology route on disposable core 
     const weightedWorkspace = 'disposable-weighted-validation';
     await client.query('INSERT INTO workspaces VALUES ($1)', [weightedWorkspace]);
     const weightedPolicy = await methodologies.saveDraft(weightedWorkspace, 'synthetic-validation-actor', weightedMethodology);
-    await methodologies.activate(weightedWorkspace, weightedPolicy.id, 'synthetic-validation-actor', true);
+    await methodologies.activate(weightedWorkspace, weightedPolicy.id, 'synthetic-validation-actor', true, 'Controlled methodology test decision.');
     const weightedFactors = { likelihood:4, impact:5, control_weakness:3, exposure:4 };
     const weightedRisk = await risks.createRisk(weightedWorkspace, {
       title:'Disposable weighted risk', owner:'Test owner', category:'operational', ciaImpacts:['Integrity'],
@@ -226,7 +226,7 @@ test('real risk/treatment repositories and methodology route on disposable core 
     assert.equal(weightedTreatment.expectedResidualScore, 1.8);
     assert.equal(weightedTreatment.expectedResidualRating, 'Low');
     const replacementPolicy = await methodologies.saveDraft(weightedWorkspace, 'synthetic-validation-actor', weightedMethodology);
-    await methodologies.activate(weightedWorkspace, replacementPolicy.id, 'synthetic-validation-actor', true);
+    await methodologies.activate(weightedWorkspace, replacementPolicy.id, 'synthetic-validation-actor', true, 'Controlled methodology test decision.');
     const weightedHistorical = await risks.getRiskById(weightedWorkspace, weightedRisk.id);
     assert.equal(weightedHistorical?.methodologyId, weightedPolicy.id);
     assert.equal(weightedHistorical?.methodology?.status, 'Retired');

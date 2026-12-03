@@ -13,7 +13,7 @@ type Version = { id: string; version: number; status: string; config: Config; up
 type Cell = { likelihood: number; impact: number; score: number; rating: string; colour: string };
 type WeightedProfile = { residual: { score: number; rating: string; breakdown: Array<{ key: string; label: string; score: number; weight: number; contribution: number }> } };
 type MethodologyState = { methodologyMode: 'legacy' | 'enforced'; activeMethodologyId: string | null; activeMethodologyVersion: number | null; hasActiveMethodology: boolean; enforcementWarning: string | null };
-type HistoryEvent = { id: string; eventType: 'methodology' | 'mode'; action: string; actorId: string; createdAt: string; methodologyVersion: number | null; previousMode: 'legacy' | 'enforced' | null; nextMode: 'legacy' | 'enforced' | null; historicalRisksPreserved: number | null };
+type HistoryEvent = { id: string; eventType: 'methodology' | 'mode'; action: string; actorId: string; createdAt: string; methodologyVersion: number | null; previousMode: 'legacy' | 'enforced' | null; nextMode: 'legacy' | 'enforced' | null; historicalRisksPreserved: number | null; rationale: string | null };
 type Response<T> = { data: T };
 const endpoint = `${API_BASE}/risk-methodologies`;
 const getHistory = () => apiCall<Response<HistoryEvent[]>>(`${endpoint}/history`);
@@ -49,8 +49,10 @@ export function RiskMethodology() {
   const [historyError, setHistoryError] = useState('');
   const [activationTarget, setActivationTarget] = useState<Version | null>(null);
   const [activationConfirmed, setActivationConfirmed] = useState(false);
+  const [activationRationale, setActivationRationale] = useState('');
   const [modeTarget, setModeTarget] = useState<'legacy' | 'enforced' | null>(null);
   const [modeConfirmed, setModeConfirmed] = useState(false);
+  const [modeRationale, setModeRationale] = useState('');
   const workspaceGeneration = useRef(0);
   const operationSequence = useRef(0);
   const templateSequence = useRef(0);
@@ -63,7 +65,7 @@ export function RiskMethodology() {
     submitLock.current = false;
     setBusy(false);
     setConfig(null); setVersions([]); setSelected(null); setCells([]); setError(''); setNotice('');
-    setActivationTarget(null); setActivationConfirmed(false); setModeTarget(null); setModeConfirmed(false);
+    setActivationTarget(null); setActivationConfirmed(false); setActivationRationale(''); setModeTarget(null); setModeConfirmed(false); setModeRationale('');
     setMethodologyState(null);
     setModeNotice('');
     setHistory([]); setHistoryLoading(true); setHistoryError('');
@@ -131,9 +133,11 @@ export function RiskMethodology() {
     if (submitLock.current) return;
     setActivationTarget(null);
     setActivationConfirmed(false);
+    setActivationRationale('');
   };
   const activate = async () => {
-    if (!activationTarget || !activationConfirmed || submitLock.current) return;
+    const rationale = activationRationale.trim();
+    if (!activationTarget || !activationConfirmed || rationale.length < 10 || rationale.length > 2000 || submitLock.current) return;
     submitLock.current = true;
     const operation = ++operationSequence.current;
     const generation = workspaceGeneration.current;
@@ -141,10 +145,10 @@ export function RiskMethodology() {
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await apiCall<Response<Version & { warning: string; historicalRisksPreserved: number }>>(`${endpoint}/${encodeURIComponent(target.id)}/activate`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmPreserveExisting: true }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmPreserveExisting: true, rationale }),
       });
       if (generation !== workspaceGeneration.current) return;
-      setActivationTarget(null); setActivationConfirmed(false); setSelected(null);
+      setActivationTarget(null); setActivationConfirmed(false); setActivationRationale(''); setSelected(null);
       setVersions(current => current.map(item => item.id === target.id ? response.data : item.status === 'Active' ? { ...item, status: 'Retired' } : item));
       setModeNotice(`Configured methodology v${target.version}. Workspace mode remains controlled by the recorded workspace setting.`);
       setNotice(`Activated ${target.name} v${target.version}. ${response.data.warning}`);
@@ -172,10 +176,11 @@ export function RiskMethodology() {
   };
   const closeModeChange = () => {
     if (submitLock.current) return;
-    setModeTarget(null); setModeConfirmed(false);
+    setModeTarget(null); setModeConfirmed(false); setModeRationale('');
   };
   const changeMode = async () => {
-    if (!modeTarget || !modeConfirmed || submitLock.current) return;
+    const rationale = modeRationale.trim();
+    if (!modeTarget || !modeConfirmed || rationale.length < 10 || rationale.length > 2000 || submitLock.current) return;
     submitLock.current = true;
     const operation = ++operationSequence.current;
     const generation = workspaceGeneration.current;
@@ -183,10 +188,10 @@ export function RiskMethodology() {
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await apiCall<Response<MethodologyState>>(`${endpoint}/state`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: requestedMode, confirmModeChange: true }),
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: requestedMode, confirmModeChange: true, rationale }),
       });
       if (generation !== workspaceGeneration.current) return;
-      setMethodologyState(response.data); setModeTarget(null); setModeConfirmed(false);
+      setMethodologyState(response.data); setModeTarget(null); setModeConfirmed(false); setModeRationale('');
       setModeNotice(response.data.enforcementWarning || `Configured methodology v${response.data.activeMethodologyVersion}. Workspace mode: ${response.data.methodologyMode}.`);
       setNotice(requestedMode === 'enforced' ? 'Enforced methodology mode is active for new risk records.' : 'Legacy compatibility mode is active for new risk records. Existing methodology pins remain recorded.');
       void getHistory().then(result => { if (generation === workspaceGeneration.current) { setHistory(result.data); setHistoryError(''); } }).catch(err => { if (generation === workspaceGeneration.current) setHistoryError(err instanceof Error ? err.message : 'Unable to refresh methodology history.'); });
@@ -214,7 +219,7 @@ export function RiskMethodology() {
         </div>
       </section>
       <section aria-labelledby="methodology-history-heading"><h2 id="methodology-history-heading">Methodology audit history</h2><p>Recorded draft, activation and enforcement-mode events for this workspace. Configuration snapshots remain protected and are not displayed here.</p>
-        {historyLoading ? <p role="status">Loading methodology history...</p> : historyError ? <p role="alert">{historyError}</p> : history.length === 0 ? <p>No methodology history has been recorded for this workspace.</p> : <ol className="methodologyHistory">{history.map(event => <li key={event.id}><div><strong>{historyLabel(event)}</strong>{event.methodologyVersion != null && <span>Methodology v{event.methodologyVersion}</span>}{event.previousMode && event.nextMode && <span>{event.previousMode} to {event.nextMode}</span>}{event.historicalRisksPreserved != null && <span>{event.historicalRisksPreserved} historical risks preserved</span>}</div><small>{new Date(event.createdAt).toLocaleString('en-GB')} · actor {event.actorId}</small></li>)}</ol>}
+        {historyLoading ? <p role="status">Loading methodology history...</p> : historyError ? <p role="alert">{historyError}</p> : history.length === 0 ? <p>No methodology history has been recorded for this workspace.</p> : <ol className="methodologyHistory">{history.map(event => <li key={event.id}><div><strong>{historyLabel(event)}</strong>{event.methodologyVersion != null && <span>Methodology v{event.methodologyVersion}</span>}{event.previousMode && event.nextMode && <span>{event.previousMode} to {event.nextMode}</span>}{event.historicalRisksPreserved != null && <span>{event.historicalRisksPreserved} historical risks preserved</span>}{event.rationale && <span>Rationale: {event.rationale}</span>}</div><small>{new Date(event.createdAt).toLocaleString('en-GB')} · actor {event.actorId}</small></li>)}</ol>}
       </section>
       <form onSubmit={event => { event.preventDefault(); void submit(true); }}>
         <fieldset disabled={busy}><legend>{selected ? `Edit draft v${selected.version}` : 'New draft'}</legend>
@@ -253,11 +258,11 @@ export function RiskMethodology() {
       {cells.length > 0 && <section><h2>Configuration preview (not risk counts)</h2><div className="methodologyMatrix" style={{ gridTemplateColumns: `repeat(${config.impactLevels.length}, minmax(0, 1fr))` }}>{cells.flat().map(cell => <div key={`${cell.likelihood}-${cell.impact}`} style={{ borderColor: cell.colour }} aria-label={`Likelihood ${cell.likelihood}, impact ${cell.impact}, score ${cell.score}, ${cell.rating}`}><strong>{cell.score}</strong><span>{cell.rating}</span><small>L{cell.likelihood} / I{cell.impact}</small></div>)}</div></section>}
       {weightedProfile && <section aria-label="Weighted scoring preview"><h2>Weighted calculation preview</h2>{weightedProfile.residual.breakdown.map(item => <p key={item.key}>{item.label}: {item.score} × {item.weight}% = {item.contribution.toFixed(2)}</p>)}<strong>Weighted score: {weightedProfile.residual.score.toFixed(2)} · {weightedProfile.residual.rating}</strong></section>}
     </>}
-    <Modal accessibleDialog isOpen={Boolean(activationTarget)} onClose={closeActivation} title={activationTarget ? `Activate methodology v${activationTarget.version}` : 'Activate methodology'} footer={<><Button variant="outline" disabled={busy} onClick={closeActivation}>Cancel</Button><Button disabled={busy || !activationConfirmed} onClick={() => void activate()}>{busy ? 'Activating...' : 'Activate reviewed version'}</Button></>}>
-      {activationTarget && <fieldset disabled={busy} aria-busy={busy} className="methodologyActivation"><p><strong>{activationTarget.config.name}</strong> will become the active methodology for newly created risks. Any currently active version will be retired.</p><p>Existing risks will not be recalculated or silently moved to this version. Their scores and methodology pins remain historical records.</p><label><input type="checkbox" checked={activationConfirmed} onChange={event => setActivationConfirmed(event.target.checked)} />I confirm this controlled activation and understand that existing risks retain their current methodology and scores.</label><p role="note">The server will reject activation unless the release gate, database pinning safeguards, workspace scope and approval permission are all valid.</p></fieldset>}
+    <Modal accessibleDialog isOpen={Boolean(activationTarget)} onClose={closeActivation} title={activationTarget ? `Activate methodology v${activationTarget.version}` : 'Activate methodology'} footer={<><Button variant="outline" disabled={busy} onClick={closeActivation}>Cancel</Button><Button disabled={busy || !activationConfirmed || activationRationale.trim().length < 10 || activationRationale.trim().length > 2000} onClick={() => void activate()}>{busy ? 'Activating...' : 'Activate reviewed version'}</Button></>}>
+      {activationTarget && <fieldset disabled={busy} aria-busy={busy} className="methodologyActivation"><p><strong>{activationTarget.config.name}</strong> will become the active methodology for newly created risks. Any currently active version will be retired.</p><p>Existing risks will not be recalculated or silently moved to this version. Their scores and methodology pins remain historical records.</p><label className="methodologyRationale">Decision rationale<textarea rows={4} minLength={10} maxLength={2000} required value={activationRationale} onChange={event => setActivationRationale(event.target.value)} /><small>10-2000 characters. Retained in methodology audit history.</small></label><label><input type="checkbox" checked={activationConfirmed} onChange={event => setActivationConfirmed(event.target.checked)} />I confirm this controlled activation and understand that existing risks retain their current methodology and scores.</label><p role="note">The server will reject activation unless the release gate, database pinning safeguards, workspace scope and approval permission are all valid.</p></fieldset>}
     </Modal>
-    <Modal accessibleDialog isOpen={Boolean(modeTarget)} onClose={closeModeChange} title={modeTarget === 'enforced' ? 'Enable enforced methodology mode' : 'Enable legacy compatibility mode'} footer={<><Button variant="outline" disabled={busy} onClick={closeModeChange}>Cancel</Button><Button disabled={busy || !modeConfirmed} onClick={() => void changeMode()}>{busy ? 'Changing mode...' : 'Confirm mode change'}</Button></>}>
-      {modeTarget && <fieldset disabled={busy} aria-busy={busy} className="methodologyActivation"><p>{modeTarget === 'enforced' ? 'New risks will require the currently active methodology and will be pinned to its version.' : 'New risks may use legacy compatibility behavior. Existing methodology pins, scores and activation history will remain recorded.'}</p><label><input type="checkbox" checked={modeConfirmed} onChange={event => setModeConfirmed(event.target.checked)} />I confirm this governed methodology mode change and understand its effect on newly created risks.</label><p role="note">This action requires Risks approval permission. Enforced mode also requires an active methodology and the controlled release gate.</p></fieldset>}
+    <Modal accessibleDialog isOpen={Boolean(modeTarget)} onClose={closeModeChange} title={modeTarget === 'enforced' ? 'Enable enforced methodology mode' : 'Enable legacy compatibility mode'} footer={<><Button variant="outline" disabled={busy} onClick={closeModeChange}>Cancel</Button><Button disabled={busy || !modeConfirmed || modeRationale.trim().length < 10 || modeRationale.trim().length > 2000} onClick={() => void changeMode()}>{busy ? 'Changing mode...' : 'Confirm mode change'}</Button></>}>
+      {modeTarget && <fieldset disabled={busy} aria-busy={busy} className="methodologyActivation"><p>{modeTarget === 'enforced' ? 'New risks will require the currently active methodology and will be pinned to its version.' : 'New risks may use legacy compatibility behavior. Existing methodology pins, scores and activation history will remain recorded.'}</p><label className="methodologyRationale">Decision rationale<textarea rows={4} minLength={10} maxLength={2000} required value={modeRationale} onChange={event => setModeRationale(event.target.value)} /><small>10-2000 characters. Retained in methodology audit history.</small></label><label><input type="checkbox" checked={modeConfirmed} onChange={event => setModeConfirmed(event.target.checked)} />I confirm this governed methodology mode change and understand its effect on newly created risks.</label><p role="note">This action requires Risks approval permission. Enforced mode also requires an active methodology and the controlled release gate.</p></fieldset>}
     </Modal>
   </section>;
 }
