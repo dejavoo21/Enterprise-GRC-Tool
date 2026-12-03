@@ -70,6 +70,22 @@ test('assessment input validation is enforced before persistence and returned as
   assert.match(updateRoute, /res\.status\(validationError \? 400 : 500\)/);
 });
 
+test('assessment deletion is workspace scoped, locked and limited to Draft records', () => {
+  const repository = source('repositories/tprmRepo.ts');
+  const routes = source('routes/tprm.ts');
+  const deletion = repository.slice(repository.indexOf('export async function deleteAssessment'), repository.indexOf('// Vendor Questionnaires'));
+  assert.match(deletion, /WHERE id = \$1 AND workspace_id = \$2/);
+  assert.match(deletion, /FOR UPDATE/);
+  assert.match(deletion, /status !== 'draft'/);
+  assert.match(deletion, /code: 'ASSESSMENT_NOT_DRAFT'/);
+  assert.match(deletion, /code: 'STALE_STATE'/);
+  assert.match(deletion, /await client\.query\('COMMIT'\)/);
+  assert.match(deletion, /await client\.query\('ROLLBACK'\)/);
+  const route = routes.slice(routes.indexOf("router.delete('/assessments/:id'"), routes.indexOf('// Vendor Questionnaires'));
+  assert.match(route, /conflict \? 409 : 500/);
+  assert.match(route, /ASSESSMENT_NOT_DRAFT/);
+});
+
 test('subprocessor creation validates its supplier workspace and bounded input', () => {
   const repository = source('repositories/tprmRepo.ts');
   const routes = source('routes/tprm.ts');

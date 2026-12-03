@@ -224,10 +224,12 @@ router.delete('/assessments/:id', requireRole(ROLES.ADMIN_LIKE), async (req, res
 
     res.json({ data: { success: true }, error: null });
   } catch (error) {
-    res.status(500).json({
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const conflict = ['ASSESSMENT_NOT_DRAFT', 'STALE_STATE'].includes(code);
+    res.status(conflict ? 409 : 500).json({
       data: null,
       error: {
-        code: 'DELETE_ASSESSMENT_ERROR',
+        code: conflict ? code : 'DELETE_ASSESSMENT_ERROR',
         message: error instanceof Error ? error.message : 'Failed to delete assessment',
       },
     });
@@ -1103,36 +1105,14 @@ router.post('/incidents/:id/transition', requirePermission('Vendors', 'edit'), a
   }
 });
 
-router.delete('/incidents/:id', requireRole(ROLES.ADMIN_LIKE), async (req, res) => {
-  try {
-    const workspaceId = getAuthenticatedWorkspaceId(req);
-    const deleted = await tprmRepo.deleteIncident(workspaceId, req.params.id);
-
-    if (!deleted) {
-      res.status(404).json({
-        data: null,
-        error: { code: 'NOT_FOUND', message: 'Incident not found' },
-      });
-      return;
-    }
-
-    await logActivity(buildLogInputFromRequest(req, {
-      entityType: 'vendor_incident',
-      entityId: req.params.id,
-      action: 'delete',
-      summary: `Deleted incident`,
-    }));
-
-    res.json({ data: { success: true }, error: null });
-  } catch (error) {
-    res.status(500).json({
-      data: null,
-      error: {
-        code: 'DELETE_INCIDENT_ERROR',
-        message: error instanceof Error ? error.message : 'Failed to delete incident',
-      },
-    });
-  }
+router.delete('/incidents/:id', requireRole(ROLES.ADMIN_LIKE), (_req, res) => {
+  res.status(409).json({
+    data: null,
+    error: {
+      code: 'INCIDENT_DELETE_PROHIBITED',
+      message: 'Supplier incidents preserve their audit history and must be resolved and closed through the lifecycle workflow.',
+    },
+  });
 });
 
 export default router;

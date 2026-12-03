@@ -49,6 +49,18 @@ test('supplier incident persistence validates ownership and prevents direct life
   assert.match(routes, /validationError \? 400 : 500/);
 });
 
+test('supplier incidents cannot be hard deleted outside their governed lifecycle', () => {
+  const repo = read('src/repositories/tprmRepo.ts');
+  const routes = read('src/routes/tprm.ts');
+  assert.doesNotMatch(repo, /export async function deleteIncident/);
+  const deletion = routes.slice(routes.indexOf("router.delete('/incidents/:id'"), routes.indexOf('export default router'));
+  assert.match(deletion, /requireRole\(ROLES\.ADMIN_LIKE\)/);
+  assert.match(deletion, /res\.status\(409\)/);
+  assert.match(deletion, /INCIDENT_DELETE_PROHIBITED/);
+  assert.match(deletion, /must be resolved and closed through the lifecycle workflow/);
+  assert.doesNotMatch(deletion, /deleteIncident|logActivity/);
+});
+
 test('supplier incident destination renders a governed persisted workflow', () => {
   const app = read('../frontend/src/App.tsx');
   const page = read('../frontend/src/pages/SupplierIncidents.tsx');

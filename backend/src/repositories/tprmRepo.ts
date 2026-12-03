@@ -242,11 +242,38 @@ export async function updateAssessment(
 }
 
 export async function deleteAssessment(workspaceId: string, id: string): Promise<boolean> {
-  const result = await query(
-    'DELETE FROM vendor_risk_assessments WHERE id = $1 AND workspace_id = $2',
-    [id, workspaceId]
-  );
-  return result.rowCount ? result.rowCount > 0 : false;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<{ status: SupplierAssessmentStatus }>(
+      `SELECT status FROM vendor_risk_assessments
+       WHERE id = $1 AND workspace_id = $2
+       FOR UPDATE`,
+      [id, workspaceId],
+    );
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    if (current.rows[0].status !== 'draft') {
+      throw Object.assign(new Error('Only Draft assessments can be deleted.'), { code: 'ASSESSMENT_NOT_DRAFT' });
+    }
+    const result = await client.query(
+      `DELETE FROM vendor_risk_assessments
+       WHERE id = $1 AND workspace_id = $2 AND status = 'draft'`,
+      [id, workspaceId],
+    );
+    if (!result.rowCount) {
+      throw Object.assign(new Error('Assessment state changed before deletion completed.'), { code: 'STALE_STATE' });
+    }
+    await client.query('COMMIT');
+    return true;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 // ============================================
@@ -1481,14 +1508,6 @@ export async function updateIncident(
 
   if (result.rows.length === 0) return null;
   return rowToIncident(result.rows[0]);
-}
-
-export async function deleteIncident(workspaceId: string, id: string): Promise<boolean> {
-  const result = await query(
-    'DELETE FROM vendor_incidents WHERE id = $1 AND workspace_id = $2',
-    [id, workspaceId]
-  );
-  return result.rowCount ? result.rowCount > 0 : false;
 }
 
 // ============================================
