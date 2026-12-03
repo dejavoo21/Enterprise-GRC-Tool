@@ -129,6 +129,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'user') return target('admin-users', 'Open User Access', id ? `user=${id}` : undefined);
   if (entry.targetType === 'role') return target('admin-roles', 'Open Role', id ? `record=${id}` : undefined);
   if (entry.targetType === 'permission_matrix') return target('admin-permissions', 'Open Permission Matrix', id ? `workspace=${id}` : undefined);
+  if (entry.targetType === 'sod_rule') return target('admin-permissions', 'Open SoD Rule', id ? `rule=${id}` : undefined);
   if (entry.targetType === 'workflow') return target('workflow-management', 'Open Workflow', id ? `workflow=${id}` : undefined);
   if (entry.targetType === 'workflow_assignment') return target('workflow-management', 'Open Workflow Assignment', id ? `assignment=${id}` : undefined);
   if (entry.targetType === 'workflow_notification') return target('workflow-management', 'Open Workflow Notification', id ? `notification=${id}` : undefined);

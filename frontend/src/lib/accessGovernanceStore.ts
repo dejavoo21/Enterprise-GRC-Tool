@@ -13,6 +13,7 @@ import type {
   PermissionModule,
   PermissionSet,
   RolePermissionMatrix,
+  SodRule,
   SodConflictRule,
   UserAccessStatus,
 } from '../types/rbac';
@@ -32,6 +33,8 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   'Controls',
   'Evidence',
   'Audits',
+  'Resilience',
+  'Regulatory',
   'Vendors',
   'Policies',
   'Training',
@@ -166,6 +169,7 @@ function createEmptyState(): AccessGovernanceState {
     users: [],
     accessRequests: [],
     accessReviews: [],
+    sodRules: [],
     sodConflicts: [],
     auditTrail: [],
   };
@@ -198,6 +202,7 @@ export function useAccessGovernanceStore() {
         users: result.data.users,
         accessRequests: result.data.accessRequests,
         accessReviews: result.data.accessReviews,
+        sodRules: result.data.sodRules || [],
         sodConflicts: result.data.sodConflicts,
         auditTrail: (result.data.auditTrail || []).map(mapAuditEntry),
       };
@@ -363,6 +368,16 @@ export function useAccessGovernanceStore() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ requestedRoleId, businessReason }),
       });
+      await refresh();
+    },
+
+    async createSodRule(input: Pick<SodRule, 'title' | 'description' | 'severity' | 'rules'>) {
+      await apiCall(`${API_BASE}/api/v1/admin/sod-rules`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+      await refresh();
+    },
+
+    async updateSodRule(ruleId: string, input: Pick<SodRule, 'title' | 'description' | 'severity' | 'rules'>) {
+      await apiCall(`${API_BASE}/api/v1/admin/sod-rules/${ruleId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
       await refresh();
     },
 

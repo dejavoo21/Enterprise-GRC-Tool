@@ -95,6 +95,16 @@ export interface SodConflictRule {
   actions: Array<{ module: PermissionModule; action: PermissionAction }>;
 }
 
+export interface SodRule {
+  id: string;
+  title: string;
+  description: string;
+  severity: 'high' | 'medium';
+  rules: Array<{ module: PermissionModule; action: PermissionAction }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SodConflictRecord {
   id: string;
   roleId: EnterpriseRoleKey;
@@ -167,6 +177,7 @@ export interface AccessGovernanceState {
   users: RbacUser[];
   accessRequests: AccessRequest[];
   accessReviews: AccessReviewCampaign[];
+  sodRules: SodRule[];
   sodConflicts: SodConflictRecord[];
   auditTrail: AccessGovernanceAuditEntry[];
 }

@@ -10,12 +10,13 @@ import * as repo from '../repositories/accessGovernanceRepo.js';
 import { defaultPermissionMatrix, GOVERNANCE_PERMISSION_ACTIONS, GOVERNANCE_PERMISSION_MODULES } from './accessGovernanceDefaults.js';
 
 export async function getAccessGovernanceState(workspaceId: string) {
-  const [roles, permissions, users, accessRequests, accessReviews, sodConflicts, auditTrail] = await Promise.all([
+  const [roles, permissions, users, accessRequests, accessReviews, sodRules, sodConflicts, auditTrail] = await Promise.all([
     repo.listRoles(workspaceId),
     repo.listRolePermissions(workspaceId),
     repo.listUsers(workspaceId),
     repo.listAccessRequests(workspaceId),
     repo.listAccessReviews(workspaceId),
+    repo.listSodRules(workspaceId),
     repo.listSodConflicts(workspaceId),
     repo.listGovernanceAuditLogs(workspaceId),
   ]);
@@ -26,6 +27,7 @@ export async function getAccessGovernanceState(workspaceId: string) {
     users,
     accessRequests,
     accessReviews,
+    sodRules,
     sodConflicts,
     auditTrail,
   };

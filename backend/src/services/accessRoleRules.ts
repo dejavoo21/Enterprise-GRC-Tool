@@ -1,3 +1,5 @@
+import { GOVERNANCE_PERMISSION_ACTIONS, GOVERNANCE_PERMISSION_MODULES } from './accessGovernanceDefaults.js';
+
 export function validateRoleCreateInput(input: unknown): string | null {
   if (!input || typeof input !== 'object') return 'Role details are required.';
   const value = input as Record<string, unknown>;
@@ -65,6 +67,39 @@ export function validateAccessRequestCreateInput(input: unknown): string | null 
   if (typeof value.requestedRoleId !== 'string' || !value.requestedRoleId.trim()) return 'An active workspace role is required.';
   if (typeof value.businessReason !== 'string' || value.businessReason.trim().length < 10) return 'Business reason must be at least 10 characters.';
   if (value.businessReason.trim().length > 1000) return 'Business reason must be 1000 characters or fewer.';
+  return null;
+}
+
+export function validateSodRuleInput(input: unknown, partial = false): string | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 'SoD rule details are required.';
+  const value = input as Record<string, unknown>;
+  const allowed = new Set(['title', 'description', 'severity', 'rules']);
+  const keys = Object.keys(value);
+  if (!keys.length) return 'At least one SoD rule field must be provided.';
+  if (keys.some((key) => !allowed.has(key))) return 'Only title, description, severity and rule conditions can be changed.';
+  if (!partial || value.title !== undefined) {
+    if (typeof value.title !== 'string' || !value.title.trim()) return 'SoD rule title is required.';
+    if (value.title.trim().length > 150) return 'SoD rule title must be 150 characters or fewer.';
+  }
+  if (!partial || value.description !== undefined) {
+    if (typeof value.description !== 'string' || !value.description.trim()) return 'SoD rule description is required.';
+    if (value.description.trim().length > 1000) return 'SoD rule description must be 1000 characters or fewer.';
+  }
+  if (!partial || value.severity !== undefined) {
+    if (value.severity !== 'high' && value.severity !== 'medium') return 'SoD rule severity must be high or medium.';
+  }
+  if (!partial || value.rules !== undefined) {
+    if (!Array.isArray(value.rules) || value.rules.length < 2 || value.rules.length > 10) return 'SoD rules require 2 to 10 permission conditions.';
+    const seen = new Set<string>();
+    for (const condition of value.rules) {
+      if (!condition || typeof condition !== 'object' || Array.isArray(condition)) return 'Each SoD condition must be a module and action.';
+      const item = condition as Record<string, unknown>;
+      if (!GOVERNANCE_PERMISSION_MODULES.includes(item.module as never) || !GOVERNANCE_PERMISSION_ACTIONS.includes(item.action as never)) return 'Each SoD condition must use a supported permission module and action.';
+      const key = `${item.module}:${item.action}`;
+      if (seen.has(key)) return 'SoD rule conditions must be unique.';
+      seen.add(key);
+    }
+  }
   return null;
 }
 

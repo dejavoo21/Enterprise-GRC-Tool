@@ -965,13 +965,13 @@ export async function listSodRules(workspaceId: string): Promise<SodRuleRecord[]
 
 export async function createSodRule(
   workspaceId: string,
-  input: Omit<SodRuleRecord, 'workspaceId' | 'createdAt' | 'updatedAt'>,
+  input: Pick<SodRuleRecord, 'title' | 'description' | 'severity' | 'rules'>,
 ): Promise<SodRuleRecord> {
-  const id = input.id || generateId('sod');
+  const id = generateId('sod');
   await query(
     `INSERT INTO governance_sod_rules (id, workspace_id, title, description, severity, rules)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-    [id, workspaceId, input.title, input.description, input.severity, JSON.stringify(input.rules)],
+    [id, workspaceId, input.title.trim(), input.description.trim(), input.severity, JSON.stringify(input.rules)],
   );
   const rules = await listSodRules(workspaceId);
   const created = rules.find((rule) => rule.id === id);
@@ -994,7 +994,7 @@ export async function updateSodRule(
          rules = COALESCE($6::jsonb, rules),
          updated_at = NOW()
      WHERE workspace_id = $1 AND id = $2`,
-    [workspaceId, ruleId, patch.title || null, patch.description || null, patch.severity || null, patch.rules ? JSON.stringify(patch.rules) : null],
+    [workspaceId, ruleId, patch.title?.trim() || null, patch.description?.trim() || null, patch.severity || null, patch.rules ? JSON.stringify(patch.rules) : null],
   );
   const rules = await listSodRules(workspaceId);
   return rules.find((rule) => rule.id === ruleId) || null;

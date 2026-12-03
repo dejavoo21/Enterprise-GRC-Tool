@@ -24,8 +24,10 @@ import type {
   AccessRequest,
   EnterpriseRole,
   EnterpriseRoleKey,
+  PermissionAction,
   PermissionModule,
   RbacUser,
+  SodRule,
 } from '../../types/rbac';
 
 const pageStyle = {
@@ -224,10 +226,17 @@ export function PermissionMatrixPage() {
   const { workspaceId } = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedMatrixWorkspaceId = searchParams.get('workspace') || '';
+  const requestedRuleId = searchParams.get('rule') || '';
   const matrixAvailable = Boolean(requestedMatrixWorkspaceId && !loading && workspaceId === requestedMatrixWorkspaceId);
+  const requestedRule = state.sodRules.find((rule) => rule.id === requestedRuleId);
   const matrixRef = useRef<HTMLDivElement | null>(null);
+  const ruleRef = useRef<HTMLButtonElement | null>(null);
   const [search, setSearch] = useState('');
   const [stepUpIntent, setStepUpIntent] = useState<'save' | 'reset' | null>(null);
+  const [editingRule, setEditingRule] = useState<SodRule | 'new' | null>(null);
+  const [ruleBusy, setRuleBusy] = useState(false);
+  const [ruleFeedback, setRuleFeedback] = useState('');
+  const ruleMutationLock = useRef(false);
 
   const clearRequestedMatrix = () => {
     if (!requestedMatrixWorkspaceId) return;
@@ -240,6 +249,37 @@ export function PermissionMatrixPage() {
     matrixRef.current?.scrollIntoView({ block: 'center' });
     matrixRef.current?.focus({ preventScroll: true });
   }, [matrixAvailable]);
+  useEffect(() => {
+    if (!requestedRule || loading) return;
+    ruleRef.current?.scrollIntoView({ block: 'center' });
+    ruleRef.current?.focus({ preventScroll: true });
+  }, [loading, requestedRule]);
+
+  const clearRequestedRule = () => {
+    if (!requestedRuleId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('rule');
+    setSearchParams(next, { replace: true });
+  };
+
+  const saveRule = async (input: Pick<SodRule, 'title' | 'description' | 'severity' | 'rules'>) => {
+    if (ruleMutationLock.current) return;
+    ruleMutationLock.current = true;
+    setRuleBusy(true);
+    setRuleFeedback('');
+    try {
+      if (editingRule === 'new') await actions.createSodRule(input);
+      else if (editingRule) await actions.updateSodRule(editingRule.id, input);
+      clearRequestedRule();
+      setEditingRule(null);
+      setRuleFeedback('SoD rule saved and conflicts recalculated.');
+    } catch (error) {
+      setRuleFeedback(error instanceof Error ? error.message : 'SoD rule could not be saved.');
+    } finally {
+      ruleMutationLock.current = false;
+      setRuleBusy(false);
+    }
+  };
 
   const roles = state.roles.filter((role) => role.status === 'active');
   const filteredModules = constants.PERMISSION_MODULES.filter((moduleName) => moduleName.toLowerCase().includes(search.toLowerCase()));
@@ -261,6 +301,7 @@ export function PermissionMatrixPage() {
 
       <SummaryMetricStrip metrics={metrics} />
       {requestedMatrixWorkspaceId && !loading && !matrixAvailable ? <AdminNotice error>The requested permission matrix is unavailable in this workspace or outside your permitted scope. No configuration from another workspace was opened.</AdminNotice> : null}
+      {requestedRuleId && !loading && !requestedRule ? <AdminNotice error>The requested SoD rule is unavailable in this workspace or outside your permitted scope.</AdminNotice> : null}
 
       <div ref={matrixRef} tabIndex={matrixAvailable ? -1 : undefined} style={matrixAvailable ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2, borderRadius: theme.borderRadius.lg } : undefined}>
       <PageSectionCard
@@ -317,6 +358,18 @@ export function PermissionMatrixPage() {
       </PageSectionCard>
       </div>
 
+      <PageSectionCard title="Segregation of Duties Rules" subtitle="Persisted workspace rules define permission combinations that must be independently separated." action={<Button variant="outline" onClick={() => { clearRequestedRule(); setEditingRule('new'); setRuleFeedback(''); }}>New SoD rule</Button>}>
+        {ruleFeedback ? <AdminNotice error={!ruleFeedback.includes('saved')}>{ruleFeedback}</AdminNotice> : null}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: theme.spacing[3] }}>
+          {state.sodRules.map((rule) => <button key={rule.id} ref={node => { if (rule.id === requestedRuleId) ruleRef.current = node; }} type="button" onClick={() => { clearRequestedRule(); setEditingRule(rule); setRuleFeedback(''); }} style={{ display: 'grid', gap: theme.spacing[2], padding: theme.spacing[4], border: `1px solid ${rule.id === requestedRuleId ? theme.colors.primary : theme.colors.border}`, borderRadius: theme.borderRadius.lg, background: rule.id === requestedRuleId ? theme.colors.primaryLight : theme.colors.surface, color: theme.colors.text.main, textAlign: 'left', cursor: 'pointer' }}>
+            <span style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}><strong>{rule.title}</strong><Badge size="sm" variant={rule.severity === 'high' ? 'danger' : 'warning'}>{rule.severity}</Badge></span>
+            <span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>{rule.description}</span>
+            <span style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.xs }}>{rule.rules.map(condition => `${condition.module}.${condition.action}`).join(' + ')}</span>
+          </button>)}
+        </div>
+        {!loading && state.sodRules.length === 0 ? <EmptyStatePanel title="No SoD rules configured" description="Create the first reviewed rule to detect conflicting permission combinations in this workspace." /> : null}
+      </PageSectionCard>
+
       <PageSectionCard title="Segregation of Duties Conflicts" subtitle="Conflicts triggered by the current permission matrix are surfaced here before save or certification.">
         {state.sodConflicts.filter((conflict) => !conflict.userId).length === 0 ? (
           <EmptyStatePanel title="No role-level SoD conflicts" description="The current matrix does not create any blocked combinations across the configured default conflict rules." />
@@ -340,6 +393,8 @@ export function PermissionMatrixPage() {
         )}
       </PageSectionCard>
 
+      {editingRule !== null ? <SodRuleEditorModal key={editingRule === 'new' ? 'new' : editingRule.id} rule={editingRule === 'new' ? null : editingRule} busy={ruleBusy} modules={constants.PERMISSION_MODULES} actions={constants.PERMISSION_ACTIONS} onClose={() => { if (!ruleMutationLock.current) setEditingRule(null); }} onSave={saveRule} /> : null}
+
       <StepUpVerificationModal
         isOpen={stepUpIntent !== null}
         onClose={() => setStepUpIntent(null)}
@@ -354,6 +409,24 @@ export function PermissionMatrixPage() {
       />
     </div>
   );
+}
+
+function SodRuleEditorModal({ rule, busy, modules, actions, onClose, onSave }: { rule: SodRule | null; busy: boolean; modules: PermissionModule[]; actions: PermissionAction[]; onClose: () => void; onSave: (input: Pick<SodRule, 'title' | 'description' | 'severity' | 'rules'>) => Promise<void> }) {
+  const initialCondition = { module: modules[0], action: actions[0] };
+  const [title, setTitle] = useState(rule?.title || '');
+  const [description, setDescription] = useState(rule?.description || '');
+  const [severity, setSeverity] = useState<'high' | 'medium'>(rule?.severity || 'medium');
+  const [conditions, setConditions] = useState<Array<{ module: PermissionModule; action: PermissionAction }>>(() => rule?.rules.length ? rule.rules.map(condition => ({ ...condition })) : [initialCondition, { ...initialCondition, action: actions[1] }]);
+  const [formError, setFormError] = useState('');
+  const submit = async () => {
+    const normalizedTitle = title.trim();
+    const normalizedDescription = description.trim();
+    if (!normalizedTitle || !normalizedDescription || conditions.length < 2) { setFormError('Title, description and at least two permission conditions are required.'); return; }
+    if (new Set(conditions.map(condition => `${condition.module}:${condition.action}`)).size !== conditions.length) { setFormError('Permission conditions must be unique.'); return; }
+    setFormError('');
+    await onSave({ title: normalizedTitle, description: normalizedDescription, severity, rules: conditions });
+  };
+  return <Modal isOpen onClose={onClose} title={rule ? 'Edit SoD rule' : 'Create SoD rule'} footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void submit()}>{busy ? 'Saving rule...' : 'Save rule'}</Button></>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p className="adminHelp">Rules identify conflicting permission combinations. Saving recalculates derived findings but does not change role permissions.</p><label>Rule title<input value={title} maxLength={150} disabled={busy} onChange={event => setTitle(event.target.value)} /></label><label>Description<textarea value={description} maxLength={1000} disabled={busy} onChange={event => setDescription(event.target.value)} /></label><label>Severity<select value={severity} disabled={busy} onChange={event => setSeverity(event.target.value as 'high' | 'medium')}><option value="medium">Medium</option><option value="high">High</option></select></label><fieldset disabled={busy} style={{ display: 'grid', gap: theme.spacing[2], margin: 0, padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }}><legend>Conflicting permission conditions</legend>{conditions.map((condition, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: theme.spacing[2] }}><select aria-label={`Condition ${index + 1} module`} value={condition.module} onChange={event => setConditions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, module: event.target.value as PermissionModule } : item))}>{modules.map(module => <option key={module}>{module}</option>)}</select><select aria-label={`Condition ${index + 1} action`} value={condition.action} onChange={event => setConditions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, action: event.target.value as PermissionAction } : item))}>{actions.map(action => <option key={action}>{action}</option>)}</select><Button variant="outline" disabled={conditions.length <= 2} onClick={() => setConditions(current => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</Button></div>)}<Button variant="outline" disabled={conditions.length >= 10} onClick={() => setConditions(current => [...current, { ...initialCondition }])}>Add condition</Button></fieldset>{formError ? <AdminNotice error>{formError}</AdminNotice> : null}</div></Modal>;
 }
 
 export function RoleManagementPage() {

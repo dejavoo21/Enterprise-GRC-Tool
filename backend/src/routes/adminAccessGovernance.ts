@@ -11,7 +11,7 @@ import {
 import { appendGovernanceAuditLog, buildGovernanceAuditFromRequest } from '../services/governanceAuditService.js';
 import { requirePermission, requireStepUp } from '../middleware/permissionMiddleware.js';
 import { validateAccessReviewDecision, validateAccessReviewInput } from '../services/accessReviewRules.js';
-import { validateAccessRequestCreateInput, validateAccessRequestDecisionInput, validateRoleCreateInput, validateRoleUpdateInput, validateUserStatusUpdateInput } from '../services/accessRoleRules.js';
+import { validateAccessRequestCreateInput, validateAccessRequestDecisionInput, validateRoleCreateInput, validateRoleUpdateInput, validateSodRuleInput, validateUserStatusUpdateInput } from '../services/accessRoleRules.js';
 
 const router = Router();
 const requireAdminRoleStepUp = requireStepUp('assign_admin_role');
@@ -564,7 +564,11 @@ router.get('/sod-conflicts', requirePermission('Users', 'view'), async (req: Req
 
 router.post('/sod-rules', requirePermission('Users', 'create'), async (req: Request, res: Response) => {
   try {
-    const rule = await repo.createSodRule(req.authUser!.workspaceId, req.body);
+    const validationError = validateSodRuleInput(req.body);
+    if (validationError) return res.status(400).json({ data: null, error: { code: 'INVALID_INPUT', message: validationError } });
+    const rule = await repo.createSodRule(req.authUser!.workspaceId, {
+      title: req.body.title, description: req.body.description, severity: req.body.severity, rules: req.body.rules,
+    });
     await repo.recomputeSodConflicts(req.authUser!.workspaceId);
     await appendGovernanceAuditLog(buildGovernanceAuditFromRequest(req, {
       action: 'sod_rule_created',
@@ -585,8 +589,17 @@ router.post('/sod-rules', requirePermission('Users', 'create'), async (req: Requ
 
 router.patch('/sod-rules/:id', requirePermission('Users', 'edit'), async (req: Request, res: Response) => {
   try {
-    const rule = await repo.updateSodRule(req.authUser!.workspaceId, req.params.id, req.body);
+    const validationError = validateSodRuleInput(req.body, true);
+    if (validationError) return res.status(400).json({ data: null, error: { code: 'INVALID_INPUT', message: validationError } });
+    const rule = await repo.updateSodRule(req.authUser!.workspaceId, req.params.id, {
+      title: req.body.title, description: req.body.description, severity: req.body.severity, rules: req.body.rules,
+    });
+    if (!rule) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'SoD rule not found' } });
     await repo.recomputeSodConflicts(req.authUser!.workspaceId);
+    await appendGovernanceAuditLog(buildGovernanceAuditFromRequest(req, {
+      action: 'sod_rule_updated', targetType: 'sod_rule', targetId: rule.id, targetName: rule.title,
+      previousValue: null, newValue: rule.title, outcome: 'Updated', notes: rule.description,
+    }));
     return res.json({ data: rule, error: null });
   } catch (error) {
     console.error('Update SoD rule error:', error);
