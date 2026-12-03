@@ -2,6 +2,7 @@ import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
 import { isDsarWithinSla } from '../services/privacyDsarRules.js';
+import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import type {
   ConsentRecord,
   DataDiscoveryRecord,
@@ -671,12 +672,12 @@ export async function createDataLineageRecord(workspaceId: string, input: Partia
   return mapLineage(result.rows[0] as Row);
 }
 export async function createDataQualityRecord(workspaceId: string, input: Partial<DataQualityRecord>) {
-  const qualityScore = input.qualityScore ?? avg([input.completeness || 0, input.accuracy || 0, input.consistency || 0, input.timeliness || 0, input.validity || 0, input.uniqueness || 0]);
+  const qualityScore = calculateDataQualityScore(input);
   const result = await query(
     `INSERT INTO data_quality_records
      (id, workspace_id, dataset_name, completeness, accuracy, consistency, timeliness, validity, uniqueness, quality_score, remediation_action, status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-    [generateId('quality'), workspaceId, input.datasetName, input.completeness || 0, input.accuracy || 0, input.consistency || 0, input.timeliness || 0, input.validity || 0, input.uniqueness || 0, qualityScore, input.remediationAction || '', input.status || 'planned'],
+    [generateId('quality'), workspaceId, input.datasetName, input.completeness, input.accuracy, input.consistency, input.timeliness, input.validity, input.uniqueness, qualityScore, input.remediationAction || '', 'planned'],
   );
   return mapQuality(result.rows[0] as Row);
 }

@@ -410,6 +410,8 @@ router.post('/governance', requirePermission('Policies', 'edit'), async (req, re
 
 router.post('/lineage', requirePermission('Policies', 'edit'), async (req, res) => {
   try {
+    const required = ['lineageName', 'source', 'transformation', 'processing', 'storage', 'sharing', 'retention', 'disposal'] as const;
+    if (required.some((field) => !String(req.body?.[field] ?? '').trim())) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Lineage name, source, transformation, processing, storage, sharing, retention, and disposal are required.' } });
     const record = await createDataLineageRecord(getWorkspaceId(req), req.body || {});
     await recordActivity(buildActivityFromRequest(req, {
       action: 'Data lineage recorded',
@@ -430,6 +432,8 @@ router.post('/lineage', requirePermission('Policies', 'edit'), async (req, res) 
 
 router.post('/quality', requirePermission('Reports', 'edit'), async (req, res) => {
   try {
+    if (!String(req.body?.datasetName ?? '').trim() || !String(req.body?.remediationAction ?? '').trim()) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Dataset name and remediation action are required.' } });
+    if (Object.hasOwn(req.body, 'qualityScore') || req.body.status !== 'planned') return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'New quality records must begin planned with a server-derived aggregate score.' } });
     const record = await createDataQualityRecord(getWorkspaceId(req), req.body || {});
     await recordActivity(buildActivityFromRequest(req, {
       action: 'Data quality record updated',
@@ -444,7 +448,8 @@ router.post('/quality', requirePermission('Reports', 'edit'), async (req, res) =
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_QUALITY_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create data quality record' } });
+    const validation = error instanceof Error && error.message.includes('data quality dimension');
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_QUALITY_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create data quality record' } });
   }
 });
 
