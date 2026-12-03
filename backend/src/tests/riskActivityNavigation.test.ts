@@ -8,9 +8,10 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8'
 test('activity surfaces preserve exact risk targets', () => {
   const layout = read('../frontend/src/layouts/MainLayout.tsx');
   const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
-  assert.match(layout, /entry\.targetType === 'risk'[\s\S]*record=/);
-  assert.match(ledger, /entry\.targetType === 'risk' \? `\/risks/);
-  assert.match(ledger, /entry\.targetType === 'risk' \? 'Open Risk'/);
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
+  assert.match(layout, /resolveActivityTarget\(entry\)/);
+  assert.match(ledger, /resolveActivityTarget\(selected\)/);
+  assert.match(resolver, /entry\.targetType === 'risk'[\s\S]*target\('risks', 'Open Risk', id \? `record=\$\{id\}`/);
 });
 
 test('risk workspace resolves exact targets only from guarded workspace state', () => {
