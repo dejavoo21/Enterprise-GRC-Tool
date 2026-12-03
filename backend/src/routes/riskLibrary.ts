@@ -62,8 +62,11 @@ router.patch('/:id', async (req, res) => {
   catch (cause) { if (cause instanceof WorkspaceLinkValidationError) return res.status(400).json({ data: null, error: { code: 'INVALID_WORKSPACE_LINK', message: cause.message } }); throw cause; }
   const previous = await repo.get(workspaceId, req.params.id);
   if (!previous) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Risk template not found' } });
+  const archiveTransition = req.body.status === 'archived' && previous.status !== 'archived';
+  const archiveRationale = typeof req.body.archiveRationale === 'string' ? req.body.archiveRationale.trim() : '';
+  if (archiveTransition && (archiveRationale.length < 10 || archiveRationale.length > 1000)) return res.status(400).json({ data: null, error: { code: 'INVALID_ARCHIVE_RATIONALE', message: 'Archive rationale must contain between 10 and 1000 characters' } });
   const item = await repo.update(workspaceId, req.params.id, req.authUser!.email, req.body);
-  await recordActivity(buildActivityFromRequest(req, { action: req.body.status === 'archived' ? 'risk_library_template_archived' : 'risk_library_template_updated', category: 'risk', targetType: 'risk_library_template', targetId: req.params.id, targetName: item!.title, previousValue: previous, newValue: item, outcome: 'success', severity: 'info', source: 'backend' }));
+  await recordActivity(buildActivityFromRequest(req, { action: archiveTransition ? 'risk_library_template_archived' : 'risk_library_template_updated', category: 'risk', targetType: 'risk_library_template', targetId: req.params.id, targetName: item!.title, previousValue: previous, newValue: item, outcome: 'success', severity: 'info', source: 'backend', notes: archiveTransition ? archiveRationale : null }));
   if (req.body.suggestedControls !== undefined || req.body.relatedControlIds !== undefined) {
     await recordActivity(buildActivityFromRequest(req, { action: 'risk_library_controls_changed', category: 'risk', targetType: 'risk_library_template', targetId: req.params.id, targetName: item!.title, previousValue: { suggestedControls: previous.suggestedControls, relatedControlIds: previous.relatedControlIds }, newValue: { suggestedControls: item!.suggestedControls, relatedControlIds: item!.relatedControlIds }, outcome: 'success', severity: 'info', source: 'backend' }));
   }

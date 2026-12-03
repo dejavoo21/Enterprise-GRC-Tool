@@ -71,3 +71,20 @@ test('risk library control links use canonical workspace records', () => {
   assert.match(routes, /assertWorkspaceLinks\(workspaceId, \{ controls: req\.body\?\.relatedControlIds \}\)/);
   assert.match(routes, /INVALID_WORKSPACE_LINK/);
 });
+
+test('risk library archives require a reviewed rationale and preserve it in activity history', () => {
+  const routes = readFileSync(resolve(process.cwd(), 'src/routes/riskLibrary.ts'), 'utf8');
+  const service = readFileSync(resolve(process.cwd(), '../frontend/src/services/riskLibrary.ts'), 'utf8');
+  assert.match(routes, /archiveTransition = req\.body\.status === 'archived' && previous\.status !== 'archived'/);
+  assert.match(routes, /archiveRationale\.length < 10 \|\| archiveRationale\.length > 1000/);
+  assert.match(routes, /code: 'INVALID_ARCHIVE_RATIONALE'/);
+  assert.match(routes, /notes: archiveTransition \? archiveRationale : null/);
+  assert.match(service, /archiveRiskLibraryTemplate\(id:string,archiveRationale:string\)/);
+  assert.match(service, /JSON\.stringify\(\{status:'archived',archiveRationale\}\)/);
+  assert.match(page, /archiveCandidate,setArchiveCandidate/);
+  assert.match(page, /Archive rationale<textarea/);
+  assert.match(page, /archiveRationale\.trim\(\)\.length<10\|\|archiveRationale\.trim\(\)\.length>1000/);
+  assert.match(page, /archiveRiskLibraryTemplate\(id,rationale\)/);
+  const form = page.slice(page.indexOf('function TemplateForm'));
+  assert.doesNotMatch(form, /<option value="archived">Archived<\/option>/);
+});
