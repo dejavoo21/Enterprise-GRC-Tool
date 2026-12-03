@@ -198,6 +198,33 @@ export function validateAssessmentRecordInput(input: Record<string, unknown>, pa
   return null;
 }
 
+export function validateSubprocessorRecordInput(input: Record<string, unknown>, partial = false) {
+  for (const [label, key] of [['Supplier', 'vendorId'], ['Subprocessor name', 'name']] as const) {
+    const raw = input[key];
+    if (raw === undefined && partial) continue;
+    if (typeof raw !== 'string' || !raw.trim()) return `${label} is required.`;
+    if (raw.trim().length > 200) return `${label} must be 200 characters or fewer.`;
+  }
+  if (input.dataAccess !== undefined && !['none', 'limited', 'full'].includes(String(input.dataAccess))) return 'Data access is invalid.';
+  if (input.riskTier !== undefined && !['critical', 'high', 'medium', 'low'].includes(String(input.riskTier))) return 'Risk tier is invalid.';
+  if (input.status !== undefined && !['active', 'inactive', 'pending_review'].includes(String(input.status))) return 'Subprocessor status is invalid.';
+  for (const [label, key] of [['Contract end date', 'contractEndDate'], ['Last reviewed date', 'lastReviewed']] as const) {
+    const raw = input[key];
+    if (raw !== undefined && raw !== null && raw !== '' && !isIsoDate(raw)) return `${label} must be a valid ISO date.`;
+  }
+  if (input.dataTypes !== undefined) {
+    const values = input.dataTypes;
+    if (!Array.isArray(values) || values.length > 100 || values.some(value => typeof value !== 'string' || !value.trim() || value.trim().length > 200)) return 'Data types must contain 100 valid entries or fewer.';
+  }
+  for (const [label, key, limit] of [['Description', 'description', 5000], ['Service type', 'serviceType', 200], ['Location', 'location', 200], ['Notes', 'notes', 5000]] as const) {
+    const raw = input[key];
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw !== 'string') return `${label} must be text.`;
+    if (raw.trim().length > limit) return `${label} must be ${limit} characters or fewer.`;
+  }
+  return null;
+}
+
 function assertTransition<T extends string>(current: T, next: T, transitions: Record<T, readonly T[]>, label: string) {
   if (current === next) return;
   if (!transitions[current]?.includes(next)) {

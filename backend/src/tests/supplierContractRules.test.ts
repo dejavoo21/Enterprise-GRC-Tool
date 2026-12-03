@@ -9,6 +9,7 @@ import {
   calculateContractDates,
   validateAssessmentRecordInput,
   validateContractRecordInput,
+  validateSubprocessorRecordInput,
   validateSupplierLifecycleReason,
   validateSupplierRecordInput,
 } from '../services/supplierContractRules.js';
@@ -68,6 +69,18 @@ test('contract records require bounded typed canonical input', () => {
   assert.match(validateContractRecordInput({ ...valid, documentUrl: 'file:///contract.pdf' }) || '', /HTTP\(S\)/);
   assert.equal(validateContractRecordInput({ contractName: ' Amendment ', currency: 'usd' }, true), null);
   assert.throws(() => calculateContractDates('2027-02-31', 30), /expiry date is invalid/);
+});
+
+test('subprocessor records require bounded typed canonical input', () => {
+  const valid = { vendorId: 'vendor-a', name: ' Hosting provider ', dataAccess: 'limited', dataTypes: [' Personal data '], location: ' UK ', riskTier: 'high', status: 'pending_review', contractEndDate: '2027-12-31' };
+  assert.equal(validateSubprocessorRecordInput(valid), null);
+  assert.match(validateSubprocessorRecordInput({ ...valid, name: ' ' }) || '', /name is required/);
+  assert.match(validateSubprocessorRecordInput({ ...valid, dataAccess: 'unrestricted' }) || '', /Data access is invalid/);
+  assert.match(validateSubprocessorRecordInput({ ...valid, riskTier: 'severe' }) || '', /Risk tier is invalid/);
+  assert.match(validateSubprocessorRecordInput({ ...valid, status: 'deleted' }) || '', /status is invalid/);
+  assert.match(validateSubprocessorRecordInput({ ...valid, contractEndDate: '2027-02-31' }) || '', /valid ISO date/);
+  assert.match(validateSubprocessorRecordInput({ ...valid, dataTypes: 'Personal data' }) || '', /100 valid entries/);
+  assert.equal(validateSubprocessorRecordInput({ location: ' Ireland ', status: 'active' }, true), null);
 });
 
 test('supplier offboarding is blocked while operational obligations remain', () => {

@@ -18,7 +18,7 @@ import {
 } from '../types/models';
 import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
+import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateSubprocessorRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -658,6 +658,15 @@ function rowToSubprocessor(row: Record<string, unknown>): VendorSubprocessor {
   };
 }
 
+function normalizeSubprocessorInput<T extends Partial<CreateVendorSubprocessorInput & VendorSubprocessor>>(input: T): T {
+  const normalized = { ...input } as Record<string, unknown>;
+  for (const key of ['vendorId', 'name', 'description', 'serviceType', 'location', 'notes']) {
+    if (typeof normalized[key] === 'string') normalized[key] = normalized[key].trim();
+  }
+  if (Array.isArray(normalized.dataTypes)) normalized.dataTypes = [...new Set(normalized.dataTypes.map(value => String(value).trim()))];
+  return normalized as T;
+}
+
 export async function getSubprocessors(
   workspaceId: string,
   filter?: { vendorId?: string; riskTier?: string; status?: string }
@@ -712,28 +721,33 @@ export async function createSubprocessor(
   workspaceId: string,
   input: CreateVendorSubprocessorInput
 ): Promise<VendorSubprocessor> {
+  const validation = validateSubprocessorRecordInput(input as unknown as Record<string, unknown>);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  const normalized = normalizeSubprocessorInput(input);
   const id = uuidv4();
   const result = await query<Record<string, unknown>>(
     `INSERT INTO vendor_subprocessors (
       id, workspace_id, vendor_id, name, description, service_type,
       data_access, data_types, location, risk_tier, contract_end_date, notes
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    ) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+      WHERE EXISTS (SELECT 1 FROM vendors WHERE id=$3 AND workspace_id=$2 AND archived_at IS NULL)
     RETURNING *`,
     [
       id,
       workspaceId,
-      input.vendorId,
-      input.name,
-      input.description || null,
-      input.serviceType || null,
-      input.dataAccess || 'none',
-      input.dataTypes || [],
-      input.location || null,
-      input.riskTier || 'medium',
-      input.contractEndDate || null,
-      input.notes || null,
+      normalized.vendorId,
+      normalized.name,
+      normalized.description || null,
+      normalized.serviceType || null,
+      normalized.dataAccess || 'none',
+      normalized.dataTypes || [],
+      normalized.location || null,
+      normalized.riskTier || 'medium',
+      normalized.contractEndDate || null,
+      normalized.notes || null,
     ]
   );
+  if (!result.rows[0]) throw Object.assign(new Error('Supplier is unavailable in this workspace.'), { code: 'INVALID_RELATIONSHIP' });
   return rowToSubprocessor(result.rows[0]);
 }
 
@@ -742,6 +756,9 @@ export async function updateSubprocessor(
   id: string,
   input: Partial<VendorSubprocessor>
 ): Promise<VendorSubprocessor | null> {
+  const validation = validateSubprocessorRecordInput(input as unknown as Record<string, unknown>, true);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  input = normalizeSubprocessorInput(input);
   const fields: string[] = [];
   const params: unknown[] = [id, workspaceId];
   let paramCount = 3;

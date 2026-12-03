@@ -70,6 +70,21 @@ test('assessment input validation is enforced before persistence and returned as
   assert.match(updateRoute, /res\.status\(validationError \? 400 : 500\)/);
 });
 
+test('subprocessor creation validates its supplier workspace and bounded input', () => {
+  const repository = source('repositories/tprmRepo.ts');
+  const routes = source('routes/tprm.ts');
+  const create = repository.slice(repository.indexOf('export async function createSubprocessor'), repository.indexOf('export async function updateSubprocessor'));
+  const update = repository.slice(repository.indexOf('export async function updateSubprocessor'), repository.indexOf('export async function deleteSubprocessor'));
+  assert.ok(create.indexOf('validateSubprocessorRecordInput') < create.indexOf('const result = await query'));
+  assert.match(create, /WHERE EXISTS \(SELECT 1 FROM vendors WHERE id=\$3 AND workspace_id=\$2 AND archived_at IS NULL\)/);
+  assert.match(create, /Supplier is unavailable in this workspace/);
+  assert.ok(update.indexOf('validateSubprocessorRecordInput') < update.indexOf('const result = await query'));
+  const createRoute = routes.slice(routes.indexOf("router.post('/subprocessors'"), routes.indexOf("router.patch('/subprocessors/:id'"));
+  const updateRoute = routes.slice(routes.indexOf("router.patch('/subprocessors/:id'"), routes.indexOf("router.delete('/subprocessors/:id'"));
+  assert.match(createRoute, /invalidRelationship \|\| validationError \? 400 : 500/);
+  assert.match(updateRoute, /res\.status\(validationError \? 400 : 500\)/);
+});
+
 test('vendor creation uses a responsive accessible dialog with retained failures', () => {
   const page = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/Vendors.tsx'), 'utf8');
   assert.match(page, /<Modal accessibleDialog/);

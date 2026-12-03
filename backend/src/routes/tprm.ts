@@ -631,10 +631,12 @@ router.post('/subprocessors', requireRole(ROLES.CAN_EDIT), async (req, res) => {
 
     res.status(201).json({ data: subprocessor, error: null });
   } catch (error) {
-    res.status(500).json({
+    const invalidRelationship = error && typeof error === 'object' && 'code' in error && error.code === 'INVALID_RELATIONSHIP';
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(invalidRelationship || validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'CREATE_SUBPROCESSOR_ERROR',
+        code: invalidRelationship ? 'INVALID_RELATIONSHIP' : validationError ? 'VALIDATION_ERROR' : 'CREATE_SUBPROCESSOR_ERROR',
         message: error instanceof Error ? error.message : 'Failed to create subprocessor',
       },
     });
@@ -664,10 +666,11 @@ router.patch('/subprocessors/:id', requireRole(ROLES.CAN_EDIT), async (req, res)
 
     res.json({ data: subprocessor, error: null });
   } catch (error) {
-    res.status(500).json({
+    const validationError = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'UPDATE_SUBPROCESSOR_ERROR',
+        code: validationError ? 'VALIDATION_ERROR' : 'UPDATE_SUBPROCESSOR_ERROR',
         message: error instanceof Error ? error.message : 'Failed to update subprocessor',
       },
     });
