@@ -121,13 +121,18 @@ test('records governance reads degrade by source permission without leaking rest
   assert.match(routes, /accessibleSourceTypes/);
   assert.match(routes, /allowedSourceTypes/);
   assert.match(routes, /router\.post\('\/sync',\.\.\.requireAllSourceViews,requirePermission\('Settings','edit'\)/);
+  assert.match(routes, /canManage:hasAllSourceViews&&canEdit/);
+  assert.match(routes, /canApprove:hasAllSourceViews&&canApprove/);
   assert.doesNotMatch(routes, /router\.use\(requirePermission\('Policies','view'\),requirePermission\('Evidence','view'\)/);
   assert.match(repository, /source_type=ANY\(\$2::text\[\]\)/);
   assert.match(repository, /record_type=ANY\(\$2::text\[\]\)/);
   assert.match(repository, /unsupportedSources:governedSourceTypes\.filter/);
   assert.match(page, /Restricted source coverage:/);
   assert.match(page, /Existing governed metadata for those sources is not disclosed/);
+  assert.match(page, /This is an access limitation, not a migration-status indicator/);
+  assert.doesNotMatch(page, /required migrations are authorised and applied/);
   assert.match(page, /disabled=\{busy\|\|loading\|\|!overview\?\.canSync\}/);
+  assert.match(page, /disabled=\{busy\|\|managementUnavailable\}/);
 });
 
 test('records governance indexes workspace-scoped suppliers with stable references', () => {
