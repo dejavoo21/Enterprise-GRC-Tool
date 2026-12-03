@@ -159,10 +159,12 @@ test('privacy breach intake records facts without claiming notification delivery
 
 test('retention intake creates a planned schedule without claiming disposal', () => {
   const routes = read('src/routes/privacy.ts');
+  const repository = read('src/repositories/privacyRepo.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/retention', requirePermission\('Policies', 'edit'\)/);
   assert.match(routes, /New retention schedules must begin in planned archive and disposal states/);
+  assert.match(repository, /normalizeRetentionIntake\(input\)/);
   assert.match(page, /createRetentionEntry\(draft\)/);
   assert.match(page, /setRegisterEntry\('retention'\)/);
   assert.match(modal, /archiveStatus: 'planned', disposalStatus: 'planned'/);

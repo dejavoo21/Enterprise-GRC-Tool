@@ -5,6 +5,7 @@ import { validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
+import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
 import type {
   ConsentRecord,
   DataDiscoveryRecord,
@@ -683,11 +684,12 @@ export async function createPrivacyBreachRecord(workspaceId: string, input: Part
   return mapBreach(result.rows[0] as Row);
 }
 export async function createRetentionRecord(workspaceId: string, input: Partial<RetentionRecord>) {
+  const reviewed = normalizeRetentionIntake(input);
   const result = await query(
     `INSERT INTO privacy_retention
      (id, workspace_id, asset_name, retention_period, legal_hold, deletion_schedule, archive_status, disposal_status, review_date, violation_status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [generateId('retain'), workspaceId, input.assetName, input.retentionPeriod, input.legalHold ?? false, input.deletionSchedule, input.archiveStatus || 'planned', input.disposalStatus || 'planned', input.reviewDate || new Date().toISOString(), input.violationStatus || 'healthy'],
+    [generateId('retain'), workspaceId, reviewed.assetName, reviewed.retentionPeriod, reviewed.legalHold, reviewed.deletionSchedule, reviewed.archiveStatus, reviewed.disposalStatus, reviewed.reviewDate, reviewed.violationStatus],
   );
   return mapRetention(result.rows[0] as Row);
 }
