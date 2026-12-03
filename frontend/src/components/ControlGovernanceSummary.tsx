@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { API_BASE, apiCall } from '../lib/api';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { theme } from '../theme';
 
 type GovernanceContext = {
@@ -32,8 +33,9 @@ interface ControlGovernanceSummaryProps {
 }
 
 export function ControlGovernanceSummary({ controlIds, emptyMessage = 'No RACI or SoA context has been recorded for the linked controls.' }: ControlGovernanceSummaryProps) {
+  const { currentWorkspace } = useWorkspace();
   const normalizedIds = useMemo(() => [...new Set(controlIds.filter(Boolean))].sort(), [controlIds]);
-  const requestKey = normalizedIds.join('|');
+  const requestKey = `${currentWorkspace.id}:${normalizedIds.join('|')}`;
   const [result, setResult] = useState<{ key: string; contexts: GovernanceContext[]; unavailable: boolean }>({ key: '', contexts: [], unavailable: false });
 
   useEffect(() => {

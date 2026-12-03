@@ -107,6 +107,10 @@ test('specialist views reuse read-only workspace-scoped control governance conte
   assert.match(route, /router\.get\('\/controls\/:controlId\/context'/);
   assert.match(route, /getControlGovernanceContext\(getWorkspaceId\(req\),req\.params\.controlId\)/);
   assert.match(summary, /apiCall<ContextResponse>/);
+  assert.match(summary, /const \{ currentWorkspace \} = useWorkspace\(\)/);
+  assert.match(summary, /const requestKey = `\$\{currentWorkspace\.id\}:\$\{normalizedIds\.join\('\|'\)\}`/);
+  assert.match(summary, /if \(!active\) return/);
+  assert.match(summary, /result\.key !== requestKey/);
   assert.doesNotMatch(summary, /method:\s*['"](?:POST|PUT|PATCH|DELETE)/);
   assert.match(controlPanel, /ControlGovernanceSummary controlIds=\{\[control\.id\]\}/);
   assert.match(evidencePage, /ControlGovernanceSummary controlIds=\{\[selectedEvidence\.controlId\]\}/);
