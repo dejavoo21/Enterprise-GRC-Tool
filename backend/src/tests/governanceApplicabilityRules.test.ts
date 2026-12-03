@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateGovernanceScope, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft, validateSoaPublicationReason, validateSoaVersionJustification } from '../services/governanceApplicabilityRules.js';
+import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceImportDecisionReason, validateGovernanceLifecycleReason, validateGovernanceScope, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft, validateSoaPublicationReason, validateSoaVersionJustification } from '../services/governanceApplicabilityRules.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -68,6 +68,11 @@ describe('governance applicability rules', () => {
     assert.doesNotThrow(()=>assertImportTransition('approved','applied'));
     assert.throws(()=>assertImportTransition('preview','applied'),/Invalid governance import transition/);
   });
+  it('requires a bounded substantive governance import decision rationale', () => {
+    assert.match(validateGovernanceImportDecisionReason('short') || '', /at least 10/);
+    assert.match(validateGovernanceImportDecisionReason('x'.repeat(1001)) || '', /1000/);
+    assert.equal(validateGovernanceImportDecisionReason(' Approved after reviewing every validated import row. '), null);
+  });
   it('requires reviewed import actions and preserves decision rationale', () => {
     const page = fs.readFileSync(path.join(frontendRoot, 'pages/GovernanceApplicability.tsx'), 'utf8');
     assert.match(page, /requestImportAction\(batch,'submit'\)/);
@@ -79,6 +84,8 @@ describe('governance applicability rules', () => {
     assert.match(page, /Requested action/);
     assert.match(page, /importAcknowledged/);
     assert.match(page, /reason:importReason\.trim\(\)/);
+    assert.match(page, /importReason\.trim\(\)\.length<10/);
+    assert.match(page, /maxLength=\{1000\}/);
     assert.doesNotMatch(page, /reason:`Import \$\{action\} decision recorded\.`/);
   });
   it('requires reviewed RACI and SoA lifecycle actions with recorded rationale', () => {

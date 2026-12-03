@@ -51,6 +51,12 @@ test('governance mutations and approvals require explicit module permissions', a
   assert.match(source, /requirePermission\('Reports','export'\)/);
 });
 
+test('governance import decisions validate and normalize rationale before persistence', async () => {
+  const source = await readFile(repositoryUrl, 'utf8');
+  assert.match(source, /decideImportBatch[\s\S]+?validateGovernanceImportDecisionReason\(reason\)[\s\S]+?const decisionReason=reason\.trim\(\)/);
+  assert.match(source, /decision_reason=\$5[\s\S]+?decisionReason[\s\S]+?JSON\.stringify\(\{reason:decisionReason\}\)/);
+});
+
 test('external SoA export remains separately publication-gated and redacted', async () => {
   const source = await readFile(repositoryUrl, 'utf8');
   assert.match(source, /publication_status!=='approved'/);
