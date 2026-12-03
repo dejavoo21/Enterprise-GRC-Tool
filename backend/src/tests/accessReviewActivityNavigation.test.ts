@@ -38,6 +38,15 @@ test('role activity resolves to the guarded Role Management card', () => {
   assert.match(page, /requested role is unavailable in this workspace or outside your permitted scope/);
 });
 
+test('permission matrix activity is restricted to the active workspace aggregate', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+  const page = read('frontend/src/pages/admin/AccessGovernanceViews.tsx');
+  assert.match(resolver, /targetType === 'permission_matrix'[\s\S]*admin-permissions[\s\S]*workspace=/);
+  assert.match(page, /workspaceId === requestedMatrixWorkspaceId/);
+  assert.match(page, /requested permission matrix is unavailable in this workspace or outside your permitted scope/);
+  assert.match(page, /matrixRef\.current\?\.focus/);
+});
+
 test('access governance state rejects stale workspace responses', () => {
   const store = read('frontend/src/lib/accessGovernanceStore.ts');
   assert.match(store, /requestedWorkspaceId !== activeWorkspaceIdRef\.current/);

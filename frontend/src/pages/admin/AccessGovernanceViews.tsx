@@ -217,9 +217,26 @@ function UserAccessModal({ user, roles, conflicts, onClose, onSaveRole, busy = f
 }
 
 export function PermissionMatrixPage() {
-  const { state, actions, constants } = useAccessGovernanceStore();
+  const { state, actions, constants, loading } = useAccessGovernanceStore();
+  const { workspaceId } = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedMatrixWorkspaceId = searchParams.get('workspace') || '';
+  const matrixAvailable = Boolean(requestedMatrixWorkspaceId && !loading && workspaceId === requestedMatrixWorkspaceId);
+  const matrixRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState('');
   const [stepUpIntent, setStepUpIntent] = useState<'save' | 'reset' | null>(null);
+
+  const clearRequestedMatrix = () => {
+    if (!requestedMatrixWorkspaceId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('workspace');
+    setSearchParams(next, { replace: true });
+  };
+  useEffect(() => {
+    if (!matrixAvailable) return;
+    matrixRef.current?.scrollIntoView({ block: 'center' });
+    matrixRef.current?.focus({ preventScroll: true });
+  }, [matrixAvailable]);
 
   const roles = state.roles.filter((role) => role.status === 'active');
   const filteredModules = constants.PERMISSION_MODULES.filter((moduleName) => moduleName.toLowerCase().includes(search.toLowerCase()));
@@ -236,18 +253,20 @@ export function PermissionMatrixPage() {
       <PageHeader
         title="Permission Matrix"
         description="Control role permissions by module and action, review segregation-of-duties conflicts, and save governed entitlement changes."
-        action={<Button variant="primary" onClick={() => setStepUpIntent('save')}>Save Changes</Button>}
+        action={<Button variant="primary" onClick={() => { clearRequestedMatrix(); setStepUpIntent('save'); }}>Save Changes</Button>}
       />
 
       <SummaryMetricStrip metrics={metrics} />
+      {requestedMatrixWorkspaceId && !loading && !matrixAvailable ? <AdminNotice error>The requested permission matrix is unavailable in this workspace or outside your permitted scope. No configuration from another workspace was opened.</AdminNotice> : null}
 
+      <div ref={matrixRef} tabIndex={matrixAvailable ? -1 : undefined} style={matrixAvailable ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2, borderRadius: theme.borderRadius.lg } : undefined}>
       <PageSectionCard
         title="Role Permission Matrix"
         subtitle="Modules are rows, roles are columns, and each action can be enabled or disabled per role."
-        action={<Button variant="outline" onClick={() => setStepUpIntent('reset')}>Reset to Default</Button>}
+        action={<Button variant="outline" onClick={() => { clearRequestedMatrix(); setStepUpIntent('reset'); }}>Reset to Default</Button>}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], flexWrap: 'wrap', marginBottom: theme.spacing[4] }}>
-          <label style={{ display: 'grid', gap: theme.spacing[1], minWidth: 'min(100%, 260px)' }}>Filter modules<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Module name" style={{ width: '100%', padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
+          <label style={{ display: 'grid', gap: theme.spacing[1], minWidth: 'min(100%, 260px)' }}>Filter modules<input type="search" value={search} onChange={(event) => { clearRequestedMatrix(); setSearch(event.target.value); }} placeholder="Module name" style={{ width: '100%', padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
           <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
             Sensitive changes require step-up authentication before they are committed.
           </div>
@@ -293,6 +312,7 @@ export function PermissionMatrixPage() {
           </table>
         </div>
       </PageSectionCard>
+      </div>
 
       <PageSectionCard title="Segregation of Duties Conflicts" subtitle="Conflicts triggered by the current permission matrix are surfaced here before save or certification.">
         {state.sodConflicts.filter((conflict) => !conflict.userId).length === 0 ? (
