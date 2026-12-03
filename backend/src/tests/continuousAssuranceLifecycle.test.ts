@@ -230,6 +230,10 @@ test('continuous assurance decisions use reviewed accessible dialogs', async () 
   assert.match(decisionModals, /Select evidence metadata and enter a resolution rationale/);
   assert.match(decisionModals, /apiCall<Api<EvidenceItem\[\]>>\('\/api\/v1\/evidence'\)/);
   assert.match(decisionModals, /workspaceId !== currentWorkspace\.id/);
+  assert.match(decisionModals, /const workspaceRef = useRef\(currentWorkspace\.id\)/);
+  assert.match(decisionModals, /const workspaceChanged = workspaceRef\.current !== workspaceId/);
+  assert.match(decisionModals, /setItems\(\[\]\)[\s\S]*setSearch\(''\)[\s\S]*setError\(''\)[\s\S]*setLoading\(true\)/);
+  assert.match(decisionModals, /if \(workspaceChanged\) onChangeRef\.current\(\[\]\)/);
   assert.match(decisionModals, /type="checkbox" checked=\{value\.includes\(item\.id\)\}/);
   assert.match(decisionModals, /Metadata does not prove that a binary attachment is stored/);
   assert.doesNotMatch(decisionModals, /Evidence IDs \(comma separated/);

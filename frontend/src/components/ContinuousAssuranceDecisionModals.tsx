@@ -31,10 +31,24 @@ function EvidenceMetadataSelector({ value, onChange, disabled, required }: { val
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const requestSequence = useRef(0);
+  const workspaceRef = useRef(currentWorkspace.id);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
   useEffect(() => {
     const sequence = ++requestSequence.current;
     const workspaceId = currentWorkspace.id;
-    void apiCall<Api<EvidenceItem[]>>('/api/v1/evidence').then(result => {
+    const workspaceChanged = workspaceRef.current !== workspaceId;
+    workspaceRef.current = workspaceId;
+    void Promise.resolve().then(() => {
+      if (sequence !== requestSequence.current || workspaceId !== currentWorkspace.id) return null;
+      setItems([]);
+      setSearch('');
+      setError('');
+      setLoading(true);
+      if (workspaceChanged) onChangeRef.current([]);
+      return apiCall<Api<EvidenceItem[]>>('/api/v1/evidence');
+    }).then(result => {
+      if (!result) return;
       if (sequence !== requestSequence.current || workspaceId !== currentWorkspace.id) return;
       if (result.error) throw new Error(result.error.message);
       setItems(result.data || []);
