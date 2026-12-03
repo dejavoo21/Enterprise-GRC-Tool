@@ -173,10 +173,12 @@ test('retention intake creates a planned schedule without claiming disposal', ()
 
 test('transfer intake records safeguards without implying legal approval', () => {
   const routes = read('src/routes/privacy.ts');
+  const repository = read('src/repositories/privacyRepo.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/transfers', requirePermission\('Vendors', 'assign'\)/);
   assert.match(routes, /Transfer safeguard indicators must be explicit boolean values/);
+  assert.match(repository, /normalizeTransferIntake\(input\)/);
   assert.match(page, /createTransferEntry\(draft\)/);
   assert.match(page, /setRegisterEntry\('transfer'\)/);
   assert.match(modal, /does not verify legal adequacy or approve the transfer/);

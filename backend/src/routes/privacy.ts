@@ -31,6 +31,7 @@ import {
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
 import { PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
+import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
 import { getWorkspaceId } from '../workspace.js';
 import type { PrivacyReportType } from '../types/privacy.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
@@ -414,7 +415,8 @@ router.post('/transfers', requirePermission('Vendors', 'assign'), async (req, re
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_TRANSFER_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create transfer record' } });
+    const validation = error instanceof PrivacyTransferValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_TRANSFER_CREATE_FAILED', message: validation ? error.message : 'Failed to create transfer record' } });
   }
 });
 

@@ -6,6 +6,7 @@ import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpi
 import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
+import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
 import type {
   ConsentRecord,
   DataDiscoveryRecord,
@@ -694,11 +695,12 @@ export async function createRetentionRecord(workspaceId: string, input: Partial<
   return mapRetention(result.rows[0] as Row);
 }
 export async function createTransferRecord(workspaceId: string, input: Partial<DataTransferRecord>) {
+  const reviewed = normalizeTransferIntake(input);
   const result = await query(
     `INSERT INTO privacy_transfers
      (id, workspace_id, transfer_name, transfer_type, transfer_mechanism, jurisdiction, scc_in_place, bcr_in_place, transfer_risk_rating, review_date)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [generateId('transfer'), workspaceId, input.transferName, input.transferType || 'cross_border', input.transferMechanism || '', input.jurisdiction || '', input.sccInPlace ?? false, input.bcrInPlace ?? false, input.transferRiskRating || 'medium', input.reviewDate || new Date().toISOString()],
+    [generateId('transfer'), workspaceId, reviewed.transferName, reviewed.transferType, reviewed.transferMechanism, reviewed.jurisdiction, reviewed.sccInPlace, reviewed.bcrInPlace, reviewed.transferRiskRating, reviewed.reviewDate],
   );
   return mapTransfer(result.rows[0] as Row);
 }
