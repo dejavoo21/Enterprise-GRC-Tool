@@ -1,3 +1,59 @@
+import type { ConsentRecord } from '../types/privacy.js';
+
+export class PrivacyConsentValidationError extends Error {}
+
+type ConsentIntake = Pick<
+  ConsentRecord,
+  'consentType' | 'purpose' | 'dataSubject' | 'collectionMethod' | 'dateCollected' | 'expirationDate' | 'withdrawalDate' | 'status' | 'evidence' | 'consentHistory'
+>;
+
+function boundedText(value: unknown, label: string, min: number, max: number): string {
+  if (typeof value !== 'string') throw new PrivacyConsentValidationError(`${label} must be between ${min} and ${max} characters.`);
+  const normalized = value.trim();
+  if (normalized.length < min || normalized.length > max) {
+    throw new PrivacyConsentValidationError(`${label} must be between ${min} and ${max} characters.`);
+  }
+  return normalized;
+}
+
+function isoTimestamp(value: unknown, label: string): string {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  const pattern = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z)?$/;
+  const date = new Date(raw);
+  if (!pattern.test(raw) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw.slice(0, 10)) {
+    throw new PrivacyConsentValidationError(`${label} must be a valid ISO date or UTC timestamp.`);
+  }
+  return date.toISOString();
+}
+
+export function normalizeConsentIntake(input: Partial<ConsentRecord>): ConsentIntake {
+  if (input.status !== 'granted' || input.withdrawalDate != null) {
+    throw new PrivacyConsentValidationError('New consent records must begin granted without a withdrawal date.');
+  }
+  if (!Array.isArray(input.consentHistory) || input.consentHistory.length > 0) {
+    throw new PrivacyConsentValidationError('Consent history is system-managed and must be empty at intake.');
+  }
+  const dateCollected = isoTimestamp(input.dateCollected, 'Collection date');
+  const expirationDate = input.expirationDate == null || input.expirationDate === ''
+    ? null
+    : isoTimestamp(input.expirationDate, 'Expiration date');
+  if (expirationDate && new Date(expirationDate).getTime() < new Date(dateCollected).getTime()) {
+    throw new PrivacyConsentValidationError('Expiration date cannot be before the collection date.');
+  }
+  return {
+    consentType: boundedText(input.consentType, 'Consent type', 2, 200),
+    purpose: boundedText(input.purpose, 'Consent purpose', 2, 2000),
+    dataSubject: boundedText(input.dataSubject, 'Data subject', 2, 320),
+    collectionMethod: boundedText(input.collectionMethod, 'Collection method', 2, 500),
+    dateCollected,
+    expirationDate,
+    withdrawalDate: null,
+    status: 'granted',
+    evidence: boundedText(input.evidence, 'Evidence reference', 2, 2000),
+    consentHistory: [],
+  };
+}
+
 export function validateConsentWithdrawal(currentStatus: string, rationale: unknown): string {
   if (currentStatus !== 'granted' && currentStatus !== 'renewed') {
     throw new Error('Only granted or renewed consent can be withdrawn.');

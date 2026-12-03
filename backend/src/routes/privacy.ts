@@ -31,6 +31,7 @@ import {
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
+import { PrivacyConsentValidationError } from '../services/privacyConsentRules.js';
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
@@ -267,7 +268,8 @@ router.post('/consents', requirePermission('Users', 'edit'), async (req, res) =>
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_CONSENT_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create consent record' } });
+    const validation = error instanceof PrivacyConsentValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_CONSENT_CREATE_FAILED', message: validation ? error.message : 'Failed to create consent record' } });
   }
 });
 

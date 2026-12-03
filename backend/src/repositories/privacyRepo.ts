@@ -2,7 +2,7 @@ import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
-import { validateConsentWithdrawal } from '../services/privacyConsentRules.js';
+import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.js';
@@ -601,11 +601,12 @@ export async function createPrivacyRiskRecord(workspaceId: string, input: Partia
   return mapRisk(result.rows[0] as Row);
 }
 export async function createConsentRecord(workspaceId: string, input: Partial<ConsentRecord>) {
+  const reviewed = normalizeConsentIntake(input);
   const result = await query(
     `INSERT INTO privacy_consents
      (id, workspace_id, consent_type, purpose, data_subject, collection_method, date_collected, expiration_date, withdrawal_date, status, evidence, consent_history)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb) RETURNING *`,
-    [generateId('consent'), workspaceId, input.consentType, input.purpose, input.dataSubject, input.collectionMethod, input.dateCollected || new Date().toISOString(), input.expirationDate || null, input.withdrawalDate || null, input.status || 'granted', input.evidence || '', JSON.stringify(input.consentHistory || [])],
+    [generateId('consent'), workspaceId, reviewed.consentType, reviewed.purpose, reviewed.dataSubject, reviewed.collectionMethod, reviewed.dateCollected, reviewed.expirationDate, reviewed.withdrawalDate, reviewed.status, reviewed.evidence, JSON.stringify(reviewed.consentHistory)],
   );
   return mapConsent(result.rows[0] as Row);
 }

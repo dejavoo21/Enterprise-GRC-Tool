@@ -1,7 +1,54 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { validateConsentWithdrawal } from '../services/privacyConsentRules.js';
+import { normalizeConsentIntake, PrivacyConsentValidationError, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
+
+const validIntake = {
+  consentType: '  Marketing communication  ',
+  purpose: '  Send product updates requested by the data subject.  ',
+  dataSubject: '  subject@example.com  ',
+  collectionMethod: '  Web preference centre  ',
+  dateCollected: '2026-12-03',
+  expirationDate: '2027-12-03',
+  withdrawalDate: null,
+  status: 'granted' as const,
+  evidence: '  EVD-1001  ',
+  consentHistory: [],
+};
+
+test('consent intake normalizes reviewed facts without asserting verification', () => {
+  const normalized = normalizeConsentIntake(validIntake);
+  assert.equal(normalized.consentType, 'Marketing communication');
+  assert.equal(normalized.purpose, 'Send product updates requested by the data subject.');
+  assert.equal(normalized.dataSubject, 'subject@example.com');
+  assert.equal(normalized.collectionMethod, 'Web preference centre');
+  assert.equal(normalized.dateCollected, '2026-12-03T00:00:00.000Z');
+  assert.equal(normalized.expirationDate, '2027-12-03T00:00:00.000Z');
+  assert.equal(normalized.evidence, 'EVD-1001');
+  assert.deepEqual(normalized.consentHistory, []);
+});
+
+test('consent intake rejects caller-owned lifecycle and history', () => {
+  assert.throws(() => normalizeConsentIntake({ ...validIntake, status: 'renewed' }), PrivacyConsentValidationError);
+  assert.throws(() => normalizeConsentIntake({ ...validIntake, withdrawalDate: '2026-12-04' }), /without a withdrawal date/);
+  assert.throws(() => normalizeConsentIntake({ ...validIntake, consentHistory: ['granted'] }), /system-managed/);
+});
+
+test('consent intake rejects malformed, regressing, and unbounded facts', () => {
+  assert.throws(() => normalizeConsentIntake({ ...validIntake, dateCollected: '03/12/2026' }), /valid ISO date/);
+  assert.throws(() => normalizeConsentIntake({ ...validIntake, expirationDate: '2026-12-02' }), /cannot be before/);
+  assert.throws(() => normalizeConsentIntake({ ...validIntake, evidence: 'x' }), /between 2 and 2000/);
+  assert.throws(() => normalizeConsentIntake({ ...validIntake, purpose: 'x'.repeat(2001) }), /between 2 and 2000/);
+});
+
+test('consent persistence revalidates intake before database work', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const routes = readFileSync('src/routes/privacy.ts', 'utf8');
+  const create = repository.slice(repository.indexOf('export async function createConsentRecord'), repository.indexOf('export async function withdrawConsentRecord'));
+  assert.match(create, /normalizeConsentIntake\(input\)/);
+  assert.doesNotMatch(create, /input\.dateCollected|input\.status|new Date/);
+  assert.match(routes, /error instanceof PrivacyConsentValidationError/);
+});
 
 test('consent withdrawal accepts only active consent with a bounded rationale', () => {
   assert.equal(validateConsentWithdrawal('granted', 'The data subject withdrew consent.'), 'The data subject withdrew consent.');
