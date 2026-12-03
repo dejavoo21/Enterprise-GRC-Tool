@@ -1,7 +1,7 @@
 import { Vendor } from '../types/models';
 import { query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertSupplierCanOffboard, assertSupplierTransition, type SupplierStatus } from '../services/supplierContractRules.js';
+import { assertSupplierCanOffboard, assertSupplierTransition, validateSupplierLifecycleReason, type SupplierStatus } from '../services/supplierContractRules.js';
 
 export interface VendorFilter {
   riskLevel?: string;
@@ -206,6 +206,9 @@ export async function deleteVendor(workspaceId: string, id: string): Promise<boo
 }
 
 export async function transitionVendor(workspaceId: string, id: string, nextStatus: SupplierStatus, actorId: string, reason?: string): Promise<Vendor | null> {
+  const reasonError = validateSupplierLifecycleReason(reason);
+  if (reasonError) throw new Error(reasonError);
+  const lifecycleReason = reason!.trim();
   const current = await getVendorById(workspaceId, id);
   if (!current) return null;
   assertSupplierTransition(current.status as SupplierStatus, nextStatus);
@@ -233,7 +236,7 @@ export async function transitionVendor(workspaceId: string, id: string, nextStat
        INSERT INTO supplier_lifecycle_history(id,workspace_id,supplier_id,previous_status,new_status,reason,changed_by)
        SELECT $5,workspace_id,id,$6,$3,$7,$4::uuid FROM changed
      ) SELECT * FROM changed`,
-    [workspaceId, id, nextStatus, actorId, idHistory, current.status, reason || null],
+    [workspaceId, id, nextStatus, actorId, idHistory, current.status, lifecycleReason],
   );
   return result.rows[0] ? rowToVendor(result.rows[0]) : null;
 }

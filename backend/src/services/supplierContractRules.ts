@@ -69,6 +69,13 @@ export class SupplierLifecycleError extends Error {
   constructor(code: string, message: string) { super(message); this.code = code; }
 }
 
+export function validateSupplierLifecycleReason(reason: unknown) {
+  const value = typeof reason === 'string' ? reason.trim() : '';
+  if (value.length < 10) return 'A substantive lifecycle rationale of at least 10 characters is required.';
+  if (value.length > 1000) return 'Lifecycle rationale must be 1000 characters or fewer.';
+  return null;
+}
+
 function assertTransition<T extends string>(current: T, next: T, transitions: Record<T, readonly T[]>, label: string) {
   if (current === next) return;
   if (!transitions[current]?.includes(next)) {

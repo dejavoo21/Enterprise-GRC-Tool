@@ -56,7 +56,8 @@ test('supplier register details are keyboard accessible and lock lifecycle actio
   assert.match(page, /Current status/);
   assert.match(page, /Proposed status/);
   assert.match(page, /transitionAcknowledged/);
-  assert.match(page, /disabled=\{busy\|\|!transitionAcknowledged\|\|!transitionReason\.trim\(\)\}/);
+  assert.match(page, /disabled=\{busy\|\|!transitionAcknowledged\|\|transitionReason\.trim\(\)\.length<10\}/);
+  assert.match(page, /required minLength=\{10\} maxLength=\{1000\}/);
   assert.match(page, /body:JSON\.stringify\(\{status:review\.next,reason\}\)/);
   assert.doesNotMatch(page, /reason:'Recorded through Supplier and Contract Management'/);
   assert.match(page, /lifecycleLock\.current=true/);

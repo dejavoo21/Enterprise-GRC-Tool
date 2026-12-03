@@ -18,7 +18,7 @@ import {
 } from '../types/models';
 import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
+import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -980,6 +980,9 @@ export async function deleteContract(workspaceId: string, id: string): Promise<b
 }
 
 export async function transitionAssessment(workspaceId: string, id: string, nextStatus: SupplierAssessmentStatus, actorId: string, reason?: string) {
+  const reasonError = validateSupplierLifecycleReason(reason);
+  if (reasonError) throw new Error(reasonError);
+  const lifecycleReason = reason!.trim();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -989,7 +992,7 @@ export async function transitionAssessment(workspaceId: string, id: string, next
     assertIndependentDecision(current.created_by, actorId, nextStatus);
     const result = await client.query<Record<string, unknown>>(
       `WITH changed AS (UPDATE vendor_risk_assessments SET status=$3, reviewer_id=CASE WHEN $3 IN ('approved','approved_with_conditions','rejected') THEN $4::uuid ELSE reviewer_id END, review_decision=CASE WHEN $3 IN ('approved','approved_with_conditions','rejected') THEN $3 ELSE review_decision END, review_reason=COALESCE($5,review_reason), submitted_by=CASE WHEN $3='submitted' THEN $4::uuid ELSE submitted_by END, submitted_at=CASE WHEN $3='submitted' THEN NOW() ELSE submitted_at END, reviewed_at=CASE WHEN $3 IN ('approved','approved_with_conditions','rejected') THEN NOW() ELSE reviewed_at END, completed_date=CASE WHEN $3 IN ('approved','approved_with_conditions','rejected') THEN CURRENT_DATE ELSE completed_date END, updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *), history AS (INSERT INTO supplier_assessment_review_history(id,workspace_id,assessment_id,previous_status,new_status,decision,reason,changed_by) SELECT $6,workspace_id,id,$7,$3,review_decision,$5,$4::uuid FROM changed) SELECT * FROM changed`,
-      [workspaceId,id,nextStatus,actorId,reason||null,uuidv4(),current.status],
+      [workspaceId,id,nextStatus,actorId,lifecycleReason,uuidv4(),current.status],
     );
     await client.query('COMMIT');
     return result.rows[0] ? rowToAssessment(result.rows[0]) : null;
@@ -997,6 +1000,9 @@ export async function transitionAssessment(workspaceId: string, id: string, next
 }
 
 export async function transitionContract(workspaceId: string, id: string, nextStatus: SupplierContractStatus, actorId: string, reason?: string) {
+  const reasonError = validateSupplierLifecycleReason(reason);
+  if (reasonError) throw new Error(reasonError);
+  const lifecycleReason = reason!.trim();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -1006,7 +1012,7 @@ export async function transitionContract(workspaceId: string, id: string, nextSt
     assertIndependentDecision(current.created_by, actorId, nextStatus);
     const result = await client.query<Record<string, unknown>>(
       `WITH changed AS (UPDATE vendor_contracts SET status=$3, approved_by=CASE WHEN $3='approved' THEN $4::uuid ELSE approved_by END, approved_at=CASE WHEN $3='approved' THEN NOW() ELSE approved_at END, archived_at=CASE WHEN $3='archived' THEN NOW() ELSE archived_at END, updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *), history AS (INSERT INTO supplier_contract_lifecycle_history(id,workspace_id,contract_id,previous_status,new_status,reason,changed_by) SELECT $5,workspace_id,id,$6,$3,$7,$4::uuid FROM changed) SELECT * FROM changed`,
-      [workspaceId,id,nextStatus,actorId,uuidv4(),current.status,reason||null],
+      [workspaceId,id,nextStatus,actorId,uuidv4(),current.status,lifecycleReason],
     );
     await client.query('COMMIT');
     return result.rows[0] ? rowToContract(result.rows[0]) : null;

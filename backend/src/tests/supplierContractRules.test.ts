@@ -7,6 +7,7 @@ import {
   assertSupplierCanOffboard,
   assertSupplierTransition,
   calculateContractDates,
+  validateSupplierLifecycleReason,
 } from '../services/supplierContractRules.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -44,6 +45,12 @@ test('supplier offboarding is blocked while operational obligations remain', () 
   assert.doesNotThrow(() => assertSupplierCanOffboard(0, 0));
 });
 
+test('supplier lifecycle history requires a substantive bounded rationale', () => {
+  assert.match(validateSupplierLifecycleReason('short') || '', /at least 10/);
+  assert.match(validateSupplierLifecycleReason('x'.repeat(1001)) || '', /1000/);
+  assert.equal(validateSupplierLifecycleReason('Reviewed against the current supplier record.'), null);
+});
+
 test('assessment and contract lifecycle decisions lock the current workspace record', async () => {
   const repository = await readFile(path.resolve(process.cwd(), 'src/repositories/tprmRepo.ts'), 'utf8');
   for (const table of ['vendor_risk_assessments', 'vendor_contracts']) {
@@ -51,4 +58,14 @@ test('assessment and contract lifecycle decisions lock the current workspace rec
   }
   assert.equal((repository.match(/const client = await pool\.connect\(\);/g) || []).length >= 2, true);
   assert.equal((repository.match(/await client\.query\('COMMIT'\);/g) || []).length >= 2, true);
+  assert.equal((repository.match(/validateSupplierLifecycleReason\(reason\)/g) || []).length, 2);
+  assert.equal((repository.match(/lifecycleReason/g) || []).length >= 4, true);
+});
+
+test('supplier lifecycle transitions validate rationale before repository reads', async () => {
+  const repository = await readFile(path.resolve(process.cwd(), 'src/repositories/vendorsRepo.ts'), 'utf8');
+  const validation = repository.indexOf('validateSupplierLifecycleReason(reason)');
+  const read = repository.indexOf('const current = await getVendorById', validation);
+  assert.ok(validation >= 0 && read > validation);
+  assert.match(repository, /current\.status, lifecycleReason/);
 });
