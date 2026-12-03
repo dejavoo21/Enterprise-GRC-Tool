@@ -250,3 +250,11 @@ For each completed task, append or update its row with:
 - Security and integrity: routes retain `Users.create`/`Users.edit` guards; payloads accept only title, description, high/medium severity and 2–10 unique canonical module/action conditions; browser-selected IDs are rejected and repository reads/writes remain workspace-scoped. The frontend and backend permission vocabulary now both include Resilience and Regulatory.
 - Validation: backend TypeScript PASS; frontend production build PASS (246 modules); scoped frontend ESLint PASS; 13/13 focused Access Governance/SoD tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated create/edit/activity-focus and denied-role acceptance, PostgreSQL persistence/recomputation verification, concurrent mutation behavior and responsive visual acceptance. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Enterprise Relationship Activity Navigation
+
+- Status: implemented and offline validated in `68b35ba` (`Deep link enterprise relationship activity`).
+- Scope: canonical `enterprise_relationship` activity opens a guarded activity-only route that reuses Relationship Explorer for the exact source record and automatically opens the selected relationship's immutable history, including archived links.
+- Security and integrity: relationship lookup remains workspace-scoped and requires view permission for both source and target modules; stale workspace requests are ignored; missing, foreign or unreadable targets are reported without exposing metadata; no relationship lifecycle or provenance behavior changed.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 11/11 focused Relationship tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated navigation and denied-module acceptance, PostgreSQL context/history retrieval, focus behavior and responsive visual verification. No source push, deployment, migration or production operation performed.
