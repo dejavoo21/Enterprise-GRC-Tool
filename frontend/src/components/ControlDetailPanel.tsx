@@ -183,6 +183,8 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
   const [courseActionError, setCourseActionError] = useState('');
   const [relationBusy, setRelationBusy] = useState<'document' | 'course' | ''>('');
   const relationLock = useRef(false);
+  const requestContextRef = useRef('');
+  requestContextRef.current = `${currentWorkspace?.id || ''}:${control?.id || ''}`;
 
   useEffect(() => {
     if (!control) return;
@@ -196,6 +198,8 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
   useEffect(() => {
     if (!control) return;
     let active = true;
+    const requestContext = requestContextRef.current;
+    const isCurrent = () => active && requestContextRef.current === requestContext;
     setPanelError('');
     setDocumentActionError('');
     setCourseActionError('');
@@ -204,11 +208,11 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
       setLoadingMappings(true);
       try {
         const nextMappings = await requestData<ControlFrameworkMapping[]>(`${API_BASE}/control-mappings?controlId=${control.id}`);
-        if (active) setMappings(nextMappings);
+        if (isCurrent()) setMappings(nextMappings);
       } catch (err) {
-        if (active) setPanelError(err instanceof Error ? err.message : 'Framework mappings are unavailable.');
+        if (isCurrent()) setPanelError(err instanceof Error ? err.message : 'Framework mappings are unavailable.');
       } finally {
-        if (active) setLoadingMappings(false);
+        if (isCurrent()) setLoadingMappings(false);
       }
     };
 
@@ -216,11 +220,11 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
       setLoadingEvidence(true);
       try {
         const nextEvidence = await requestData<EvidenceItem[]>(`${API_BASE}/evidence?controlId=${control.id}`);
-        if (active) setEvidence(nextEvidence);
+        if (isCurrent()) setEvidence(nextEvidence);
       } catch (err) {
-        if (active) setPanelError(err instanceof Error ? err.message : 'Linked evidence is unavailable.');
+        if (isCurrent()) setPanelError(err instanceof Error ? err.message : 'Linked evidence is unavailable.');
       } finally {
-        if (active) setLoadingEvidence(false);
+        if (isCurrent()) setLoadingEvidence(false);
       }
     };
 
@@ -228,11 +232,11 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
       setLoadingDocuments(true);
       try {
         const nextDocuments = await requestData<LinkedGovernanceDocument[]>(`${API_BASE}/links/controls/${control.id}/documents`);
-        if (active) setLinkedDocuments(nextDocuments);
+        if (isCurrent()) setLinkedDocuments(nextDocuments);
       } catch (err) {
-        if (active) setPanelError(err instanceof Error ? err.message : 'Linked documents are unavailable.');
+        if (isCurrent()) setPanelError(err instanceof Error ? err.message : 'Linked documents are unavailable.');
       } finally {
-        if (active) setLoadingDocuments(false);
+        if (isCurrent()) setLoadingDocuments(false);
       }
     };
 
@@ -240,11 +244,11 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
       setLoadingCourses(true);
       try {
         const nextCourses = await requestData<LinkedTrainingCourse[]>(`${API_BASE}/links/controls/${control.id}/courses`);
-        if (active) setLinkedCourses(nextCourses);
+        if (isCurrent()) setLinkedCourses(nextCourses);
       } catch (err) {
-        if (active) setPanelError(err instanceof Error ? err.message : 'Linked training is unavailable.');
+        if (isCurrent()) setPanelError(err instanceof Error ? err.message : 'Linked training is unavailable.');
       } finally {
-        if (active) setLoadingCourses(false);
+        if (isCurrent()) setLoadingCourses(false);
       }
     };
 
@@ -256,11 +260,11 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
           entityId: control.id,
           limit: 5,
         });
-        if (active) setRecentActivity(activities);
+        if (isCurrent()) setRecentActivity(activities);
       } catch (err) {
-        if (active) setPanelError(err instanceof Error ? err.message : 'Recent control activity is unavailable.');
+        if (isCurrent()) setPanelError(err instanceof Error ? err.message : 'Recent control activity is unavailable.');
       } finally {
-        if (active) setLoadingActivity(false);
+        if (isCurrent()) setLoadingActivity(false);
       }
     };
 
@@ -274,21 +278,25 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
 
   // Fetch all documents for linking modal
   const fetchAllDocuments = async () => {
+    const requestContext = requestContextRef.current;
     setDocumentActionError('');
     try {
-      setAllDocuments(await requestData<GovernanceDocument[]>(`${API_BASE}/governance-documents`));
+      const documents = await requestData<GovernanceDocument[]>(`${API_BASE}/governance-documents`);
+      if (requestContextRef.current === requestContext) setAllDocuments(documents);
     } catch (err) {
-      setDocumentActionError(err instanceof Error ? err.message : 'Available documents could not be loaded.');
+      if (requestContextRef.current === requestContext) setDocumentActionError(err instanceof Error ? err.message : 'Available documents could not be loaded.');
     }
   };
 
   // Fetch all courses for linking modal
   const fetchAllCourses = async () => {
+    const requestContext = requestContextRef.current;
     setCourseActionError('');
     try {
-      setAllCourses(await requestData<TrainingCourse[]>(`${API_BASE}/training/courses`));
+      const courses = await requestData<TrainingCourse[]>(`${API_BASE}/training/courses`);
+      if (requestContextRef.current === requestContext) setAllCourses(courses);
     } catch (err) {
-      setCourseActionError(err instanceof Error ? err.message : 'Available training could not be loaded.');
+      if (requestContextRef.current === requestContext) setCourseActionError(err instanceof Error ? err.message : 'Available training could not be loaded.');
     }
   };
 
@@ -297,6 +305,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     relationLock.current = true;
     const controlId = control.id;
     const documentId = selectedDocId;
+    const requestContext = requestContextRef.current;
     const payload = JSON.stringify({ documentId, relationType: selectedDocRelation });
     try {
       setRelationBusy('document');
@@ -306,16 +315,18 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
         headers: { 'Content-Type': 'application/json' },
         body: payload,
       });
+      if (requestContextRef.current !== requestContext) return;
       setShowLinkDocModal(false);
       setSelectedDocId('');
       setSelectedDocRelation('supports');
       try {
-        setLinkedDocuments(await requestData<LinkedGovernanceDocument[]>(`${API_BASE}/links/controls/${controlId}/documents`));
+        const documents = await requestData<LinkedGovernanceDocument[]>(`${API_BASE}/links/controls/${controlId}/documents`);
+        if (requestContextRef.current === requestContext) setLinkedDocuments(documents);
       } catch (err) {
-        setPanelError(`${err instanceof Error ? err.message : 'Linked documents could not be refreshed.'} The document link was created; refresh control details before retrying.`);
+        if (requestContextRef.current === requestContext) setPanelError(`${err instanceof Error ? err.message : 'Linked documents could not be refreshed.'} The document link was created; refresh control details before retrying.`);
       }
     } catch (err) {
-      setDocumentActionError(err instanceof Error ? err.message : 'Document link could not be created.');
+      if (requestContextRef.current === requestContext) setDocumentActionError(err instanceof Error ? err.message : 'Document link could not be created.');
     } finally {
       relationLock.current = false;
       setRelationBusy('');
@@ -327,15 +338,16 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     relationLock.current = true;
     const controlId = control.id;
     const capturedDocumentId = documentId;
+    const requestContext = requestContextRef.current;
     try {
       setRelationBusy('document');
       setDocumentActionError('');
       await requestData<unknown>(`${API_BASE}/links/controls/${controlId}/documents/${capturedDocumentId}`, {
         method: 'DELETE',
       });
-      setLinkedDocuments((prev) => prev.filter((d) => d.id !== capturedDocumentId));
+      if (requestContextRef.current === requestContext) setLinkedDocuments((prev) => prev.filter((d) => d.id !== capturedDocumentId));
     } catch (err) {
-      setDocumentActionError(err instanceof Error ? err.message : 'Document link could not be removed.');
+      if (requestContextRef.current === requestContext) setDocumentActionError(err instanceof Error ? err.message : 'Document link could not be removed.');
     } finally {
       relationLock.current = false;
       setRelationBusy('');
@@ -347,6 +359,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     relationLock.current = true;
     const controlId = control.id;
     const courseId = selectedCourseId;
+    const requestContext = requestContextRef.current;
     const payload = JSON.stringify({ courseId, relationType: selectedCourseRelation });
     try {
       setRelationBusy('course');
@@ -356,16 +369,18 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
         headers: { 'Content-Type': 'application/json' },
         body: payload,
       });
+      if (requestContextRef.current !== requestContext) return;
       setShowLinkCourseModal(false);
       setSelectedCourseId('');
       setSelectedCourseRelation('reinforces');
       try {
-        setLinkedCourses(await requestData<LinkedTrainingCourse[]>(`${API_BASE}/links/controls/${controlId}/courses`));
+        const courses = await requestData<LinkedTrainingCourse[]>(`${API_BASE}/links/controls/${controlId}/courses`);
+        if (requestContextRef.current === requestContext) setLinkedCourses(courses);
       } catch (err) {
-        setPanelError(`${err instanceof Error ? err.message : 'Linked training could not be refreshed.'} The training link was created; refresh control details before retrying.`);
+        if (requestContextRef.current === requestContext) setPanelError(`${err instanceof Error ? err.message : 'Linked training could not be refreshed.'} The training link was created; refresh control details before retrying.`);
       }
     } catch (err) {
-      setCourseActionError(err instanceof Error ? err.message : 'Training link could not be created.');
+      if (requestContextRef.current === requestContext) setCourseActionError(err instanceof Error ? err.message : 'Training link could not be created.');
     } finally {
       relationLock.current = false;
       setRelationBusy('');
@@ -377,15 +392,16 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     relationLock.current = true;
     const controlId = control.id;
     const capturedCourseId = courseId;
+    const requestContext = requestContextRef.current;
     try {
       setRelationBusy('course');
       setCourseActionError('');
       await requestData<unknown>(`${API_BASE}/links/controls/${controlId}/courses/${capturedCourseId}`, {
         method: 'DELETE',
       });
-      setLinkedCourses((prev) => prev.filter((c) => c.id !== capturedCourseId));
+      if (requestContextRef.current === requestContext) setLinkedCourses((prev) => prev.filter((c) => c.id !== capturedCourseId));
     } catch (err) {
-      setCourseActionError(err instanceof Error ? err.message : 'Training link could not be removed.');
+      if (requestContextRef.current === requestContext) setCourseActionError(err instanceof Error ? err.message : 'Training link could not be removed.');
     } finally {
       relationLock.current = false;
       setRelationBusy('');

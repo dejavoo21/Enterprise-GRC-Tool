@@ -21,7 +21,12 @@ test('control details use the authenticated workspace client and reject stale re
   assert.match(panel, /apiCall<\{ data: T; error: null \}>\(url, options\)/);
   assert.doesNotMatch(panel, /fetch\(/);
   assert.match(panel, /let active = true/);
-  assert.match(panel, /if \(active\) setLinkedDocuments\(nextDocuments\)/);
-  assert.match(panel, /if \(active\) setLinkedCourses\(nextCourses\)/);
+  assert.match(panel, /requestContextRef\.current = `\$\{currentWorkspace\?\.id \|\| ''\}:\$\{control\?\.id \|\| ''\}`/);
+  assert.match(panel, /const isCurrent = \(\) => active && requestContextRef\.current === requestContext/);
+  assert.match(panel, /if \(isCurrent\(\)\) setLinkedDocuments\(nextDocuments\)/);
+  assert.match(panel, /if \(isCurrent\(\)\) setLinkedCourses\(nextCourses\)/);
+  assert.match(panel, /if \(requestContextRef\.current !== requestContext\) return/);
+  assert.match(panel, /if \(requestContextRef\.current === requestContext\) setAllDocuments\(documents\)/);
+  assert.match(panel, /if \(requestContextRef\.current === requestContext\) setAllCourses\(courses\)/);
   assert.match(panel, /return \(\) => \{ active = false; \}/);
 });
