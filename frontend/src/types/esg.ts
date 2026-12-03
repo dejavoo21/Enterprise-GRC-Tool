@@ -296,7 +296,7 @@ export interface EsgSummary {
   supplierEsgRating: number;
   sustainabilityTargetProgress: number;
   complianceStatus: number;
-  boardReadiness: number;
+  portfolioIndicator: number;
 }
 
 export interface EsgAnalytics {
@@ -308,8 +308,8 @@ export interface EsgAnalytics {
 }
 
 export interface EsgMaturityModel {
-  level: 'Initial' | 'Developing' | 'Defined' | 'Managed' | 'Optimized';
-  score: number;
+  level: 'Not assessed';
+  score: null;
   strengths: string[];
   priorities: string[];
 }

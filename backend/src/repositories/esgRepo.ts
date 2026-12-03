@@ -993,7 +993,7 @@ function buildSummary(
   const supplierEsgRating = clamp(avg(suppliers.map((supplier) => supplier.supplierEsgRating)));
   const sustainabilityTargetProgress = clamp(avg(targets.map((target) => (target.currentValue / Math.max(target.targetValue, 1)) * 100)));
   const complianceStatus = clamp(avg(compliancePrograms.map((program) => program.score)));
-  const boardReadiness = clamp(avg([complianceStatus, 100 - esgRiskExposure, supplierEsgRating, sustainabilityTargetProgress]));
+  const portfolioIndicator = clamp(avg([complianceStatus, 100 - esgRiskExposure, supplierEsgRating, sustainabilityTargetProgress]));
   const overallScore = clamp(avg([environmentalScore, socialScore, governanceScore, complianceStatus]));
 
   return {
@@ -1006,32 +1006,15 @@ function buildSummary(
     supplierEsgRating,
     sustainabilityTargetProgress,
     complianceStatus,
-    boardReadiness,
+    portfolioIndicator,
   };
 }
 
 function buildMaturity(summary: EsgSummary): EsgMaturityModel {
-  const score = summary.overallScore;
-  const level =
-    score >= 86 ? 'Optimized' :
-    score >= 76 ? 'Managed' :
-    score >= 61 ? 'Defined' :
-    score >= 41 ? 'Developing' :
-    'Initial';
-
   return {
-    level,
-    score,
-    strengths: [
-      `Governance score at ${summary.governanceScore}%`,
-      `Supplier ESG average at ${summary.supplierEsgRating}%`,
-      `Board readiness tracking at ${summary.boardReadiness}%`,
-    ],
-    priorities: [
-      'Lift CSRD and ISSB evidence coverage.',
-      'Reduce Scope 3 emissions and supplier disclosure gaps.',
-      'Close open social and ethics incident remediation actions.',
-    ],
+    level: 'Not assessed', score: null,
+    strengths: ['No governed ESG maturity assessment has been recorded.'],
+    priorities: [],
   };
 }
 
@@ -1040,7 +1023,7 @@ function buildBoardView(summary: EsgSummary, risks: EsgRiskRecord[], audits: Esg
     topRisks: risks.slice(0, 3).map((risk) => `${risk.title} (${risk.riskScore})`),
     carbonProgress: `${summary.carbonFootprint} tCO2e total, reduction program ${summary.sustainabilityTargetProgress}% complete`,
     supplierExposure: `${risks.filter((risk) => risk.category === 'supply_chain').length} supply-chain risks, supplier ESG ${summary.supplierEsgRating}%`,
-    complianceStatus: `${summary.complianceStatus}% average ESG framework readiness`,
+    complianceStatus: `${summary.complianceStatus}% average recorded framework score`,
     targetAchievement: `${summary.sustainabilityTargetProgress}% target progress across active commitments`,
     openFindings: audits.reduce((sum, audit) => sum + audit.findingsCount, 0),
   };
@@ -1099,22 +1082,8 @@ export async function getEsgState(workspaceId: string): Promise<EsgState> {
     compliancePrograms,
     reports,
     analytics: {
-      esgTrend: [
-        { month: 'Jan', score: 64 },
-        { month: 'Feb', score: 66 },
-        { month: 'Mar', score: 69 },
-        { month: 'Apr', score: 71 },
-        { month: 'May', score: 73 },
-        { month: 'Jun', score: summary.overallScore },
-      ],
-      carbonTrend: [
-        { month: 'Jan', tonnesCo2e: 3480 },
-        { month: 'Feb', tonnesCo2e: 3402 },
-        { month: 'Mar', tonnesCo2e: 3370 },
-        { month: 'Apr', tonnesCo2e: 3325 },
-        { month: 'May', tonnesCo2e: 3280 },
-        { month: 'Jun', tonnesCo2e: summary.carbonFootprint },
-      ],
+      esgTrend: [],
+      carbonTrend: [],
       supplierDistribution: [
         { label: 'High', value: suppliers.filter((item) => item.supplierRiskLevel === 'high' || item.supplierRiskLevel === 'critical').length },
         { label: 'Medium', value: suppliers.filter((item) => item.supplierRiskLevel === 'medium').length },

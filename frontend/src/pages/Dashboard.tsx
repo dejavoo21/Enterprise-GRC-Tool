@@ -3024,8 +3024,8 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
             </div>
             <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
               {esgState
-                ? `${esgState.maturity.level} maturity with board readiness at ${esgState.summary.boardReadiness}% and ${esgState.boardView.openFindings} open findings.`
-                : 'Open ESG Management for sustainability reporting, carbon accounting, supplier ESG, and board readiness.'}
+                ? `${esgState.summary.portfolioIndicator}% operational portfolio indicator with ${esgState.boardView.openFindings} recorded open findings. Maturity is ${esgState.maturity.level.toLowerCase()}.`
+                : 'Open ESG Management for recorded sustainability, carbon, supplier and risk information.'}
             </div>
             <div style={{ marginTop: theme.spacing[2] }}>
               <Button variant="secondary" onClick={() => navigateTo('esg-management')}>Open ESG Management</Button>

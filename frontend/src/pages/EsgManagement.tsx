@@ -281,7 +281,7 @@ export function EsgManagement() {
       { label: 'Carbon Footprint', value: `${state.summary.carbonFootprint} tCO2e`, detail: `${state.carbonRecords.length} carbon sources tracked`, tone: 'primary' as const },
       { label: 'ESG Risk Exposure', value: state.summary.esgRiskExposure, detail: `${state.risks.filter((risk) => risk.severity === 'high' || risk.severity === 'critical').length} elevated risks`, tone: state.summary.esgRiskExposure >= 70 ? 'danger' as const : 'warning' as const },
       { label: 'Supplier ESG', value: `${state.summary.supplierEsgRating}%`, detail: `${state.suppliers.length} suppliers in scope`, tone: state.summary.supplierEsgRating >= 80 ? 'success' as const : 'warning' as const },
-      { label: 'Board Readiness', value: `${state.summary.boardReadiness}%`, detail: `${state.boardView.openFindings} open findings`, tone: state.summary.boardReadiness >= 80 ? 'success' as const : 'warning' as const },
+      { label: 'Portfolio Indicator', value: `${state.summary.portfolioIndicator}%`, detail: 'Operational composite, not approval', tone: 'primary' as const },
     ];
   }, [state]);
 
@@ -633,7 +633,7 @@ export function EsgManagement() {
               </div>
 
               <div style={{ marginTop: theme.spacing[4], display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: theme.spacing[2] }}>
-                {stateData.analytics.esgTrend.map((point) => (
+                {stateData.analytics.esgTrend.length === 0 ? <div style={{ gridColumn: '1 / -1', color: theme.colors.text.secondary }}>Historical ESG trend is unavailable until comparable recorded snapshots exist.</div> : stateData.analytics.esgTrend.map((point) => (
                   <div key={point.month} style={{ textAlign: 'center' }}>
                     <div style={{ height: 72, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
                       <div style={{ width: 18, height: `${Math.max(point.score, 10)}%`, borderRadius: theme.borderRadius.sm, backgroundColor: point.score >= 80 ? theme.colors.semantic.success : theme.colors.primary }} />
@@ -646,8 +646,8 @@ export function EsgManagement() {
 
             <PageSectionCard
               title="Board ESG View"
-              subtitle="Compact board-ready narrative showing top risks, carbon progress, supplier exposure, readiness, and open findings."
-              action={<Badge variant={stateData.summary.boardReadiness >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.boardReadiness}% ready</Badge>}
+              subtitle="Recorded management information for board review; this view does not prove approval or readiness."
+              action={<Badge variant="default" size="sm">{stateData.summary.portfolioIndicator}% indicator</Badge>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 <Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
@@ -1057,7 +1057,7 @@ export function EsgManagement() {
 
             <PageSectionCard
               title="ESG Reporting & Maturity"
-              subtitle="Generate sustainability, carbon, CSRD, ISSB, GRI, supplier, and board reporting packs while tracking maturity progression."
+              subtitle="Generate internal reporting snapshots. Maturity remains unavailable until a governed assessment is recorded."
               action={<Badge variant="default" size="sm">{stateData.maturity.level}</Badge>}
             >
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', marginBottom: theme.spacing[3] }}>
@@ -1067,7 +1067,7 @@ export function EsgManagement() {
                 <Button variant="outline" onClick={() => void handleAction('report-supplier', async () => { await generateReport('supplier_esg_report'); })} disabled={Boolean(working)}>Supplier ESG Report</Button>
               </div>
               <Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
-                <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>Maturity score {stateData.maturity.score}%</div>
+                <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>Maturity assessment unavailable</div>
                 <div style={{ marginTop: theme.spacing[2], display: 'grid', gap: theme.spacing[1] }}>
                   {stateData.maturity.strengths.map((strength) => (
                     <div key={strength} style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{strength}</div>

@@ -90,3 +90,20 @@ test('ESG enterprise-risk links use canonical workspace records', () => {
   assert.match(routes, /assertWorkspaceLinks\(workspaceId, \{ risks: req\.body\?\.linkedEnterpriseRiskId \? \[req\.body\.linkedEnterpriseRiskId\] : undefined \}\)/);
   assert.match(routes, /INVALID_WORKSPACE_LINK/);
 });
+
+test('ESG analytics do not fabricate history, readiness, or maturity assurance', () => {
+  const repository = readFileSync(resolve(process.cwd(), 'src/repositories/esgRepo.ts'), 'utf8');
+  const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/EsgManagement.tsx'), 'utf8');
+  const dashboard = readFileSync(resolve(process.cwd(), '../frontend/src/pages/Dashboard.tsx'), 'utf8');
+  const analytics = repository.slice(repository.indexOf('analytics: {'), repository.indexOf('maturity: buildMaturity'));
+  assert.match(analytics, /esgTrend: \[\]/);
+  assert.match(analytics, /carbonTrend: \[\]/);
+  assert.doesNotMatch(analytics, /month: 'Jan'/);
+  assert.match(repository, /level: 'Not assessed', score: null/);
+  assert.doesNotMatch(repository, /average ESG framework readiness|Board readiness tracking/);
+  assert.match(page, /Operational composite, not approval/);
+  assert.match(page, /Historical ESG trend is unavailable until comparable recorded snapshots exist/);
+  assert.match(page, /does not prove approval or readiness/);
+  assert.match(dashboard, /operational portfolio indicator/);
+  assert.doesNotMatch(dashboard, /board readiness at/);
+});
