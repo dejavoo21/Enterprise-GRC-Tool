@@ -559,6 +559,50 @@ export async function listAccessRequests(workspaceId: string): Promise<AccessReq
   return result.rows.map(mapAccessRequestRow);
 }
 
+export async function createAccessRequest(
+  workspaceId: string,
+  requester: { userId: string; name: string; email: string },
+  input: { requestedRoleId: EnterpriseRoleKey; businessReason: string },
+): Promise<AccessRequestRecord> {
+  const client = await pool.connect();
+  const requestId = generateId('access-request');
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`${workspaceId}:${requester.userId}:${input.requestedRoleId}`]);
+    const role = await client.query<{ name: string }>(
+      `SELECT name FROM governance_roles WHERE workspace_id = $1 AND id = $2 AND status = 'active'`,
+      [workspaceId, input.requestedRoleId],
+    );
+    if (!role.rows[0]) throw new Error('The requested role was not found or is disabled.');
+    const duplicate = await client.query(
+      `SELECT id FROM governance_access_requests
+        WHERE workspace_id = $1 AND requester_user_id = $2 AND requested_role_id = $3
+          AND status IN ('pending', 'needs_info')
+        LIMIT 1`,
+      [workspaceId, requester.userId, input.requestedRoleId],
+    );
+    if (duplicate.rowCount) throw new Error('An open request for this role already exists.');
+    await client.query(
+      `INSERT INTO governance_access_requests
+        (id, workspace_id, requester_user_id, requester_name, requester_email, requested_role_id,
+         business_reason, requested_workspace, status, enforce_mfa_before_activation)
+       VALUES ($1, $2, $3, $4, $5, $6, $7,
+         COALESCE((SELECT display_name FROM workspaces WHERE id = $2), (SELECT name FROM workspaces WHERE id = $2), $2),
+         'pending', TRUE)`,
+      [requestId, workspaceId, requester.userId, requester.name, requester.email.toLowerCase(), input.requestedRoleId, input.businessReason.trim()],
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+  const created = await getAccessRequest(workspaceId, requestId);
+  if (!created) throw new Error('Access request was created but could not be reloaded.');
+  return created;
+}
+
 export async function getAccessRequest(workspaceId: string, requestId: string): Promise<AccessRequestRecord | null> {
   const result = await query(
     `SELECT gar.*, gr.name AS requested_role_name

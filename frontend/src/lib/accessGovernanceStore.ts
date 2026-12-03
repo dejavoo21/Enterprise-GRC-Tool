@@ -357,6 +357,15 @@ export function useAccessGovernanceStore() {
       await refresh();
     },
 
+    async createAccessRequest(requestedRoleId: EnterpriseRoleKey, businessReason: string) {
+      await apiCall(`${API_BASE}/api/v1/admin/access-requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestedRoleId, businessReason }),
+      });
+      await refresh();
+    },
+
     async launchAccessReview(input: {
       name: string;
       selectedRoles: EnterpriseRoleKey[];

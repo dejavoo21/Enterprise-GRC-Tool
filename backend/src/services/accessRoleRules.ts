@@ -59,6 +59,15 @@ export function validateAccessRequestDecisionInput(
   return null;
 }
 
+export function validateAccessRequestCreateInput(input: unknown): string | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 'Access request details are required.';
+  const value = input as Record<string, unknown>;
+  if (typeof value.requestedRoleId !== 'string' || !value.requestedRoleId.trim()) return 'An active workspace role is required.';
+  if (typeof value.businessReason !== 'string' || value.businessReason.trim().length < 10) return 'Business reason must be at least 10 characters.';
+  if (value.businessReason.trim().length > 1000) return 'Business reason must be 1000 characters or fewer.';
+  return null;
+}
+
 export function isBuiltInPrivilegedRole(roleId: string): boolean {
   return roleId === 'super_admin' || roleId === 'tenant_admin';
 }

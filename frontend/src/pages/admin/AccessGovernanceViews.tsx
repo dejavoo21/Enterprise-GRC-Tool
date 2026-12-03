@@ -902,6 +902,8 @@ function TeamAccessContent() {
   const [createdInviteUrl, setCreatedInviteUrl] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [requestFilter, setRequestFilter] = useState('');
+  const [requestedRoleId, setRequestedRoleId] = useState<EnterpriseRoleKey | ''>('');
+  const [accessReason, setAccessReason] = useState('');
   const [requestStatus, setRequestStatus] = useState('');
   const [requestRole, setRequestRole] = useState('');
   const [requestWorkspace, setRequestWorkspace] = useState('');
@@ -1022,6 +1024,7 @@ function TeamAccessContent() {
     <div className="adminSplit">
       <div className="adminStack">
         <AdminCard title="Access Requests Queue" description="Review the business reason, role and scope before making a decision." action={<Badge size="sm" variant="warning">{filteredRequests.length} requests</Badge>}>
+          <form className="adminToolbar" onSubmit={event => { event.preventDefault(); if (!requestedRoleId || accessReason.trim().length < 10) return; void runAction(async () => { await actions.createAccessRequest(requestedRoleId, accessReason); setRequestedRoleId(''); setAccessReason(''); }); }}><label>Request role<select required value={requestedRoleId} onChange={event => setRequestedRoleId(event.target.value as EnterpriseRoleKey | '')}><option value="">Select an active role</option>{state.roles.filter(item => item.status === 'active').map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Business reason<input required minLength={10} maxLength={1000} value={accessReason} onChange={event => setAccessReason(event.target.value)} placeholder="Explain why this access is required" /></label><Button type="submit" disabled={busy || !requestedRoleId || accessReason.trim().length < 10}>Submit request</Button></form>
           <div className="adminToolbar"><label>Search requests<input type="search" placeholder="Requester or workspace" value={requestFilter} onChange={event => setRequestFilter(event.target.value)} /></label>
             <label>Request status<select value={requestStatus} onChange={event => setRequestStatus(event.target.value)}><option value="">All statuses</option>{['pending','needs_info','approved','rejected'].map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label>
             <label>Requested role<select value={requestRole} onChange={event => setRequestRole(event.target.value)}><option value="">All roles</option>{state.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
@@ -1054,7 +1057,7 @@ function TeamAccessContent() {
       </AdminCard>
     </div>
     <div className="adminGridTwo"><AdminCard title="Access Governance Audit Trail" description="Recorded access decisions, role changes, and security events."><ul className="adminEventList">{state.auditTrail.slice(0,5).map(entry => <li key={entry.id}><strong>{entry.action.replaceAll('_',' ')}</strong><small>{entry.actor} / {formatDateTime(entry.timestamp)} / {entry.outcome}</small>{entry.notes && <p className="adminHelp">{entry.notes}</p>}</li>)}</ul>{!state.auditTrail.length && <p className="adminEmpty">{loading ? 'Loading audit trail...' : 'No audit events available in this scope.'}</p>}</AdminCard>
-      <AdminCard title="Access Insights" description="Derived from the currently loaded governance records."><dl className="adminDetailGrid"><div><dt>Users with MFA enabled</dt><dd>{metric(state.users.filter(user => user.mfaStatus === 'enabled').length)}</dd></div><div><dt>SoD findings</dt><dd>{metric(state.sodConflicts.length)}</dd></div><div><dt>Access reviews in progress</dt><dd>{metric(state.accessReviews.filter(review => review.status === 'in_progress').length)}</dd></div><div><dt>Active roles</dt><dd>{metric(state.roles.filter(role => role.status === 'active').length)}</dd></div></dl><p className="adminHelp">New workspace access is created through governed invitations above. New access-request initiation is not connected in this view; existing request review and user access actions remain available.</p></AdminCard></div>
+      <AdminCard title="Access Insights" description="Derived from the currently loaded governance records."><dl className="adminDetailGrid"><div><dt>Users with MFA enabled</dt><dd>{metric(state.users.filter(user => user.mfaStatus === 'enabled').length)}</dd></div><div><dt>SoD findings</dt><dd>{metric(state.sodConflicts.length)}</dd></div><div><dt>Access reviews in progress</dt><dd>{metric(state.accessReviews.filter(review => review.status === 'in_progress').length)}</dd></div><div><dt>Active roles</dt><dd>{metric(state.roles.filter(role => role.status === 'active').length)}</dd></div></dl><p className="adminHelp">New workspace access is created through governed invitations. Role-change requests enter the independent review queue above; approval remains separate from request submission.</p></AdminCard></div>
 
       <AdminOverlay>
       <AccessRequestReviewModal

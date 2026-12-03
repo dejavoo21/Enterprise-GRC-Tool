@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response, Router } from 'express';
 import * as repo from '../repositories/accessGovernanceRepo.js';
+import * as authRepo from '../repositories/authRepo.js';
 import {
   buildAccessReviewEvidence,
   defaultPermissionMatrix,
@@ -10,7 +11,7 @@ import {
 import { appendGovernanceAuditLog, buildGovernanceAuditFromRequest } from '../services/governanceAuditService.js';
 import { requirePermission, requireStepUp } from '../middleware/permissionMiddleware.js';
 import { validateAccessReviewDecision, validateAccessReviewInput } from '../services/accessReviewRules.js';
-import { validateAccessRequestDecisionInput, validateRoleCreateInput, validateRoleUpdateInput, validateUserStatusUpdateInput } from '../services/accessRoleRules.js';
+import { validateAccessRequestCreateInput, validateAccessRequestDecisionInput, validateRoleCreateInput, validateRoleUpdateInput, validateUserStatusUpdateInput } from '../services/accessRoleRules.js';
 
 const router = Router();
 const requireAdminRoleStepUp = requireStepUp('assign_admin_role');
@@ -329,6 +330,37 @@ router.get('/access-requests', requirePermission('Users', 'view'), async (req: R
   } catch (error) {
     console.error('List access requests error:', error);
     return res.status(500).json({ data: null, error: { code: 'INTERNAL_ERROR', message: 'Unable to load access requests' } });
+  }
+});
+
+router.post('/access-requests', async (req: Request, res: Response) => {
+  try {
+    const validationError = validateAccessRequestCreateInput(req.body);
+    if (validationError) return res.status(400).json({ data: null, error: { code: 'INVALID_INPUT', message: validationError } });
+    const requester = await authRepo.findUserById(req.authUser!.userId);
+    if (!requester?.isActive || requester.email.toLowerCase() !== req.authUser!.email.toLowerCase()) {
+      return res.status(401).json({ data: null, error: { code: 'AUTH_REQUIRED', message: 'An active authenticated user is required.' } });
+    }
+    const created = await repo.createAccessRequest(req.authUser!.workspaceId, {
+      userId: requester.id,
+      name: requester.fullName || requester.email,
+      email: requester.email,
+    }, {
+      requestedRoleId: req.body.requestedRoleId,
+      businessReason: req.body.businessReason,
+    });
+    await appendGovernanceAuditLog(buildGovernanceAuditFromRequest(req, {
+      action: 'access_requested', targetType: 'access_request', targetId: created.id,
+      targetName: created.requesterName, previousValue: null, newValue: created.requestedRoleName,
+      outcome: 'Pending review', notes: created.businessReason,
+    }));
+    return res.status(201).json({ data: created, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to create access request';
+    if (/open request/i.test(message)) return res.status(409).json({ data: null, error: { code: 'DUPLICATE_REQUEST', message } });
+    if (/role was not found|disabled/i.test(message)) return res.status(400).json({ data: null, error: { code: 'INVALID_ROLE', message } });
+    console.error('Create access request error:', error);
+    return res.status(500).json({ data: null, error: { code: 'INTERNAL_ERROR', message: 'Unable to create access request' } });
   }
 });
 
