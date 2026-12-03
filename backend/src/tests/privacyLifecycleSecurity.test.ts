@@ -288,11 +288,13 @@ test('privacy audit intake creates a plan without fabricated results', () => {
 });
 
 test('privacy risk intake begins identified without fabricated scoring or links', () => {
+  const repository = read('src/repositories/privacyRepo.ts');
   const routes = read('src/routes/privacy.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/risks', requirePermission\('Risks', 'create'\)/);
   assert.match(routes, /New privacy risks must begin identified, unscored, and without an inferred enterprise-risk link/);
+  assert.match(repository, /normalizePrivacyRiskIntake\(input\)/);
   assert.match(page, /createPrivacyRiskEntry\(draft\)/);
   assert.match(page, /setRegisterEntry\('risk'\)/);
   assert.match(modal, /status: 'identified', riskScore: 0, linkedEnterpriseRiskId: null/);

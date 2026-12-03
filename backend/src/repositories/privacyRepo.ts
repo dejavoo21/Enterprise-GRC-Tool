@@ -9,6 +9,7 @@ import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
+import { normalizePrivacyRiskIntake } from '../services/privacyRiskRules.js';
 import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
 import { normalizeThirdPartyPrivacyIntake } from '../services/privacyThirdPartyRules.js';
 import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
@@ -591,10 +592,11 @@ export async function decideDpia(workspaceId: string, id: string, actorId: strin
   }
 }
 export async function createPrivacyRiskRecord(workspaceId: string, input: Partial<PrivacyRiskRecord>) {
+  const reviewed = normalizePrivacyRiskIntake(input);
   const result = await query(
     `INSERT INTO privacy_risks (id, workspace_id, title, category, severity, status, owner, risk_score, mitigation, linked_enterprise_risk_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [generateId('prrisk'), workspaceId, input.title, input.category, input.severity || 'medium', input.status || 'identified', input.owner, input.riskScore || 0, input.mitigation || '', input.linkedEnterpriseRiskId || null],
+    [generateId('prrisk'), workspaceId, reviewed.title, reviewed.category, reviewed.severity, reviewed.status, reviewed.owner, reviewed.riskScore, reviewed.mitigation, reviewed.linkedEnterpriseRiskId],
   );
   return mapRisk(result.rows[0] as Row);
 }

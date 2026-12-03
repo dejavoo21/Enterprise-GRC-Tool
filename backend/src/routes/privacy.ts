@@ -34,6 +34,7 @@ import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js'
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
+import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
 import { PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
 import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
@@ -240,7 +241,8 @@ router.post('/risks', requirePermission('Risks', 'create'), async (req, res) => 
     if (error instanceof WorkspaceLinkValidationError) {
       return res.status(400).json({ data: null, error: { code: 'INVALID_LINK_TARGET', message: error.message } });
     }
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_RISK_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create privacy risk' } });
+    const validation = error instanceof PrivacyRiskValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_RISK_CREATE_FAILED', message: validation ? error.message : 'Failed to create privacy risk' } });
   }
 });
 
