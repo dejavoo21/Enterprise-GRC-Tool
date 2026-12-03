@@ -531,7 +531,21 @@ export function EsgManagement() {
                   {stateData.risks.map((risk) => (
                     <tr key={risk.id} {...targetProps('esg_risk',risk.id)} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>
-                        <div>{risk.title}</div>
+                        {risk.linkedEnterpriseRiskId ? (
+                          <button
+                            type="button"
+                            className="esgRecordLink"
+                            onClick={() => navigate(`/risks?record=${encodeURIComponent(risk.linkedEnterpriseRiskId!)}`)}
+                            aria-label={`Open canonical Enterprise Risk for ${risk.title}`}
+                          >
+                            {risk.title}
+                          </button>
+                        ) : (
+                          <span className="esgLegacyRecord">
+                            {risk.title}
+                            <small>No canonical Enterprise Risk linked</small>
+                          </span>
+                        )}
                         <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{risk.mitigation}</div>
                       </td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{risk.category.replace(/_/g, ' ')}</td>

@@ -31,3 +31,12 @@ test('ESG supplier reviews navigate only when linked to a canonical supplier', (
   assert.match(styles, /\.esgRecordLink:focus-visible/);
   assert.match(styles, /\.esgLegacyRecord small/);
 });
+
+test('ESG risks navigate only when linked to a canonical Enterprise Risk', () => {
+  const page = readFileSync('../frontend/src/pages/EsgManagement.tsx', 'utf8');
+
+  assert.match(page, /risk\.linkedEnterpriseRiskId \? \(/);
+  assert.match(page, /navigate\(`\/risks\?record=\$\{encodeURIComponent\(risk\.linkedEnterpriseRiskId!\)\}`\)/);
+  assert.match(page, /Open canonical Enterprise Risk for \$\{risk\.title\}/);
+  assert.match(page, /No canonical Enterprise Risk linked/);
+});
