@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ActivityFeed,
   AiGovernanceEntryModal,
@@ -157,6 +157,7 @@ function formatDate(value?: string | null) {
 
 export function AiGovernance() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
   const [state, setState] = useState<AiGovernanceState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
@@ -179,9 +180,11 @@ export function AiGovernance() {
   const [entryKind, setEntryKind] = useState<AiEntryKind | null>(null);
   const [modelHistory, setModelHistory] = useState<Record<string, AiModelEvent[]>>({});
   const [selectedSystem, setSelectedSystem] = useState<AiSystemRecord | null>(null);
+  const [routeRecordUnavailable, setRouteRecordUnavailable] = useState(false);
   const [rejectedModel, setRejectedModel] = useState<AiModelRecord | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [complianceProgram, setComplianceProgram] = useState<AiComplianceProgramRecord | null>(null);
+  const routeRecordId = searchParams.get('record') || '';
 
   const loadState = useCallback(async () => {
     const sequence = ++stateRequestSequence.current;
@@ -217,12 +220,39 @@ export function AiGovernance() {
     setEntryKind(null);
     setModelHistory({});
     setSelectedSystem(null);
+    setRouteRecordUnavailable(false);
     setRejectedModel(null);
     setRejectionReason('');
     setComplianceProgram(null);
     void loadState();
     return () => { sequenceRef.current++; };
   }, [currentWorkspace.id, loadState]);
+
+  useEffect(() => {
+    if (!routeRecordId || !state || stateWorkspaceId !== currentWorkspace.id) return;
+    const requestedSystem = state.inventory.find((system) => system.id === routeRecordId) || null;
+    setActiveSection('inventory');
+    setSelectedSystem(requestedSystem);
+    setRouteRecordUnavailable(!requestedSystem);
+  }, [currentWorkspace.id, routeRecordId, state, stateWorkspaceId]);
+
+  const clearRouteRecord = () => {
+    if (!routeRecordId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    setSearchParams(next, { replace: true });
+  };
+
+  const selectSystem = (system: AiSystemRecord | null) => {
+    setSelectedSystem(system);
+    setRouteRecordUnavailable(false);
+    clearRouteRecord();
+  };
+
+  const selectSection = (section: AiWorkspaceSection) => {
+    setActiveSection(section);
+    clearRouteRecord();
+  };
 
   const metrics = useMemo(() => {
     if (!state) {
@@ -459,13 +489,19 @@ export function AiGovernance() {
           ['providers', `Providers & compliance (${stateData.vendors.length + stateData.compliancePrograms.length})`],
           ['reports', `Reports (${stateData.reports.length})`],
         ] as Array<[AiWorkspaceSection, string]>).map(([section, label]) => (
-          <button key={section} type="button" aria-current={activeSection === section ? 'page' : undefined} onClick={() => setActiveSection(section)}>{label}</button>
+          <button key={section} type="button" aria-current={activeSection === section ? 'page' : undefined} onClick={() => selectSection(section)}>{label}</button>
         ))}
       </nav>
 
       {error ? (
         <Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.warningLight, color: theme.colors.text.main }}>
           {error}
+        </Card>
+      ) : null}
+
+      {routeRecordUnavailable ? (
+        <Card role="alert" style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.warningLight, color: theme.colors.text.main }}>
+          The requested AI system is not available in this workspace. Choose a system from the current inventory or confirm that the activity belongs to this workspace.
         </Card>
       ) : null}
 
@@ -648,7 +684,7 @@ export function AiGovernance() {
               </thead>
               <tbody>
                 {filteredInventory.map((system) => (
-                  <tr key={system.id} tabIndex={0} onClick={() => setSelectedSystem(system)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedSystem(system); } }} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, cursor: 'pointer' }}>
+                  <tr key={system.id} tabIndex={0} onClick={() => selectSystem(system)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSystem(system); } }} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, cursor: 'pointer' }}>
                     <td style={{ padding: theme.spacing[3], verticalAlign: 'top' }}>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold, color: theme.colors.text.main }}>{system.systemName}</div>
                       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{system.businessUnit} · {system.vendor}</div>
@@ -673,7 +709,7 @@ export function AiGovernance() {
           </DataTableShell>
 
           {selectedSystem ? (
-            <PageSectionCard title={selectedSystem.systemName} subtitle="Selected AI system and its persisted data-protection, risk and assurance context." action={<Button variant="ghost" onClick={() => setSelectedSystem(null)}>Close</Button>}>
+            <PageSectionCard title={selectedSystem.systemName} subtitle="Selected AI system and its persisted data-protection, risk and assurance context." action={<Button variant="ghost" onClick={() => selectSystem(null)}>Close</Button>}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: theme.spacing[4] }}>
                 <div style={{ display: 'grid', gap: theme.spacing[2], alignContent: 'start' }}>
                   <div><strong>Owner</strong><div>{selectedSystem.owner}</div></div>
