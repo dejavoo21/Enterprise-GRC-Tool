@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { theme } from '../theme';
 import { Card, PageHeader, Badge, Button, Modal, CheckCircleIcon, AlertCircleIcon, TargetIcon, ClockIcon } from '../components';
 import { TrainingCourseModal } from '../components/TrainingCourseModal';
@@ -342,7 +343,7 @@ function TrainingTab({
   );
 }
 
-function AwarenessTab({ campaigns, onCreate, onTransition, transitioningCampaignId }: { campaigns: AwarenessCampaign[]; onCreate: () => void; onTransition: (campaign: AwarenessCampaign, status: 'active' | 'completed' | 'cancelled') => Promise<void>; transitioningCampaignId: string | null }) {
+function AwarenessTab({ campaigns, selectedCampaign, missingRequestedCampaign, onCreate, onSelect, onClose, onTransition, transitioningCampaignId }: { campaigns: AwarenessCampaign[]; selectedCampaign: AwarenessCampaign | null; missingRequestedCampaign: boolean; onCreate: () => void; onSelect: (campaign: AwarenessCampaign) => void; onClose: () => void; onTransition: (campaign: AwarenessCampaign, status: 'active' | 'completed' | 'cancelled') => Promise<void>; transitioningCampaignId: string | null }) {
   return (
     <Card>
       <div className="training-section-heading">
@@ -356,6 +357,28 @@ function AwarenessTab({ campaigns, onCreate, onTransition, transitioningCampaign
         </h3>
         <Button variant="primary" onClick={onCreate}>New Campaign</Button>
       </div>
+
+      {selectedCampaign ? (
+        <div style={{ marginBottom: theme.spacing[4], padding: theme.spacing[4], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.lg, backgroundColor: theme.colors.backgroundAlt }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], alignItems: 'flex-start' }}>
+            <div><strong>{selectedCampaign.title}</strong><div style={{ color: theme.colors.text.secondary, marginTop: theme.spacing[1] }}>{selectedCampaign.topic}</div></div>
+            <Button variant="outline" size="sm" onClick={onClose}>Close</Button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: theme.spacing[3], marginTop: theme.spacing[4] }}>
+            <div><strong>Channel</strong><div>{getChannelDisplay(selectedCampaign.channel)}</div></div>
+            <div><strong>Status</strong><div>{formatTrainingStatus(selectedCampaign.status)}</div></div>
+            <div><strong>Participants</strong><div>{selectedCampaign.participants}</div></div>
+            <div><strong>Completion</strong><div>{selectedCampaign.completionRate === undefined ? 'Not recorded' : `${selectedCampaign.completionRate}%`}</div></div>
+          </div>
+        </div>
+      ) : null}
+      {missingRequestedCampaign ? (
+        <div role="status" style={{ marginBottom: theme.spacing[4], padding: theme.spacing[4], borderLeft: `3px solid ${theme.colors.semantic.warning}`, backgroundColor: theme.colors.backgroundAlt }}>
+          <strong>Awareness campaign unavailable</strong>
+          <div style={{ color: theme.colors.text.secondary, marginTop: theme.spacing[1] }}>The requested campaign is not available in this workspace. No record from another workspace was opened.</div>
+          <Button variant="outline" size="sm" onClick={onClose} style={{ marginTop: theme.spacing[3] }}>Return to campaign register</Button>
+        </div>
+      ) : null}
 
       <div className="training-table-wrap">
         <table className="training-table">
@@ -384,7 +407,7 @@ function AwarenessTab({ campaigns, onCreate, onTransition, transitioningCampaign
                   fontWeight: theme.typography.weights.medium,
                   color: theme.colors.text.main,
                 }}>
-                  {campaign.title}
+                  <button type="button" onClick={() => onSelect(campaign)} style={{ padding: 0, border: 0, background: 'transparent', color: theme.colors.primary, font: 'inherit', cursor: 'pointer', textAlign: 'left' }}>{campaign.title}</button>
                 </td>
                 <td style={{
                   padding: `${theme.spacing[3]} ${theme.spacing[4]}`,
@@ -454,7 +477,10 @@ function AwarenessTab({ campaigns, onCreate, onTransition, transitioningCampaign
 export function Training() {
   const { currentWorkspace } = useWorkspace();
   const { getFrameworkName } = useFrameworks();
-  const [activeTab, setActiveTab] = useState<'training' | 'awareness'>('training');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedCampaignId = searchParams.get('tab') === 'awareness' ? searchParams.get('record') || '' : '';
+  const [activeTab, setActiveTab] = useState<'training' | 'awareness'>(() => searchParams.get('tab') === 'awareness' ? 'awareness' : 'training');
+  const [selectedCampaignId, setSelectedCampaignId] = useState('');
   const [metrics, setMetrics] = useState<TrainingDashboard>(emptyTrainingDashboard);
   const [courseList, setCourseList] = useState<TrainingCourse[]>([]);
   const [campaignList, setCampaignList] = useState<AwarenessCampaign[]>([]);
@@ -526,9 +552,26 @@ export function Training() {
     setArchiveBusy(false);
     setArchiveError('');
     setTransitioningCampaignId(null);
+    setSelectedCampaignId('');
     void fetchData();
     return () => { sequenceRef.current++; };
   }, [currentWorkspace.id, fetchData]);
+
+  useEffect(() => {
+    if (!requestedCampaignId || loading || stateWorkspaceId !== currentWorkspace.id) return;
+    setActiveTab('awareness');
+    setSelectedCampaignId(campaignList.some((campaign) => campaign.id === requestedCampaignId) ? requestedCampaignId : '');
+  }, [campaignList, currentWorkspace.id, loading, requestedCampaignId, stateWorkspaceId]);
+
+  const selectedCampaign = stateWorkspaceId === currentWorkspace.id ? campaignList.find((campaign) => campaign.id === selectedCampaignId) || null : null;
+  const clearCampaignIntent = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    next.delete('tab');
+    setSearchParams(next);
+  };
+  const selectCampaign = (campaign: AwarenessCampaign) => { clearCampaignIntent(); setSelectedCampaignId(campaign.id); };
+  const closeCampaign = () => { clearCampaignIntent(); setSelectedCampaignId(''); };
 
   const handleAddCourse = () => {
     setEditingCourse(null);
@@ -670,7 +713,7 @@ export function Training() {
 
           {/* Tabs */}
           <div className="training-tabs" role="tablist" aria-label="Training workspace views">
-            <TabButton active={activeTab === 'training'} onClick={() => setActiveTab('training')}>
+            <TabButton active={activeTab === 'training'} onClick={() => { closeCampaign(); setActiveTab('training'); }}>
               Training
             </TabButton>
             <TabButton active={activeTab === 'awareness'} onClick={() => setActiveTab('awareness')}>
@@ -689,7 +732,7 @@ export function Training() {
               onArchiveCourse={handleArchiveCourse}
             />
           ) : (
-            <AwarenessTab campaigns={campaignList} onCreate={() => setCampaignModalOpen(true)} onTransition={transitionCampaign} transitioningCampaignId={transitioningCampaignId} />
+            <AwarenessTab campaigns={campaignList} selectedCampaign={selectedCampaign} missingRequestedCampaign={Boolean(requestedCampaignId && !selectedCampaign)} onCreate={() => setCampaignModalOpen(true)} onSelect={selectCampaign} onClose={closeCampaign} onTransition={transitionCampaign} transitioningCampaignId={transitioningCampaignId} />
           )}
         </>
       ) : null}

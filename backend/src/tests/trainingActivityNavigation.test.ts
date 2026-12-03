@@ -52,3 +52,16 @@ test('training assignment activity opens a guarded selection-led assignment revi
   assert.match(backendTypes, /'training_assignment'/);
   assert.match(backendTypes, /'awareness_campaign'/);
 });
+
+test('awareness campaign activity opens a guarded campaign review', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+  const page = read('frontend/src/pages/Training.tsx');
+
+  assert.match(resolver, /targetType === 'awareness_campaign'/);
+  assert.match(resolver, /tab=awareness&record=\$\{id\}/);
+  assert.match(page, /const requestedCampaignId = searchParams\.get\('tab'\) === 'awareness'/);
+  assert.match(page, /campaignList\.some\(\(campaign\) => campaign\.id === requestedCampaignId\)/);
+  assert.match(page, /No record from another workspace was opened/);
+  assert.match(page, /const selectCampaign = \(campaign: AwarenessCampaign\)/);
+  assert.match(page, /next\.delete\('record'\)/);
+});

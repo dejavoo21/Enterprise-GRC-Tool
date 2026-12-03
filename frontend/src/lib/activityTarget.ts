@@ -93,5 +93,6 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'vendor_incident') return target('tprm-incidents', 'Open Supplier Incident', id ? `incident=${id}` : undefined);
   if (entry.targetType === 'training_engagement') return target('training-engagements', 'Open Training Engagement', id ? `record=${id}` : undefined);
   if (entry.targetType === 'training_assignment') return target('training-assignments', 'Open Training Assignment', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'awareness_campaign') return target('training', 'Open Awareness Campaign', id ? `tab=awareness&record=${id}` : 'tab=awareness');
   return null;
 }
