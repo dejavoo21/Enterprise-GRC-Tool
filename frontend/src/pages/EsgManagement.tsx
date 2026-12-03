@@ -25,6 +25,7 @@ import {
   fetchEsgState,
   generateEsgReport,
   recordEsgKpiMeasurement,
+  recordEsgMaturityAssessment,
   recordEsgTargetMeasurement,
   transitionSupplierEsgReview,
   transitionEsgIncidentRecord,
@@ -38,6 +39,7 @@ import type {
   EsgIncidentTransitionEvent,
   EsgKpiMeasurementEvent,
   EsgKpiRecord,
+  EsgMaturityLevel,
   EsgRiskRecord,
   EsgRiskTransitionEvent,
   EsgState,
@@ -105,6 +107,13 @@ const nextTargetStatus: Partial<Record<EsgStatus, EsgStatus>> = {
   in_progress: 'complete',
 };
 const nextSupplierAssessment: Partial<Record<EsgStatus, EsgStatus>> = { planned: 'in_progress', in_progress: 'complete' };
+const maturityLevels: Array<{ value: EsgMaturityLevel; label: string }> = [
+  { value: 'initial', label: 'Initial' },
+  { value: 'developing', label: 'Developing' },
+  { value: 'defined', label: 'Defined' },
+  { value: 'managed', label: 'Managed' },
+  { value: 'leading', label: 'Leading' },
+];
 
 export function EsgManagement() {
   const navigate = useNavigate();
@@ -155,6 +164,13 @@ export function EsgManagement() {
   const [incidentAcknowledged, setIncidentAcknowledged] = useState(false);
   const [incidentHistory, setIncidentHistory] = useState<EsgIncidentTransitionEvent[]>([]);
   const [incidentHistoryState, setIncidentHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [maturityReviewOpen, setMaturityReviewOpen] = useState(false);
+  const [maturityLevel, setMaturityLevel] = useState<EsgMaturityLevel>('initial');
+  const [maturityScore, setMaturityScore] = useState('');
+  const [maturityStrengths, setMaturityStrengths] = useState('');
+  const [maturityPriorities, setMaturityPriorities] = useState('');
+  const [maturityRationale, setMaturityRationale] = useState('');
+  const [maturityAcknowledged, setMaturityAcknowledged] = useState(false);
   const [feedback, setFeedback] = useState('');
   const stateRequestSequence = useRef(0);
   const actionSequence = useRef(0);
@@ -232,6 +248,12 @@ export function EsgManagement() {
     setIncidentAcknowledged(false);
     setIncidentHistory([]);
     setIncidentHistoryState('idle');
+    setMaturityReviewOpen(false);
+    setMaturityScore('');
+    setMaturityStrengths('');
+    setMaturityPriorities('');
+    setMaturityRationale('');
+    setMaturityAcknowledged(false);
     incidentHistorySequence.current++;
     setWorking(null);
     setLoading(true);
@@ -539,6 +561,7 @@ export function EsgManagement() {
     esg_supplier: state?.suppliers || [],
     esg_incident: state?.incidents || [],
     esg_report: state?.reports || [],
+    esg_maturity_assessment: state?.maturity.assessmentHistory || [],
   };
   const requestedRecordAvailable = Boolean(requestedKey && requestedCollections[requestedType]?.some(item=>item.id===requestedId));
   const clearRequestedRecord = () => { if(!requestedKey)return;const next=new URLSearchParams(searchParams);next.delete('recordType');next.delete('record');setSearchParams(next,{replace:true}); };
@@ -1057,7 +1080,7 @@ export function EsgManagement() {
 
             <PageSectionCard
               title="ESG Reporting & Maturity"
-              subtitle="Generate internal reporting snapshots. Maturity remains unavailable until a governed assessment is recorded."
+              subtitle="Generate internal reporting snapshots. Maturity reflects only the latest governed assessment."
               action={<Badge variant="default" size="sm">{stateData.maturity.level}</Badge>}
             >
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', marginBottom: theme.spacing[3] }}>
@@ -1065,14 +1088,27 @@ export function EsgManagement() {
                 <Button variant="outline" onClick={() => void handleAction('report-issb', async () => { await generateReport('issb_report'); })} disabled={Boolean(working)}>ISSB Report</Button>
                 <Button variant="outline" onClick={() => void handleAction('report-gri', async () => { await generateReport('gri_report'); })} disabled={Boolean(working)}>GRI Report</Button>
                 <Button variant="outline" onClick={() => void handleAction('report-supplier', async () => { await generateReport('supplier_esg_report'); })} disabled={Boolean(working)}>Supplier ESG Report</Button>
+                <Button variant="outline" onClick={() => setMaturityReviewOpen(true)} disabled={Boolean(working)}>Record maturity assessment</Button>
               </div>
-              <Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
-                <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>Maturity assessment unavailable</div>
+              <Card
+                {...(stateData.maturity.latestAssessment ? targetProps('esg_maturity_assessment', stateData.maturity.latestAssessment.id) : {})}
+                style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}
+              >
+                <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>
+                  {stateData.maturity.latestAssessment ? `${stateData.maturity.level} maturity · ${stateData.maturity.score}/100` : 'Maturity assessment unavailable'}
+                </div>
+                {stateData.maturity.latestAssessment ? <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
+                  Assessed by {stateData.maturity.latestAssessment.assessedByEmail} · {formatDate(stateData.maturity.latestAssessment.assessedAt)}. This is a reviewed assessment, not an inferred score.
+                </div> : null}
                 <div style={{ marginTop: theme.spacing[2], display: 'grid', gap: theme.spacing[1] }}>
                   {stateData.maturity.strengths.map((strength) => (
                     <div key={strength} style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{strength}</div>
                   ))}
                 </div>
+                {stateData.maturity.priorities.length ? <div style={{ marginTop: theme.spacing[2], display: 'grid', gap: theme.spacing[1] }}>
+                  <strong style={{ fontSize: theme.typography.sizes.sm }}>Priorities</strong>
+                  {stateData.maturity.priorities.map((priority) => <div key={priority} style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{priority}</div>)}
+                </div> : null}
               </Card>
               <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.reports.map((report) => (
@@ -1099,6 +1135,50 @@ export function EsgManagement() {
         />
       )}
       <EsgEntryModal key={`${activeWorkspaceId}-${entryKind || 'closed'}`} kind={entryKind} onClose={() => setEntryKind(null)} onSaved={handleEntrySaved} />
+      <Modal
+        isOpen={maturityReviewOpen}
+        onClose={() => { if (!working) setMaturityReviewOpen(false); }}
+        title="Record governed ESG maturity assessment"
+        footer={<>
+          <Button variant="outline" disabled={Boolean(working)} onClick={() => setMaturityReviewOpen(false)}>Cancel</Button>
+          <Button
+            disabled={Boolean(working) || !maturityAcknowledged || !maturityScore || maturityRationale.trim().length < 10 || maturityStrengths.trim().length < 3 || maturityPriorities.trim().length < 3}
+            onClick={() => void handleAction('maturity-assessment', async () => {
+              await recordEsgMaturityAssessment({
+                level: maturityLevel,
+                score: Number(maturityScore),
+                strengths: maturityStrengths.split('\n').map((item) => item.trim()).filter(Boolean),
+                priorities: maturityPriorities.split('\n').map((item) => item.trim()).filter(Boolean),
+                rationale: maturityRationale,
+                acknowledged: maturityAcknowledged,
+              });
+              setMaturityReviewOpen(false);
+              setMaturityScore(''); setMaturityStrengths(''); setMaturityPriorities(''); setMaturityRationale(''); setMaturityAcknowledged(false);
+              setFeedback('Governed ESG maturity assessment recorded.');
+            })}
+          >{working === 'maturity-assessment' ? 'Recording...' : 'Record assessment'}</Button>
+        </>}
+      >
+        <div className="esgIncidentReview">
+          <p>Record a reviewed point-in-time assessment. LAFLO will not infer this level or score from operational metrics.</p>
+          <label htmlFor="esg-maturity-level">Reviewed maturity level</label>
+          <select id="esg-maturity-level" value={maturityLevel} disabled={Boolean(working)} onChange={(event) => setMaturityLevel(event.target.value as EsgMaturityLevel)}>
+            {maturityLevels.map((level) => <option key={level.value} value={level.value}>{level.label}</option>)}
+          </select>
+          <label htmlFor="esg-maturity-score">Reviewed score (0-100)</label>
+          <input id="esg-maturity-score" type="number" min="0" max="100" step="1" required disabled={Boolean(working)} value={maturityScore} onChange={(event) => setMaturityScore(event.target.value)} />
+          <label htmlFor="esg-maturity-strengths">Strengths (one reviewed item per line)</label>
+          <textarea id="esg-maturity-strengths" required minLength={3} maxLength={5000} disabled={Boolean(working)} value={maturityStrengths} onChange={(event) => setMaturityStrengths(event.target.value)} />
+          <label htmlFor="esg-maturity-priorities">Priorities (one reviewed item per line)</label>
+          <textarea id="esg-maturity-priorities" required minLength={3} maxLength={5000} disabled={Boolean(working)} value={maturityPriorities} onChange={(event) => setMaturityPriorities(event.target.value)} />
+          <label htmlFor="esg-maturity-rationale">Assessment rationale and source context</label>
+          <textarea id="esg-maturity-rationale" required minLength={10} maxLength={2000} disabled={Boolean(working)} value={maturityRationale} onChange={(event) => setMaturityRationale(event.target.value)} />
+          <label className="esgIncidentAcknowledge"><input type="checkbox" checked={maturityAcknowledged} disabled={Boolean(working)} onChange={(event) => setMaturityAcknowledged(event.target.checked)} />I reviewed the maturity level, score, strengths, priorities and source context.</label>
+          {state?.maturity.assessmentHistory.length ? <section className="esgIncidentHistory" aria-live="polite"><h3>Assessment history</h3>
+            {state.maturity.assessmentHistory.map((assessment) => <article key={assessment.id} {...targetProps('esg_maturity_assessment', assessment.id)}><strong>{assessment.level} · {assessment.score}/100</strong><span>{assessment.assessedByEmail} · {formatDate(assessment.assessedAt)}</span><p>{assessment.rationale}</p></article>)}
+          </section> : <p>No prior governed maturity assessments are recorded.</p>}
+        </div>
+      </Modal>
       <Modal
         isOpen={Boolean(riskReview)}
         onClose={closeRiskReview}

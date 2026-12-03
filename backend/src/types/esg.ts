@@ -307,11 +307,32 @@ export interface EsgAnalytics {
   riskHeatmap: Array<{ category: string; riskScore: number }>;
 }
 
-export interface EsgMaturityModel {
-  level: 'Not assessed';
-  score: null;
+export type EsgMaturityLevel = 'initial' | 'developing' | 'defined' | 'managed' | 'leading';
+
+export interface EsgMaturityAssessmentInput {
+  level: EsgMaturityLevel;
+  score: number;
   strengths: string[];
   priorities: string[];
+  rationale: string;
+  acknowledged: boolean;
+}
+
+export interface EsgMaturityAssessmentRecord extends Omit<EsgMaturityAssessmentInput, 'acknowledged'> {
+  id: string;
+  workspaceId: string;
+  assessedByUserId: string;
+  assessedByEmail: string;
+  assessedAt: string;
+}
+
+export interface EsgMaturityModel {
+  level: 'Not assessed' | EsgMaturityLevel;
+  score: null | number;
+  strengths: string[];
+  priorities: string[];
+  latestAssessment: EsgMaturityAssessmentRecord | null;
+  assessmentHistory: EsgMaturityAssessmentRecord[];
 }
 
 export interface EsgBoardView {

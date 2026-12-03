@@ -23,6 +23,7 @@ import {
   createSupplierEsgRecord,
   listSupplierEsgHistory,
   transitionSupplierEsgReview,
+  recordEsgMaturityAssessment,
   getEsgState,
 } from '../repositories/esgRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
@@ -37,6 +38,7 @@ import { EsgPerformanceValidationError } from '../services/esgPerformanceRules.j
 import { EsgSupplierValidationError } from '../services/esgSupplierRules.js';
 import { EsgIncidentValidationError } from '../services/esgIncidentRules.js';
 import { buildEsgReportSummary, EsgReportValidationError, ESG_REPORT_TYPES } from '../services/esgReportRules.js';
+import { EsgMaturityValidationError } from '../services/esgMaturityRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -448,6 +450,38 @@ router.post('/reports/:reportType', requirePermission('Reports', 'export'), asyn
   } catch (error) {
     const validation = error instanceof EsgReportValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_REPORT_FAILED', message: validation ? error.message : 'Failed to generate ESG report' } });
+  }
+});
+
+router.post('/maturity-assessments', requirePermission('Reports', 'approve'), async (req, res) => {
+  try {
+    const assessment = await recordEsgMaturityAssessment(
+      getWorkspaceId(req),
+      req.body || {},
+      req.authUser!.userId,
+      req.authUser!.email,
+    );
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'ESG maturity assessment recorded',
+      category: 'report',
+      targetType: 'esg_maturity_assessment',
+      targetId: assessment.id,
+      targetName: `${assessment.level} maturity assessment`,
+      newValue: { level: assessment.level, score: assessment.score },
+      outcome: 'success',
+      severity: 'medium',
+      notes: assessment.rationale,
+    }));
+    return res.status(201).json({ data: assessment, error: null });
+  } catch (error) {
+    const validation = error instanceof EsgMaturityValidationError;
+    return res.status(validation ? 400 : 500).json({
+      data: null,
+      error: {
+        code: validation ? 'ESG_MATURITY_ASSESSMENT_INVALID' : 'ESG_MATURITY_ASSESSMENT_FAILED',
+        message: validation ? error.message : 'Failed to record ESG maturity assessment',
+      },
+    });
   }
 });
 

@@ -12,6 +12,8 @@ import type {
   EsgKpiRecord,
   EsgKpiMeasurementEvent,
   EsgMaturityModel,
+  EsgMaturityAssessmentInput,
+  EsgMaturityAssessmentRecord,
   EsgReportRecord,
   EsgReportType,
   EsgRiskRecord,
@@ -37,6 +39,7 @@ import { normalizeSupplierEsgIntake, normalizeSupplierEsgTransition } from '../s
 import { normalizeEsgIncidentIntake, normalizeEsgIncidentTransition } from '../services/esgIncidentRules.js';
 import { pool } from '../db.js';
 import { normalizeEsgReportSnapshot } from '../services/esgReportRules.js';
+import { normalizeEsgMaturityActor, normalizeEsgMaturityAssessment } from '../services/esgMaturityRules.js';
 
 type Row = Record<string, unknown>;
 
@@ -293,6 +296,21 @@ function mapReport(row: Row): EsgReportRecord {
     generatedBy: String(row.generated_by),
     summary: asStringArray(row.summary),
     generatedAt: toIso(row.generated_at),
+  };
+}
+
+function mapMaturityAssessment(row: Row): EsgMaturityAssessmentRecord {
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspace_id),
+    level: row.level as EsgMaturityAssessmentRecord['level'],
+    score: Number(row.score),
+    strengths: asStringArray(row.strengths),
+    priorities: asStringArray(row.priorities),
+    rationale: String(row.rationale),
+    assessedByUserId: String(row.assessed_by_user_id),
+    assessedByEmail: String(row.assessed_by_email),
+    assessedAt: toIso(row.assessed_at),
   };
 }
 
@@ -972,6 +990,33 @@ export async function createEsgReport(workspaceId: string, input: Partial<EsgRep
   return mapReport(result.rows[0] as Row);
 }
 
+export async function listEsgMaturityAssessments(workspaceId: string) {
+  const result = await query(
+    `SELECT * FROM esg_maturity_assessments
+     WHERE workspace_id=$1 ORDER BY assessed_at DESC,id DESC LIMIT 25`,
+    [workspaceId],
+  );
+  return result.rows.map((row) => mapMaturityAssessment(row as Row));
+}
+
+export async function recordEsgMaturityAssessment(
+  workspaceId: string,
+  input: Partial<EsgMaturityAssessmentInput>,
+  actorUserId: string,
+  actorEmail: string,
+) {
+  const reviewed = normalizeEsgMaturityAssessment(input);
+  const actor = normalizeEsgMaturityActor(actorUserId, actorEmail);
+  const result = await query(
+    `INSERT INTO esg_maturity_assessments
+      (id,workspace_id,level,score,strengths,priorities,rationale,assessed_by_user_id,assessed_by_email)
+     VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9) RETURNING *`,
+    [generateId('esgmat'), workspaceId, reviewed.level, reviewed.score, JSON.stringify(reviewed.strengths),
+      JSON.stringify(reviewed.priorities), reviewed.rationale, actor.userId, actor.email],
+  );
+  return mapMaturityAssessment(result.rows[0] as Row);
+}
+
 function buildSummary(
   environmentalMetrics: EnvironmentalMetricRecord[],
   carbonRecords: CarbonRecord[],
@@ -1010,11 +1055,24 @@ function buildSummary(
   };
 }
 
-function buildMaturity(summary: EsgSummary): EsgMaturityModel {
+function buildMaturity(assessments: EsgMaturityAssessmentRecord[]): EsgMaturityModel {
+  const latest = assessments[0] || null;
+  if (latest) {
+    return {
+      level: latest.level,
+      score: latest.score,
+      strengths: latest.strengths,
+      priorities: latest.priorities,
+      latestAssessment: latest,
+      assessmentHistory: assessments,
+    };
+  }
   return {
     level: 'Not assessed', score: null,
     strengths: ['No governed ESG maturity assessment has been recorded.'],
     priorities: [],
+    latestAssessment: null,
+    assessmentHistory: [],
   };
 }
 
@@ -1046,6 +1104,7 @@ export async function getEsgState(workspaceId: string): Promise<EsgState> {
     evidence,
     compliancePrograms,
     reports,
+    maturityAssessments,
   ] = await Promise.all([
     listEsgFrameworks(workspaceId),
     listEnvironmentalMetrics(workspaceId),
@@ -1061,6 +1120,7 @@ export async function getEsgState(workspaceId: string): Promise<EsgState> {
     listEsgEvidence(workspaceId),
     listEsgCompliancePrograms(workspaceId),
     listEsgReports(workspaceId),
+    listEsgMaturityAssessments(workspaceId),
   ]);
 
   const summary = buildSummary(environmentalMetrics, carbonRecords, socialMetrics, governanceMetrics, risks, targets, suppliers, compliancePrograms);
@@ -1095,7 +1155,7 @@ export async function getEsgState(workspaceId: string): Promise<EsgState> {
       })),
       riskHeatmap: risks.map((risk) => ({ category: risk.category.replace(/_/g, ' '), riskScore: risk.riskScore })),
     },
-    maturity: buildMaturity(summary),
+    maturity: buildMaturity(maturityAssessments),
     boardView: buildBoardView(summary, risks, audits),
   };
 }

@@ -561,6 +561,8 @@ import type {
   EsgIncidentTransitionEvent,
   EsgKpiRecord,
   EsgKpiMeasurementEvent,
+  EsgMaturityAssessmentInput,
+  EsgMaturityAssessmentRecord,
   EsgReportRecord,
   EsgReportType,
   EsgRiskRecord,
@@ -1324,6 +1326,20 @@ export async function generateEsgReport(reportType: EsgReportType): Promise<EsgR
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     }
+  );
+  return result.data;
+}
+
+export async function recordEsgMaturityAssessment(
+  payload: EsgMaturityAssessmentInput,
+): Promise<EsgMaturityAssessmentRecord> {
+  const result = await apiCall<{ data: EsgMaturityAssessmentRecord; error: null }>(
+    `${API_BASE}/esg/maturity-assessments`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
   );
   return result.data;
 }

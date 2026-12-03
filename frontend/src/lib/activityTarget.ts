@@ -61,6 +61,7 @@ const esgLabels: Record<string, string> = {
   esg_supplier: 'Open Supplier ESG Review',
   esg_incident: 'Open ESG Incident',
   esg_report: 'Open ESG Report',
+  esg_maturity_assessment: 'Open ESG Maturity Assessment',
 };
 
 const target = (routeKey: string, label: string, search?: string): ActivityTarget => ({
