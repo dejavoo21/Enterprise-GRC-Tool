@@ -730,7 +730,7 @@ export async function listRiskDataRows(workspaceId: string): Promise<any[]> {
     `SELECT
        r.*,
        (SELECT jsonb_build_object('id',m.id,'workspaceId',m.workspace_id,'version',m.version,'status',m.status,'updatedAt',m.updated_at,'config',m.config) FROM risk_methodologies m WHERE m.id=r.methodology_id AND m.workspace_id=r.workspace_id AND m.version=r.methodology_version) AS methodology,
-       COALESCE(ARRAY_AGG(DISTINCT rc.control_id) FILTER (WHERE rc.control_id IS NOT NULL), ARRAY[]::text[]) AS control_ids,
+       COALESCE(ARRAY_AGG(DISTINCT c.id) FILTER (WHERE c.id IS NOT NULL), ARRAY[]::text[]) AS control_ids,
        COUNT(DISTINCT CASE WHEN c.status <> 'implemented' THEN c.id END) AS failing_controls,
        COUNT(DISTINCT e.id) AS evidence_count,
        COUNT(DISTINCT CASE WHEN e.last_reviewed_at IS NULL OR e.last_reviewed_at < NOW() - INTERVAL '180 days' THEN e.id END) AS stale_evidence_count,
