@@ -705,7 +705,11 @@ export function Training() {
             <MetricCard
               title="Last Campaign Result"
               value={metrics.lastCampaignSummary?.clickRate === undefined ? 'Not assessed' : `${metrics.lastCampaignSummary.clickRate}%`}
-              subtitle={metrics.lastCampaignSummary?.title ? `${metrics.lastCampaignSummary.title} click rate` : 'No campaigns'}
+              subtitle={metrics.lastCampaignSummary?.title
+                ? `${metrics.lastCampaignSummary.title} click rate`
+                : campaignList.length > 0
+                  ? 'No completed campaign result'
+                  : 'No campaigns'}
               icon={<ClockIcon size={24} />}
               color={theme.colors.semantic.warning}
             />

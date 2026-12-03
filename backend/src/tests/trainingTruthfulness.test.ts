@@ -25,6 +25,7 @@ test('training UI distinguishes zero results from unavailable evidence', () => {
 
   assert.match(repository, /click_rate == null \? undefined : parseFloat\(row\.click_rate\)/);
   assert.match(page, /clickRate === undefined \? 'Not assessed'/);
+  assert.match(page, /campaignList\.length > 0[\s\S]*'No completed campaign result'[\s\S]*'No campaigns'/);
   assert.match(page, /overallCompletionRate === null \? 'Not assessed'/);
   assert.match(page, /course\.completionRate == null \? 'Not assessed'/);
   assert.match(dashboard, /formatOptionalPercent/);
