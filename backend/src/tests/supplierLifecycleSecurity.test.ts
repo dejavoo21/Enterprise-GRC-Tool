@@ -25,6 +25,16 @@ test('contracts persist their creator and enforce independent approval', () => {
   assert.match(repository, /assertIndependentDecision\(current\.created_by, actorId, nextStatus\)/);
 });
 
+test('contract owners must belong to the authenticated workspace', () => {
+  const repository = source('repositories/tprmRepo.ts');
+  const create = repository.slice(repository.indexOf('export async function createContract'), repository.indexOf('export async function updateContract'));
+  const update = repository.slice(repository.indexOf('export async function updateContract'), repository.indexOf('export async function deleteContract'));
+  assert.match(create, /\(\$14::uuid IS NULL OR EXISTS \(SELECT 1 FROM workspace_user_memberships WHERE workspace_id=\$2 AND user_id=\$14::uuid\)\)/);
+  assert.match(create, /Supplier or contract owner is unavailable in this workspace/);
+  assert.match(update, /if \(key === 'ownerId'\) memberParams\.push\(paramCount\)/);
+  assert.match(update, /workspace_user_memberships WHERE workspace_id=\$2 AND user_id=\$\$\{param\}::uuid/);
+});
+
 test('vendor creation uses a responsive accessible dialog with retained failures', () => {
   const page = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/Vendors.tsx'), 'utf8');
   assert.match(page, /<Modal accessibleDialog/);

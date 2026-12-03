@@ -882,6 +882,7 @@ export async function createContract(
       sla_requirements, audit_rights, termination_provisions, exit_requirements, created_by
     ) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27
       WHERE EXISTS (SELECT 1 FROM vendors WHERE id=$3 AND workspace_id=$2 AND archived_at IS NULL)
+        AND ($14::uuid IS NULL OR EXISTS (SELECT 1 FROM workspace_user_memberships WHERE workspace_id=$2 AND user_id=$14::uuid))
     RETURNING *`,
     [
       id,
@@ -913,7 +914,7 @@ export async function createContract(
       actorId,
     ]
   );
-  if (!result.rows[0]) throw new Error('Supplier is unavailable in this workspace.');
+  if (!result.rows[0]) throw new Error('Supplier or contract owner is unavailable in this workspace.');
   return rowToContract(result.rows[0]);
 }
 
@@ -926,6 +927,7 @@ export async function updateContract(
   const fields: string[] = [];
   const params: unknown[] = [id, workspaceId];
   let paramCount = 3;
+  const memberParams: number[] = [];
 
   const fieldMap: Record<string, string> = {
     contractName: 'contract_name',
@@ -952,6 +954,7 @@ export async function updateContract(
 
   for (const [key, dbField] of Object.entries(fieldMap)) {
     if (input[key as keyof typeof input] !== undefined) {
+      if (key === 'ownerId') memberParams.push(paramCount);
       fields.push(`${dbField} = $${paramCount}`);
       const value = input[key as keyof typeof input];
       params.push(key === 'keyTerms' ? JSON.stringify(value) : value);
@@ -961,9 +964,10 @@ export async function updateContract(
 
   if (fields.length === 0) return getContractById(workspaceId, id);
 
+  const memberScope = memberParams.map(param => ` AND ($${param}::uuid IS NULL OR EXISTS (SELECT 1 FROM workspace_user_memberships WHERE workspace_id=$2 AND user_id=$${param}::uuid))`).join('');
   const result = await query<Record<string, unknown>>(
     `UPDATE vendor_contracts SET ${fields.join(', ')}, updated_at = NOW()
-     WHERE id = $1 AND workspace_id = $2 RETURNING *`,
+     WHERE id = $1 AND workspace_id = $2${memberScope} RETURNING *`,
     params
   );
 
