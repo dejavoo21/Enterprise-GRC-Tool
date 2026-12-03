@@ -113,19 +113,21 @@ router.get('/overview', async (req, res) => {
           MAX(collected_at) as last_collected_at
         FROM evidence
         WHERE control_id = ANY($1)
+          AND workspace_id = $2
         GROUP BY control_id
-      `, [controlIds]);
+      `, [controlIds, workspaceId]);
     }
 
     // 5. Get risk links for these controls
     let riskLinksResult: { rows: any[] } = { rows: [] };
     if (controlIds.length > 0) {
       riskLinksResult = await query(`
-        SELECT control_id, COUNT(*) as count
-        FROM risk_control_links
-        WHERE control_id = ANY($1)
-        GROUP BY control_id
-      `, [controlIds]);
+        SELECT rcl.control_id, COUNT(*) as count
+        FROM risk_control_links rcl
+        INNER JOIN risks r ON r.id = rcl.risk_id AND r.workspace_id = $2
+        WHERE rcl.control_id = ANY($1)
+        GROUP BY rcl.control_id
+      `, [controlIds, workspaceId]);
     }
 
     // 6. Build lookup maps
@@ -270,7 +272,7 @@ router.get('/summary', async (req, res) => {
       SELECT COUNT(DISTINCT c.id) as controls_with_evidence
       FROM controls c
       INNER JOIN control_mappings cm ON c.id = cm.control_id
-      INNER JOIN evidence e ON c.id = e.control_id
+      INNER JOIN evidence e ON c.id = e.control_id AND e.workspace_id = c.workspace_id
       WHERE c.workspace_id = $1
         AND cm.framework = ANY($2)
     `, [workspaceId, privacyFrameworkCodes]);
@@ -282,6 +284,7 @@ router.get('/summary', async (req, res) => {
       SELECT COUNT(DISTINCT rcl.risk_id) as total_risks
       FROM risk_control_links rcl
       INNER JOIN controls c ON rcl.control_id = c.id
+      INNER JOIN risks r ON r.id = rcl.risk_id AND r.workspace_id = c.workspace_id
       INNER JOIN control_mappings cm ON c.id = cm.control_id
       WHERE c.workspace_id = $1
         AND cm.framework = ANY($2)
@@ -349,7 +352,7 @@ router.get('/frameworks', async (req, res) => {
         COUNT(DISTINCT c.id) as controls_with_evidence
       FROM controls c
       INNER JOIN control_mappings cm ON c.id = cm.control_id
-      INNER JOIN evidence e ON c.id = e.control_id
+      INNER JOIN evidence e ON c.id = e.control_id AND e.workspace_id = c.workspace_id
       WHERE c.workspace_id = $1
         AND cm.framework = ANY($2)
       GROUP BY cm.framework
@@ -451,13 +454,15 @@ async function getReportForAI(workspaceId: string): Promise<DataProtectionOvervi
 
     evidenceResult = await query(`
       SELECT control_id, COUNT(*) as count, MAX(collected_at) as last_collected_at
-      FROM evidence WHERE control_id = ANY($1) GROUP BY control_id
-    `, [controlIds]);
+      FROM evidence WHERE control_id = ANY($1) AND workspace_id = $2 GROUP BY control_id
+    `, [controlIds, workspaceId]);
 
     riskLinksResult = await query(`
-      SELECT control_id, COUNT(*) as count
-      FROM risk_control_links WHERE control_id = ANY($1) GROUP BY control_id
-    `, [controlIds]);
+      SELECT rcl.control_id, COUNT(*) as count
+      FROM risk_control_links rcl
+      INNER JOIN risks r ON r.id = rcl.risk_id AND r.workspace_id = $2
+      WHERE rcl.control_id = ANY($1) GROUP BY rcl.control_id
+    `, [controlIds, workspaceId]);
   }
 
   // Build lookups
