@@ -20,6 +20,7 @@ import { validateEsgInput } from '../services/esgValidation.js';
 import { EsgEnvironmentalValidationError } from '../services/esgEnvironmentalRules.js';
 import { EsgCarbonValidationError } from '../services/esgCarbonRules.js';
 import { EsgMetricValidationError } from '../services/esgMetricRules.js';
+import { EsgRiskValidationError } from '../services/esgRiskRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -149,8 +150,11 @@ router.post('/risks', requirePermission('Risks', 'create'), validateEntry('/risk
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    const status = error instanceof WorkspaceLinkValidationError ? 400 : 500;
-    res.status(status).json({ data: null, error: { code: status === 400 ? 'INVALID_WORKSPACE_LINK' : 'ESG_RISK_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create ESG risk' } });
+    const invalidLink = error instanceof WorkspaceLinkValidationError;
+    const validation = error instanceof EsgRiskValidationError;
+    const status = invalidLink || validation ? 400 : 500;
+    const code = invalidLink ? 'INVALID_WORKSPACE_LINK' : validation ? 'ESG_INPUT_INVALID' : 'ESG_RISK_CREATE_FAILED';
+    res.status(status).json({ data: null, error: { code, message: invalidLink || validation ? error.message : 'Failed to create ESG risk' } });
   }
 });
 

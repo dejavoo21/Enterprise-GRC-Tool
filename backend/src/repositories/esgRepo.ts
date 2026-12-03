@@ -23,6 +23,8 @@ import type {
 import { normalizeEnvironmentalMetricIntake } from '../services/esgEnvironmentalRules.js';
 import { normalizeCarbonIntake } from '../services/esgCarbonRules.js';
 import { normalizeGovernanceMetricIntake, normalizeSocialMetricIntake } from '../services/esgMetricRules.js';
+import { normalizeEsgRiskIntake } from '../services/esgRiskRules.js';
+import { WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 type Row = Record<string, unknown>;
 
@@ -407,24 +409,29 @@ export async function listEsgRisks(workspaceId: string) {
 }
 
 export async function createEsgRisk(workspaceId: string, input: Partial<EsgRiskRecord>) {
+  const reviewed = normalizeEsgRiskIntake(input);
   const result = await query(
     `INSERT INTO esg_risks
      (id, workspace_id, title, category, severity, status, owner, risk_score, mitigation, linked_enterprise_risk_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
+     WHERE $10::text IS NULL OR EXISTS (
+       SELECT 1 FROM risks WHERE workspace_id=$2 AND id=$10
+     )
      RETURNING *`,
     [
-      input.id || generateId('esgrisk'),
+      generateId('esgrisk'),
       workspaceId,
-      input.title,
-      input.category,
-      input.severity,
-      input.status,
-      input.owner,
-      input.riskScore,
-      input.mitigation,
-      input.linkedEnterpriseRiskId || null,
+      reviewed.title,
+      reviewed.category,
+      reviewed.severity,
+      reviewed.status,
+      reviewed.owner,
+      reviewed.riskScore,
+      reviewed.mitigation,
+      reviewed.linkedEnterpriseRiskId,
     ],
   );
+  if (!result.rows[0]) throw new WorkspaceLinkValidationError();
   return mapRisk(result.rows[0] as Row);
 }
 
