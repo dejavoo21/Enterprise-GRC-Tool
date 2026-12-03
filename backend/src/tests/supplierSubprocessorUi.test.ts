@@ -44,3 +44,21 @@ test('subprocessor register provides accessible selection, filters and guarded e
   assert.match(page, /reason\.trim\(\)\.length < 10/);
   assert.doesNotMatch(page, /method:\s*'DELETE'/);
 });
+
+test('subprocessor detail exposes workspace-scoped canonical activity with stale-selection guards', () => {
+  const routes = read('src/routes/tprm.ts');
+  const page = read('../frontend/src/pages/SupplierSubprocessors.tsx');
+  const types = read('../frontend/src/types/activity.ts');
+  const route = routes.slice(routes.indexOf("router.get('/subprocessors/:id/activity'"), routes.indexOf("router.post('/subprocessors'"));
+  assert.match(route, /getSubprocessorById\(workspaceId, req\.params\.id\)/);
+  assert.match(route, /getActivityLog\(\{/);
+  assert.match(route, /entityType: 'vendor_subprocessor'/);
+  assert.match(route, /entityId: subprocessor\.id/);
+  assert.match(types, /'vendor_subprocessor'/);
+  assert.match(page, /subprocessors\/\$\{requestedId\}\/activity/);
+  assert.match(page, /request === historySequence\.current/);
+  assert.match(page, /requestedWorkspace === workspaceRef\.current/);
+  assert.match(page, /requestedId === selected\?\.id/);
+  assert.match(page, /Activity history is unavailable/);
+  assert.match(page, /No activity has been recorded for this subprocessor yet/);
+});

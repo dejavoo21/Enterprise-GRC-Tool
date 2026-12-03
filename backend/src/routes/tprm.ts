@@ -14,7 +14,7 @@ import { Router } from 'express';
 import type { ApiResponse } from '../types/models.js';
 import * as tprmRepo from '../repositories/tprmRepo.js';
 import { requireAuth, requireRole, ROLES, getAuthenticatedWorkspaceId } from '../middleware/authMiddleware.js';
-import { logActivity, buildLogInputFromRequest } from '../services/activityLogService.js';
+import { getActivityLog, logActivity, buildLogInputFromRequest } from '../services/activityLogService.js';
 import { requireAuthenticatedWorkspace } from '../workspace.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
 import { isSafeExternalReference } from '../utils/externalReference.js';
@@ -604,6 +604,32 @@ router.get('/subprocessors/:id', async (req, res) => {
       error: {
         code: 'FETCH_SUBPROCESSOR_ERROR',
         message: error instanceof Error ? error.message : 'Failed to fetch subprocessor',
+      },
+    });
+  }
+});
+
+router.get('/subprocessors/:id/activity', async (req, res) => {
+  try {
+    const workspaceId = getAuthenticatedWorkspaceId(req);
+    const subprocessor = await tprmRepo.getSubprocessorById(workspaceId, req.params.id);
+    if (!subprocessor) {
+      res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Subprocessor not found.' } });
+      return;
+    }
+    const entries = await getActivityLog({
+      workspaceId,
+      entityType: 'vendor_subprocessor',
+      entityId: subprocessor.id,
+      limit: 50,
+    });
+    res.json({ data: entries, error: null });
+  } catch (error) {
+    res.status(500).json({
+      data: null,
+      error: {
+        code: 'FETCH_SUBPROCESSOR_ACTIVITY_ERROR',
+        message: error instanceof Error ? error.message : 'Failed to load subprocessor activity.',
       },
     });
   }

@@ -5,6 +5,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { apiCall, fetchVendorSubprocessors } from '../lib/api';
 import type { VendorSubprocessor } from '../types/tprm';
 import type { Vendor } from '../types/vendor';
+import type { ActivityLogEntry } from '../types/activity';
 import './SupplierContractManagement.css';
 
 type Api<T> = { data: T; error: null | { message: string } | string };
@@ -23,6 +24,9 @@ export function SupplierSubprocessors() {
   const [selected, setSelected] = useState<VendorSubprocessor | null>(null);
   const [formRecord, setFormRecord] = useState<VendorSubprocessor | null | undefined>();
   const [transitionReview, setTransitionReview] = useState<TransitionReview | null>(null);
+  const [history, setHistory] = useState<ActivityLogEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
@@ -30,6 +34,7 @@ export function SupplierSubprocessors() {
   const loadSequence = useRef(0);
   const workspaceRef = useRef(workspaceId);
   const selectedTriggerRef = useRef<HTMLElement | null>(null);
+  const historySequence = useRef(0);
   workspaceRef.current = workspaceId;
 
   const load = useCallback(async () => {
@@ -59,6 +64,25 @@ export function SupplierSubprocessors() {
   useEffect(() => {
     if (requestedRecord) setSelected(records.find(record => record.id === requestedRecord) || null);
   }, [records, requestedRecord]);
+  useEffect(() => {
+    const request = ++historySequence.current;
+    const requestedWorkspace = workspaceId;
+    const requestedId = selected?.id;
+    setHistory([]); setHistoryError('');
+    if (!requestedWorkspace || !requestedId) { setHistoryLoading(false); return; }
+    setHistoryLoading(true);
+    void apiCall<Api<ActivityLogEntry[]>>(`/api/v1/tprm/subprocessors/${requestedId}/activity`)
+      .then(response => {
+        if (request === historySequence.current && requestedWorkspace === workspaceRef.current && requestedId === selected?.id) setHistory(response.data || []);
+      })
+      .catch(cause => {
+        if (request === historySequence.current && requestedWorkspace === workspaceRef.current && requestedId === selected?.id) setHistoryError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (request === historySequence.current && requestedWorkspace === workspaceRef.current && requestedId === selected?.id) setHistoryLoading(false);
+      });
+    return () => { historySequence.current += 1; };
+  }, [selected?.id, workspaceId]);
 
   const filtered = useMemo(() => records.filter(record => {
     const query = search.trim().toLowerCase();
@@ -91,7 +115,7 @@ export function SupplierSubprocessors() {
     {error ? <div className="supplierError" role="alert">{error}</div> : null}
     <div className="supplierGrid">
       <section className="supplierTableCard" aria-busy={loading}>{loading ? <div className="supplierEmpty" role="status">Loading subprocessors...</div> : filtered.length ? <table><thead><tr><th>Subprocessor</th><th>Supplier</th><th>Service</th><th>Data access</th><th>Risk</th><th>Status</th><th>Contract end</th></tr></thead><tbody>{filtered.map(record => <tr key={record.id} tabIndex={0} className={selected?.id === record.id ? 'selected' : ''} onClick={event => selectRecord(record, event.currentTarget)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectRecord(record, event.currentTarget); } }}><td><strong>{record.name}</strong><br /><small>{record.location || 'Location not recorded'}</small></td><td>{record.vendorName || record.vendorId}</td><td>{record.serviceType || 'Not recorded'}</td><td><span className={`supplierBadge ${tone(record.dataAccess)}`}>{clean(record.dataAccess)}</span></td><td><span className={`supplierBadge ${tone(record.riskTier)}`}>{clean(record.riskTier)}</span></td><td><span className={`supplierBadge ${tone(record.status)}`}>{clean(record.status)}</span></td><td>{record.contractEndDate || 'Not set'}</td></tr>)}</tbody></table> : <div className="supplierEmpty">No persisted subprocessors match the selected filters.</div>}</section>
-      {selected ? <aside className="supplierDetail" aria-labelledby="subprocessor-detail-title"><button type="button" className="supplierDetailClose" aria-label="Close subprocessor details" onClick={closeDetails}>×</button><h2 id="subprocessor-detail-title">{selected.name}</h2><p>Recorded fourth-party relationship. No live service telemetry or provider assurance is inferred.</p><div className="supplierDl"><div><span>Supplier</span><strong>{selected.vendorName || selected.vendorId}</strong></div><div><span>Status</span><strong>{clean(selected.status)}</strong></div><div><span>Service type</span><strong>{selected.serviceType || 'Not recorded'}</strong></div><div><span>Data access</span><strong>{clean(selected.dataAccess)}</strong></div><div><span>Data types</span><strong>{selected.dataTypes.join(', ') || 'None recorded'}</strong></div><div><span>Location</span><strong>{selected.location || 'Not recorded'}</strong></div><div><span>Risk tier</span><strong>{clean(selected.riskTier)}</strong></div><div><span>Contract end</span><strong>{selected.contractEndDate || 'Not set'}</strong></div><div><span>Last reviewed</span><strong>{selected.lastReviewed || 'Not reviewed'}</strong></div><div><span>Last updated</span><strong>{new Date(selected.updatedAt).toLocaleString()}</strong></div></div>{selected.description ? <p>{selected.description}</p> : null}{selected.notes ? <div className="supplierNotice">Recorded notes: {selected.notes}</div> : null}<div className="supplierActions"><button type="button" className="supplierButton" onClick={() => setFormRecord(selected)}>Edit record</button>{transitionOptions(selected).map(next => <button key={next} type="button" className={`supplierButton ${next === 'inactive' ? 'danger' : ''}`} onClick={() => setTransitionReview({ record: selected, next })}>{next === 'active' ? 'Complete review' : next === 'pending_review' ? 'Request review' : 'Make inactive'}</button>)}</div></aside> : null}
+      {selected ? <aside className="supplierDetail" aria-labelledby="subprocessor-detail-title"><button type="button" className="supplierDetailClose" aria-label="Close subprocessor details" onClick={closeDetails}>×</button><h2 id="subprocessor-detail-title">{selected.name}</h2><p>Recorded fourth-party relationship. No live service telemetry or provider assurance is inferred.</p><div className="supplierDl"><div><span>Supplier</span><strong>{selected.vendorName || selected.vendorId}</strong></div><div><span>Status</span><strong>{clean(selected.status)}</strong></div><div><span>Service type</span><strong>{selected.serviceType || 'Not recorded'}</strong></div><div><span>Data access</span><strong>{clean(selected.dataAccess)}</strong></div><div><span>Data types</span><strong>{selected.dataTypes.join(', ') || 'None recorded'}</strong></div><div><span>Location</span><strong>{selected.location || 'Not recorded'}</strong></div><div><span>Risk tier</span><strong>{clean(selected.riskTier)}</strong></div><div><span>Contract end</span><strong>{selected.contractEndDate || 'Not set'}</strong></div><div><span>Last reviewed</span><strong>{selected.lastReviewed || 'Not reviewed'}</strong></div><div><span>Last updated</span><strong>{new Date(selected.updatedAt).toLocaleString()}</strong></div></div>{selected.description ? <p>{selected.description}</p> : null}{selected.notes ? <div className="supplierNotice">Recorded notes: {selected.notes}</div> : null}<h3>Activity history</h3>{historyLoading ? <p role="status">Loading recorded activity...</p> : historyError ? <div className="supplierError" role="alert">Activity history is unavailable: {historyError}</div> : history.length ? <div className="supplierDl">{history.map(entry => <div key={entry.id}><span>{new Date(entry.createdAt).toLocaleString()}</span><strong>{entry.summary}</strong><small>{entry.userEmail}</small></div>)}</div> : <p>No activity has been recorded for this subprocessor yet.</p>}<div className="supplierActions"><button type="button" className="supplierButton" onClick={() => setFormRecord(selected)}>Edit record</button>{transitionOptions(selected).map(next => <button key={next} type="button" className={`supplierButton ${next === 'inactive' ? 'danger' : ''}`} onClick={() => setTransitionReview({ record: selected, next })}>{next === 'active' ? 'Complete review' : next === 'pending_review' ? 'Request review' : 'Make inactive'}</button>)}</div></aside> : null}
     </div>
     {formRecord !== undefined ? <SubprocessorFormModal vendors={vendors} record={formRecord} onClose={() => setFormRecord(undefined)} onSaved={async () => { setFormRecord(undefined); setSelected(null); await load(); }} /> : null}
     {transitionReview ? <SubprocessorTransitionModal review={transitionReview} onClose={() => setTransitionReview(null)} onSaved={async () => { setTransitionReview(null); setSelected(null); await load(); }} /> : null}

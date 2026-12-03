@@ -10,7 +10,12 @@ export type ActivityEntityType =
   | 'evidence'
   | 'link'
   | 'asset'
-  | 'vendor';
+  | 'vendor'
+  | 'vendor_assessment'
+  | 'vendor_questionnaire'
+  | 'vendor_subprocessor'
+  | 'vendor_contract'
+  | 'vendor_incident';
 
 export type ActivityActionType =
   | 'create'
