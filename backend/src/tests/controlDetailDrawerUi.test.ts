@@ -14,3 +14,14 @@ test('control details use an accessible non-modal drawer', async () => {
   assert.match(panel, /aria-label="Close control details"/);
   assert.match(panel, /previous instanceof HTMLElement && previous\.isConnected/);
 });
+
+test('control details use the authenticated workspace client and reject stale reads', async () => {
+  const panel = await readFile(path.join(root, 'frontend/src/components/ControlDetailPanel.tsx'), 'utf8');
+  assert.match(panel, /import \{ API_BASE, apiCall, fetchActivityLog \} from '\.\.\/lib\/api'/);
+  assert.match(panel, /apiCall<\{ data: T; error: null \}>\(url, options\)/);
+  assert.doesNotMatch(panel, /fetch\(/);
+  assert.match(panel, /let active = true/);
+  assert.match(panel, /if \(active\) setLinkedDocuments\(nextDocuments\)/);
+  assert.match(panel, /if \(active\) setLinkedCourses\(nextCourses\)/);
+  assert.match(panel, /return \(\) => \{ active = false; \}/);
+});

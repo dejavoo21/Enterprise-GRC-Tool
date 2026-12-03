@@ -125,8 +125,9 @@ test('specialist views reuse read-only workspace-scoped control governance conte
 test('control relationship management validates responses and retains actionable failures', async () => {
   const panel = await readFile(controlPanelUrl, 'utf8');
   assert.match(panel, /<Modal accessibleDialog/);
-  assert.match(panel, /!createResponse\.ok \|\| createResult\.error/);
-  assert.match(panel, /!response\.ok \|\| result\.error/);
+  assert.match(panel, /import \{ API_BASE, apiCall, fetchActivityLog \}/);
+  assert.match(panel, /apiCall<\{ data: T; error: null \}>\(url, options\)/);
+  assert.doesNotMatch(panel, /fetch\(/);
   assert.match(panel, /documentActionError/);
   assert.match(panel, /courseActionError/);
   assert.match(panel, /role="alert"/);

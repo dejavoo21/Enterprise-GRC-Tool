@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { theme } from '../theme';
 import { Button } from './Button';
 import { Modal } from './Modal';
 import { CloseIcon } from './icons';
-import type { ControlWithFrameworks, ControlFrameworkMapping, ApiResponse } from '../types/control';
-import type { EvidenceItem, ApiResponse as EvidenceApiResponse } from '../types/evidence';
+import type { ControlWithFrameworks, ControlFrameworkMapping } from '../types/control';
+import type { EvidenceItem } from '../types/evidence';
 import type { GovernanceDocument } from '../types/governance';
-import type { TrainingCourse, ApiResponse as TrainingApiResponse } from '../types/training';
+import type { TrainingCourse } from '../types/training';
 import type { ActivityLogEntry } from '../types/activity';
-import { fetchActivityLog } from '../lib/api';
+import { API_BASE, apiCall, fetchActivityLog } from '../lib/api';
 import {
   CONTROL_STATUS_LABELS,
   CONTROL_STATUS_COLORS,
@@ -31,8 +31,6 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { ControlEffectivenessPanel } from './ControlEffectivenessPanel';
 import { ControlGovernanceSummary } from './ControlGovernanceSummary';
 
-const API_BASE = '/api/v1';
-
 interface ControlDetailPanelProps {
   control: ControlWithFrameworks | null;
   onClose: () => void;
@@ -43,6 +41,10 @@ interface ControlDetailPanelProps {
 // Extended types with relationType
 type LinkedGovernanceDocument = GovernanceDocument & { relationType: ControlRelationType };
 type LinkedTrainingCourse = TrainingCourse & { relationType: ControlTrainingRelationType };
+
+async function requestData<T>(url: string, options?: RequestInit): Promise<T> {
+  return (await apiCall<{ data: T; error: null }>(url, options)).data;
+}
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -191,16 +193,9 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     };
   }, [control]);
 
-  const headers = useMemo<Record<string, string>>(() => {
-    const nextHeaders: Record<string, string> = {};
-    if (currentWorkspace) {
-      nextHeaders['X-Workspace-Id'] = currentWorkspace.id;
-    }
-    return nextHeaders;
-  }, [currentWorkspace]);
-
   useEffect(() => {
     if (!control) return;
+    let active = true;
     setPanelError('');
     setDocumentActionError('');
     setCourseActionError('');
@@ -208,64 +203,48 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     const fetchMappings = async () => {
       setLoadingMappings(true);
       try {
-        const response = await fetch(`${API_BASE}/control-mappings?controlId=${control.id}`, { headers });
-        const result: ApiResponse<ControlFrameworkMapping[]> = await response.json();
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Framework mappings are unavailable.');
-        if (result.data) {
-          setMappings(result.data);
-        }
+        const nextMappings = await requestData<ControlFrameworkMapping[]>(`${API_BASE}/control-mappings?controlId=${control.id}`);
+        if (active) setMappings(nextMappings);
       } catch (err) {
-        setPanelError(err instanceof Error ? err.message : 'Framework mappings are unavailable.');
+        if (active) setPanelError(err instanceof Error ? err.message : 'Framework mappings are unavailable.');
       } finally {
-        setLoadingMappings(false);
+        if (active) setLoadingMappings(false);
       }
     };
 
     const fetchEvidence = async () => {
       setLoadingEvidence(true);
       try {
-        const response = await fetch(`${API_BASE}/evidence?controlId=${control.id}`, { headers });
-        const result: EvidenceApiResponse<EvidenceItem[]> = await response.json();
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked evidence is unavailable.');
-        if (result.data) {
-          setEvidence(result.data);
-        }
+        const nextEvidence = await requestData<EvidenceItem[]>(`${API_BASE}/evidence?controlId=${control.id}`);
+        if (active) setEvidence(nextEvidence);
       } catch (err) {
-        setPanelError(err instanceof Error ? err.message : 'Linked evidence is unavailable.');
+        if (active) setPanelError(err instanceof Error ? err.message : 'Linked evidence is unavailable.');
       } finally {
-        setLoadingEvidence(false);
+        if (active) setLoadingEvidence(false);
       }
     };
 
     const fetchLinkedDocuments = async () => {
       setLoadingDocuments(true);
       try {
-        const response = await fetch(`${API_BASE}/links/controls/${control.id}/documents`, { headers });
-        const result = await response.json();
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked documents are unavailable.');
-        if (result.data) {
-          setLinkedDocuments(result.data);
-        }
+        const nextDocuments = await requestData<LinkedGovernanceDocument[]>(`${API_BASE}/links/controls/${control.id}/documents`);
+        if (active) setLinkedDocuments(nextDocuments);
       } catch (err) {
-        setPanelError(err instanceof Error ? err.message : 'Linked documents are unavailable.');
+        if (active) setPanelError(err instanceof Error ? err.message : 'Linked documents are unavailable.');
       } finally {
-        setLoadingDocuments(false);
+        if (active) setLoadingDocuments(false);
       }
     };
 
     const fetchLinkedCourses = async () => {
       setLoadingCourses(true);
       try {
-        const response = await fetch(`${API_BASE}/links/controls/${control.id}/courses`, { headers });
-        const result = await response.json();
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked training is unavailable.');
-        if (result.data) {
-          setLinkedCourses(result.data);
-        }
+        const nextCourses = await requestData<LinkedTrainingCourse[]>(`${API_BASE}/links/controls/${control.id}/courses`);
+        if (active) setLinkedCourses(nextCourses);
       } catch (err) {
-        setPanelError(err instanceof Error ? err.message : 'Linked training is unavailable.');
+        if (active) setPanelError(err instanceof Error ? err.message : 'Linked training is unavailable.');
       } finally {
-        setLoadingCourses(false);
+        if (active) setLoadingCourses(false);
       }
     };
 
@@ -277,11 +256,11 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
           entityId: control.id,
           limit: 5,
         });
-        setRecentActivity(activities);
+        if (active) setRecentActivity(activities);
       } catch (err) {
-        setPanelError(err instanceof Error ? err.message : 'Recent control activity is unavailable.');
+        if (active) setPanelError(err instanceof Error ? err.message : 'Recent control activity is unavailable.');
       } finally {
-        setLoadingActivity(false);
+        if (active) setLoadingActivity(false);
       }
     };
 
@@ -290,18 +269,14 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     fetchLinkedDocuments();
     fetchLinkedCourses();
     fetchRecentActivity();
-  }, [control, currentWorkspace, headers]);
+    return () => { active = false; };
+  }, [control, currentWorkspace]);
 
   // Fetch all documents for linking modal
   const fetchAllDocuments = async () => {
     setDocumentActionError('');
     try {
-      const response = await fetch(`${API_BASE}/governance-documents`, { headers });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Available documents could not be loaded.');
-      if (result.data) {
-        setAllDocuments(result.data);
-      }
+      setAllDocuments(await requestData<GovernanceDocument[]>(`${API_BASE}/governance-documents`));
     } catch (err) {
       setDocumentActionError(err instanceof Error ? err.message : 'Available documents could not be loaded.');
     }
@@ -311,12 +286,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
   const fetchAllCourses = async () => {
     setCourseActionError('');
     try {
-      const response = await fetch(`${API_BASE}/training/courses`, { headers });
-      const result: TrainingApiResponse<TrainingCourse[]> = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Available training could not be loaded.');
-      if (result.data) {
-        setAllCourses(result.data);
-      }
+      setAllCourses(await requestData<TrainingCourse[]>(`${API_BASE}/training/courses`));
     } catch (err) {
       setCourseActionError(err instanceof Error ? err.message : 'Available training could not be loaded.');
     }
@@ -331,21 +301,16 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     try {
       setRelationBusy('document');
       setDocumentActionError('');
-      const createResponse = await fetch(`${API_BASE}/links/controls/${controlId}/documents`, {
+      await requestData<LinkedGovernanceDocument>(`${API_BASE}/links/controls/${controlId}/documents`, {
         method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: payload,
       });
-      const createResult = await createResponse.json();
-      if (!createResponse.ok || createResult.error) throw new Error(createResult.error?.message || 'Document link could not be created.');
       setShowLinkDocModal(false);
       setSelectedDocId('');
       setSelectedDocRelation('supports');
       try {
-        const response = await fetch(`${API_BASE}/links/controls/${controlId}/documents`, { headers });
-        const result = await response.json();
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked documents could not be refreshed.');
-        if (result.data) setLinkedDocuments(result.data);
+        setLinkedDocuments(await requestData<LinkedGovernanceDocument[]>(`${API_BASE}/links/controls/${controlId}/documents`));
       } catch (err) {
         setPanelError(`${err instanceof Error ? err.message : 'Linked documents could not be refreshed.'} The document link was created; refresh control details before retrying.`);
       }
@@ -365,12 +330,9 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     try {
       setRelationBusy('document');
       setDocumentActionError('');
-      const response = await fetch(`${API_BASE}/links/controls/${controlId}/documents/${capturedDocumentId}`, {
+      await requestData<unknown>(`${API_BASE}/links/controls/${controlId}/documents/${capturedDocumentId}`, {
         method: 'DELETE',
-        headers,
       });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Document link could not be removed.');
       setLinkedDocuments((prev) => prev.filter((d) => d.id !== capturedDocumentId));
     } catch (err) {
       setDocumentActionError(err instanceof Error ? err.message : 'Document link could not be removed.');
@@ -389,21 +351,16 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     try {
       setRelationBusy('course');
       setCourseActionError('');
-      const createResponse = await fetch(`${API_BASE}/links/controls/${controlId}/courses`, {
+      await requestData<LinkedTrainingCourse>(`${API_BASE}/links/controls/${controlId}/courses`, {
         method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: payload,
       });
-      const createResult = await createResponse.json();
-      if (!createResponse.ok || createResult.error) throw new Error(createResult.error?.message || 'Training link could not be created.');
       setShowLinkCourseModal(false);
       setSelectedCourseId('');
       setSelectedCourseRelation('reinforces');
       try {
-        const response = await fetch(`${API_BASE}/links/controls/${controlId}/courses`, { headers });
-        const result = await response.json();
-        if (!response.ok || result.error) throw new Error(result.error?.message || 'Linked training could not be refreshed.');
-        if (result.data) setLinkedCourses(result.data);
+        setLinkedCourses(await requestData<LinkedTrainingCourse[]>(`${API_BASE}/links/controls/${controlId}/courses`));
       } catch (err) {
         setPanelError(`${err instanceof Error ? err.message : 'Linked training could not be refreshed.'} The training link was created; refresh control details before retrying.`);
       }
@@ -423,12 +380,9 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     try {
       setRelationBusy('course');
       setCourseActionError('');
-      const response = await fetch(`${API_BASE}/links/controls/${controlId}/courses/${capturedCourseId}`, {
+      await requestData<unknown>(`${API_BASE}/links/controls/${controlId}/courses/${capturedCourseId}`, {
         method: 'DELETE',
-        headers,
       });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error?.message || 'Training link could not be removed.');
       setLinkedCourses((prev) => prev.filter((c) => c.id !== capturedCourseId));
     } catch (err) {
       setCourseActionError(err instanceof Error ? err.message : 'Training link could not be removed.');
