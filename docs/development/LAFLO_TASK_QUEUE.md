@@ -274,3 +274,11 @@ For each completed task, append or update its row with:
 - Security and integrity: resolution reuses the existing workspace-scoped delegation list, does not broaden grantor/recipient visibility and never triggers an approval, rejection or revocation. Existing least-privilege and delegated-session controls remain unchanged.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 16/16 focused Group Governance/delegation tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated grantor/recipient activity navigation, PostgreSQL retrieval, focus behavior and responsive visual verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Permission Denial Activity Navigation
+
+- Status: implemented and offline validated in `ee7c194` (`Deep link permission denial activity`).
+- Scope: future canonical `permission` denial events carry a server-derived `Module.action` key and open the existing Permission Matrix on the exact validated row. Historical keyless events open the matrix generically; invalid keys are reported unavailable; manual filtering and matrix changes clear stale route intent.
+- Security and integrity: the browser cannot choose the recorded key, the destination validates both module and action against the canonical vocabulary, and navigation does not grant, revoke or modify access. Existing permission, step-up and SoD checks remain unchanged.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 13/13 focused Access Governance/activity tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated denial navigation, historical/new activity retrieval, PostgreSQL audit persistence, keyboard focus and responsive visual verification. No source push, deployment, migration or production operation performed.
