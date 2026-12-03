@@ -877,92 +877,14 @@ export async function listEsgAudits(workspaceId: string) {
   return result.rows.map((row) => mapAudit(row as Row));
 }
 
-export async function createEsgAudit(workspaceId: string, input: Partial<EsgAuditRecord>) {
-  const result = await query(
-    `INSERT INTO esg_audits
-     (id, workspace_id, audit_name, audit_type, status, findings_count, open_actions, owner, due_date)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-     RETURNING *`,
-    [
-      input.id || generateId('esgaud'),
-      workspaceId,
-      input.auditName,
-      input.auditType || 'esg',
-      input.status,
-      input.findingsCount || 0,
-      input.openActions || 0,
-      input.owner || 'Internal Audit',
-      input.dueDate,
-    ],
-  );
-  return mapAudit(result.rows[0] as Row);
-}
-
 export async function listEsgEvidence(workspaceId: string) {
   const result = await query(`SELECT * FROM esg_evidence WHERE workspace_id = $1 ORDER BY evidence_name`, [workspaceId]);
   return result.rows.map((row) => mapEvidence(row as Row));
 }
 
-export async function createEsgEvidence(workspaceId: string, input: Partial<EsgEvidenceRecord>) {
-  const result = await query(
-    `INSERT INTO esg_evidence
-     (id, workspace_id, evidence_name, evidence_type, owner, status, source, linked_framework)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-     RETURNING *`,
-    [
-      input.id || generateId('esgevd'),
-      workspaceId,
-      input.evidenceName,
-      input.evidenceType || 'compliance_evidence',
-      input.owner,
-      input.status,
-      input.source || 'Manual upload',
-      input.linkedFramework || 'GRI',
-    ],
-  );
-  return mapEvidence(result.rows[0] as Row);
-}
-
 export async function listEsgCompliancePrograms(workspaceId: string) {
   const result = await query(`SELECT * FROM esg_compliance_programs WHERE workspace_id = $1 ORDER BY framework_name`, [workspaceId]);
   return result.rows.map((row) => mapCompliance(row as Row));
-}
-
-export async function upsertEsgComplianceProgram(workspaceId: string, input: Partial<EsgComplianceProgramRecord>) {
-  const result = await query(
-    `INSERT INTO esg_compliance_programs
-     (id, workspace_id, framework_code, framework_name, score, target_score, gap_count, control_coverage_percent, evidence_coverage_percent, assessment_coverage_percent, supplier_coverage_percent, policy_coverage_percent, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-     ON CONFLICT (workspace_id, framework_code)
-     DO UPDATE SET framework_name = EXCLUDED.framework_name,
-                   score = EXCLUDED.score,
-                   target_score = EXCLUDED.target_score,
-                   gap_count = EXCLUDED.gap_count,
-                   control_coverage_percent = EXCLUDED.control_coverage_percent,
-                   evidence_coverage_percent = EXCLUDED.evidence_coverage_percent,
-                   assessment_coverage_percent = EXCLUDED.assessment_coverage_percent,
-                   supplier_coverage_percent = EXCLUDED.supplier_coverage_percent,
-                   policy_coverage_percent = EXCLUDED.policy_coverage_percent,
-                   status = EXCLUDED.status,
-                   updated_at = NOW()
-     RETURNING *`,
-    [
-      input.id || generateId('esgcmp'),
-      workspaceId,
-      input.frameworkCode,
-      input.frameworkName,
-      input.score || 0,
-      input.targetScore || 0,
-      input.gapCount || 0,
-      input.controlCoveragePercent || 0,
-      input.evidenceCoveragePercent || 0,
-      input.assessmentCoveragePercent || 0,
-      input.supplierCoveragePercent || 0,
-      input.policyCoveragePercent || 0,
-      input.status || 'watch',
-    ],
-  );
-  return mapCompliance(result.rows[0] as Row);
 }
 
 export async function listEsgReports(workspaceId: string) {

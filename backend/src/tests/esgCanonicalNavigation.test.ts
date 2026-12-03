@@ -13,6 +13,19 @@ test('ESG assurance actions navigate to canonical Audit and Evidence modules', (
   assert.doesNotMatch(page, /Add ESG Evidence/);
 });
 
+test('ESG legacy assurance projections cannot create parallel governed records', () => {
+  const repository = readFileSync('src/repositories/esgRepo.ts', 'utf8');
+  const routes = readFileSync('src/routes/esg.ts', 'utf8');
+
+  assert.match(repository, /listEsgAudits/);
+  assert.match(repository, /listEsgEvidence/);
+  assert.match(repository, /listEsgCompliancePrograms/);
+  assert.doesNotMatch(repository, /createEsgAudit/);
+  assert.doesNotMatch(repository, /createEsgEvidence/);
+  assert.doesNotMatch(repository, /upsertEsgComplianceProgram/);
+  assert.doesNotMatch(routes, /post\('\/(audits|evidence|compliance-programs)/);
+});
+
 test('canonical assurance actions stack at narrow widths', () => {
   const styles = readFileSync('../frontend/src/pages/EsgManagement.css', 'utf8');
   assert.match(styles, /\.esgCanonicalActions/);
