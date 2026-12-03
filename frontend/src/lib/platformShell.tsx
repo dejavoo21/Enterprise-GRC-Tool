@@ -117,6 +117,9 @@ export const workspaceDefinitions: WorkspaceDefinition[] = [
     items: [
       { key: 'compliance-workspace', label: 'Compliance Workspace', description: 'Compliance landing and program coordination.', icon: <ReportsIcon size={18} /> },
       { key: 'compliance-tracker', label: 'Coverage & Operations', description: 'Gap analysis and evidence operations.', icon: <ReportsIcon size={18} /> },
+      { key: 'governance-documents', label: 'Policies & Documents', description: 'Governance documents, policy lifecycle, and review readiness.', icon: <PolicyIcon size={18} /> },
+      { key: 'raci-matrix', label: 'RACI Matrix', description: 'Control ownership and accountability assignments.', icon: <ControlIcon size={18} /> },
+      { key: 'soa', label: 'Statement of Applicability', description: 'Framework applicability, implementation posture, and approval.', icon: <ReviewIcon size={18} /> },
       { key: 'regulatory-change', label: 'Regulatory Obligations', description: 'Change monitoring and obligation tracking.', icon: <ActivityIcon size={18} /> },
       { key: 'data-protection', label: 'Compliance Reports', description: 'Data protection and reporting views.', icon: <PolicyIcon size={18} /> },
     ],
