@@ -134,6 +134,16 @@ export async function getRelationshipAuthorizationContext(workspaceId: string, i
   return relationship;
 }
 
+export async function getEnterpriseRelationshipContext(workspaceId: string, id: string) {
+  const relationship = await getRelationshipAuthorizationContext(workspaceId, id);
+  const [source, target] = await Promise.all([
+    repo.resolveEntity(workspaceId, relationship.sourceEntityType, relationship.sourceEntityId),
+    repo.resolveEntity(workspaceId, relationship.targetEntityType, relationship.targetEntityId),
+  ]);
+  if (!source || !target) throw failure('A related record was not found in the authenticated workspace', 404);
+  return { ...relationship, sourceLabel: source.label, targetLabel: target.label, direction: 'outgoing' as const };
+}
+
 export async function getRelationshipHistory(workspaceId: string, id: string) {
   const history = await repo.listRelationshipHistory(workspaceId, validateRelationshipIdentifier(id, 'Relationship ID'));
   if (!history.length) throw failure('Relationship history was not found in this workspace', 404);

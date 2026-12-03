@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { requirePermission, resolveEnterpriseRole } from '../middleware/permissionMiddleware.js';
 import * as governanceRepo from '../repositories/accessGovernanceRepo.js';
 import { getWorkspaceId } from '../workspace.js';
-import { archiveEnterpriseRelationship, createEnterpriseRelationship, getEntityRelationships, getRelationshipAuthorizationContext, getRelationshipHistory, searchRelationshipEntities, supportedRelationships } from '../services/relationships.js';
+import { archiveEnterpriseRelationship, createEnterpriseRelationship, getEnterpriseRelationshipContext, getEntityRelationships, getRelationshipAuthorizationContext, getRelationshipHistory, searchRelationshipEntities, supportedRelationships } from '../services/relationships.js';
 import type { RelationshipEntityType } from '../types/relationships.js';
 import type { PermissionAction, PermissionModule } from '../types/accessGovernance.js';
 
@@ -104,6 +104,10 @@ router.get('/search/:entityType', requireEntityPermission('view', req => String(
 });
 router.get('/history/:id', requireEntityPermission('view', sourceTypeFromRelationship), requireEntityPermission('view', targetTypeFromRelationship), async (req, res) => {
   try { return res.json({ data: await getRelationshipHistory(workspace(req), req.params.id), error: null }); }
+  catch (error) { return handle(error, res); }
+});
+router.get('/context/:id', requireEntityPermission('view', sourceTypeFromRelationship), requireEntityPermission('view', targetTypeFromRelationship), async (req, res) => {
+  try { return res.json({ data: await getEnterpriseRelationshipContext(workspace(req), req.params.id), error: null }); }
   catch (error) { return handle(error, res); }
 });
 router.get('/:entityType/:entityId', requireEntityPermission('view', req => req.params.entityType), async (req, res) => {

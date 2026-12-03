@@ -20,7 +20,7 @@ const routeFor: Partial<Record<RelationshipEntityType, string>> = {
   ai_system: 'ai-governance', data_asset: 'privacy-data-governance',
 };
 
-export function RelationshipExplorer({ entityType, entityId, onNavigate }: { entityType: RelationshipEntityType; entityId: string; onNavigate?: (key: string) => void }) {
+export function RelationshipExplorer({ entityType, entityId, onNavigate, initialRelationshipId }: { entityType: RelationshipEntityType; entityId: string; onNavigate?: (key: string) => void; initialRelationshipId?: string }) {
   const { workspaceId } = useWorkspace();
   const activeWorkspaceId = workspaceId || '';
   const [data, setData] = useState<RelationshipExplorerData | null>(null);
@@ -42,33 +42,36 @@ export function RelationshipExplorer({ entityType, entityId, onNavigate }: { ent
   const dataRequestSequence = useRef(0);
   const mutationSequence = useRef(0);
   const historyRequestSequence = useRef(0);
+  const openedInitialRelationship = useRef('');
   const currentContextRef = useRef({ workspaceId: activeWorkspaceId, entityType, entityId });
   currentContextRef.current = { workspaceId: activeWorkspaceId, entityType, entityId };
   const choices = options[entityType] || [];
   const choice = choices.find(item => item.type === selectedType);
   const closeArchive = () => { if (!busy && !mutationLock.current) setArchiving(null); };
-  const contextIsCurrent = (context: { workspaceId: string; entityType: RelationshipEntityType; entityId: string }) => {
+  const contextIsCurrent = useCallback((context: { workspaceId: string; entityType: RelationshipEntityType; entityId: string }) => {
     const current = currentContextRef.current;
     return context.workspaceId === current.workspaceId && context.entityType === current.entityType && context.entityId === current.entityId;
-  };
+  }, []);
 
   const load = useCallback(async () => {
     const sequence = ++dataRequestSequence.current;
     const requestedContext = { ...currentContextRef.current };
     try {
       setError(null);
-      const next = await getRelationships(requestedContext.entityType, requestedContext.entityId);
+      const next = await getRelationships(requestedContext.entityType, requestedContext.entityId, Boolean(initialRelationshipId));
       if (sequence !== dataRequestSequence.current || !contextIsCurrent(requestedContext)) return;
       setData(next);
+      const requestedRelationship = initialRelationshipId ? next.relationships.find(item => item.id === initialRelationshipId) : undefined;
+      if (initialRelationshipId && !requestedRelationship) setError('The recorded relationship is unavailable in this workspace.');
     } catch (cause) {
       if (sequence === dataRequestSequence.current && contextIsCurrent(requestedContext)) setError(cause instanceof Error ? cause.message : 'Unable to load relationships.');
     }
-  }, []);
+  }, [contextIsCurrent, initialRelationshipId]);
   useEffect(() => {
     const dataSequenceRef = dataRequestSequence;
     const mutationSequenceRef = mutationSequence;
     const historySequenceRef = historyRequestSequence;
-    setData(null); setError(null); setFilter('all'); setSelectedType(''); setSearch(''); setTargets([]); setSelectedTarget(''); setShowAdd(false); setArchiving(null); setHistoryRelationship(null); setHistory([]); setHistoryError(null); setHistoryLoading(false); setBusy(false);
+    setData(null); setError(null); setFilter('all'); setSelectedType(''); setSearch(''); setTargets([]); setSelectedTarget(''); setShowAdd(false); setArchiving(null); setHistoryRelationship(null); setHistory([]); setHistoryError(null); setHistoryLoading(false); setBusy(false); openedInitialRelationship.current = '';
     mutationSequenceRef.current++; historySequenceRef.current++; mutationLock.current = false; historyLock.current = false;
     void load();
     return () => { dataSequenceRef.current++; mutationSequenceRef.current++; historySequenceRef.current++; };
@@ -136,7 +139,7 @@ export function RelationshipExplorer({ entityType, entityId, onNavigate }: { ent
       if (sequence === mutationSequence.current && contextIsCurrent(requestedContext)) setBusy(false);
     }
   };
-  const openHistory = async (relationship: EnterpriseRelationship) => {
+  const openHistory = useCallback(async (relationship: EnterpriseRelationship) => {
     if (historyLock.current) return;
     historyLock.current = true;
     const sequence = ++historyRequestSequence.current;
@@ -152,7 +155,14 @@ export function RelationshipExplorer({ entityType, entityId, onNavigate }: { ent
       if (sequence === historyRequestSequence.current) historyLock.current = false;
       if (sequence === historyRequestSequence.current && contextIsCurrent(requestedContext)) setHistoryLoading(false);
     }
-  };
+  }, [contextIsCurrent]);
+  useEffect(() => {
+    if (!initialRelationshipId || openedInitialRelationship.current === initialRelationshipId) return;
+    const requestedRelationship = data?.relationships.find(item => item.id === initialRelationshipId);
+    if (!requestedRelationship) return;
+    openedInitialRelationship.current = initialRelationshipId;
+    void openHistory(requestedRelationship);
+  }, [data, initialRelationshipId, openHistory]);
 
   return (
     <PageSectionCard title="Relationship Explorer" subtitle="Direct, workspace-scoped relationships only. No indirect dependency or impact score is inferred."
@@ -177,7 +187,9 @@ export function RelationshipExplorer({ entityType, entityId, onNavigate }: { ent
             <div style={{ display: 'flex', gap: theme.spacing[2] }}>
               <Button variant="ghost" onClick={() => void openHistory(item)} disabled={historyLoading}>History</Button>
               {onNavigate && routeFor[incoming ? item.sourceEntityType : item.targetEntityType] ? <Button variant="ghost" onClick={() => onNavigate(routeFor[incoming ? item.sourceEntityType : item.targetEntityType]!)}>Open record</Button> : null}
-              {incoming
+              {item.status === 'archived'
+                ? <Badge variant="default" size="sm">Archived</Badge>
+                : incoming
                 ? <span style={{ alignSelf: 'center', color: theme.colors.text.muted, fontSize: theme.typography.sizes.xs }}>Managed from source</span>
                 : <Button variant="secondary" onClick={() => setArchiving(item)} disabled={busy}>Archive</Button>}
             </div>

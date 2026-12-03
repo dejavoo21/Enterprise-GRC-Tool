@@ -62,6 +62,7 @@ const EsgManagement = lazy(() => import('./pages/EsgManagement').then((module) =
 const PrivacyDataGovernance = lazy(() => import('./pages/PrivacyDataGovernance').then((module) => ({ default: module.PrivacyDataGovernance })));
 const WorkflowManagement = lazy(() => import('./pages/WorkflowManagement').then((module) => ({ default: module.WorkflowManagement })));
 const GovernanceApplicability = lazy(() => import('./pages/GovernanceApplicability').then((module) => ({ default: module.GovernanceApplicability })));
+const EnterpriseRelationshipDetail = lazy(() => import('./pages/EnterpriseRelationshipDetail').then((module) => ({ default: module.EnterpriseRelationshipDetail })));
 
 const RiskWorkspace = lazy(() => import('./pages/WorkspacePages').then((module) => ({ default: module.RiskWorkspace })));
 const ExecutiveWorkspace = lazy(() => import('./pages/WorkspacePages').then((module) => ({ default: module.ExecutiveWorkspace })));
@@ -159,6 +160,7 @@ const pageKeyToPath: Record<string, string> = {
   'activity-log': '/activity-log',
   'activity-ledger': '/activity-ledger',
   'enterprise-operating-system': '/enterprise-operating-system',
+  relationships: '/relationships',
   'regulatory-change': '/regulatory-change-management',
   'business-continuity': '/business-continuity',
   'ai-governance': '/ai-governance',
@@ -260,6 +262,7 @@ function getDocumentTitle(activeKey: string): string {
     'activity-log': 'Activity Log',
     'activity-ledger': 'Enterprise Activity Ledger',
     'enterprise-operating-system': 'Enterprise Governance Operating System',
+    relationships: 'Enterprise Relationship',
     'regulatory-change': 'Regulatory Change Management',
     'business-continuity': 'Business Continuity Dashboard',
     'ai-governance': 'AI Governance Dashboard',
@@ -444,6 +447,8 @@ function AppContent() {
         return <ActivityLedger />;
       case 'enterprise-operating-system':
         return <EnterpriseOperatingSystem />;
+      case 'relationships':
+        return <EnterpriseRelationshipDetail onNavigate={handleNavigate} />;
       case 'regulatory-change':
         return <RegulatoryChangeManagement />;
       case 'business-continuity':

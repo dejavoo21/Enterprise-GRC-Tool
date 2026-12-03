@@ -22,3 +22,7 @@ export async function getRelationshipHistory(id: string) {
   const result = await apiCall<{ data: RelationshipEvent[]; error: null }>(`${base}/history/${encodeURIComponent(id)}`);
   return result.data;
 }
+export async function getRelationshipContext(id: string) {
+  const result = await apiCall<{ data: EnterpriseRelationship; error: null }>(`${base}/context/${encodeURIComponent(id)}`);
+  return result.data;
+}
