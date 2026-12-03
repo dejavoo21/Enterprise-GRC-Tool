@@ -282,3 +282,11 @@ For each completed task, append or update its row with:
 - Security and integrity: the browser cannot choose the recorded key, the destination validates both module and action against the canonical vocabulary, and navigation does not grant, revoke or modify access. Existing permission, step-up and SoD checks remain unchanged.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 13/13 focused Access Governance/activity tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated denial navigation, historical/new activity retrieval, PostgreSQL audit persistence, keyboard focus and responsive visual verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Workspace Membership Activity Navigation
+
+- Status: implemented and offline validated in `6ec6418` (`Link workspace membership activity`).
+- Scope: canonical `workspace_membership` security activity opens the existing Workspace Inventory on the recorded workspace ID. The guarded accessible-workspace collection determines whether the record can be focused or must be reported unavailable without metadata disclosure.
+- Truthfulness: aggregate `session` activity remains ledger-only because emitted session failures and revocations do not carry a stable individual session ID.
+- Validation: frontend production build PASS (247 modules); scoped frontend ESLint PASS; 3/3 focused Workspace activity tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated re-login/navigation, removed-membership behavior, PostgreSQL activity retrieval and responsive visual verification. No source push, deployment, migration or production operation performed.
