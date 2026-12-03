@@ -27,6 +27,7 @@ import { normalizeEsgRiskIntake } from '../services/esgRiskRules.js';
 import { WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 import { normalizeEsgKpiIntake, normalizeEsgTargetIntake } from '../services/esgPerformanceRules.js';
 import { normalizeSupplierEsgIntake } from '../services/esgSupplierRules.js';
+import { normalizeEsgIncidentIntake } from '../services/esgIncidentRules.js';
 
 type Row = Record<string, unknown>;
 
@@ -533,22 +534,23 @@ export async function listEsgIncidents(workspaceId: string) {
 }
 
 export async function createEsgIncident(workspaceId: string, input: Partial<EsgIncidentRecord>) {
+  const reviewed = normalizeEsgIncidentIntake(input);
   const result = await query(
     `INSERT INTO esg_incidents
      (id, workspace_id, title, incident_type, severity, status, owner, linked_domain, summary, occurred_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
     [
-      input.id || generateId('esginc'),
+      generateId('esginc'),
       workspaceId,
-      input.title,
-      input.incidentType,
-      input.severity,
-      input.status,
-      input.owner,
-      input.linkedDomain,
-      input.summary,
-      input.occurredAt,
+      reviewed.title,
+      reviewed.incidentType,
+      reviewed.severity,
+      reviewed.status,
+      reviewed.owner,
+      reviewed.linkedDomain,
+      reviewed.summary,
+      reviewed.occurredAt,
     ],
   );
   return mapIncident(result.rows[0] as Row);

@@ -23,6 +23,7 @@ import { EsgMetricValidationError } from '../services/esgMetricRules.js';
 import { EsgRiskValidationError } from '../services/esgRiskRules.js';
 import { EsgPerformanceValidationError } from '../services/esgPerformanceRules.js';
 import { EsgSupplierValidationError } from '../services/esgSupplierRules.js';
+import { EsgIncidentValidationError } from '../services/esgIncidentRules.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 
 const router = Router();
@@ -239,7 +240,8 @@ router.post('/incidents', requirePermission('Audits', 'create'), validateEntry('
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'ESG_INCIDENT_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create ESG incident' } });
+    const validation = error instanceof EsgIncidentValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_INCIDENT_CREATE_FAILED', message: validation ? error.message : 'Failed to create ESG incident' } });
   }
 });
 

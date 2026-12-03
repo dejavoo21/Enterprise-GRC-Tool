@@ -9,7 +9,7 @@ const requiredFields: Record<string, readonly string[]> = {
   '/kpis': ['kpiName', 'category', 'targetValue', 'actualValue', 'trend', 'owner', 'businessUnit', 'reportingFrequency', 'status'],
   '/targets': ['targetName', 'category', 'unit', 'targetValue', 'currentValue', 'dueDate', 'owner', 'status'],
   '/suppliers': ['vendorId', 'supplierEsgRating', 'supplierCarbonScore', 'humanRightsCompliance', 'sustainabilityPractices', 'environmentalPerformance', 'assessmentStatus', 'supplierRiskLevel'],
-  '/incidents': ['title', 'incidentType', 'severity', 'status', 'owner', 'linkedDomain', 'summary', 'occurredAt'],
+  '/incidents': ['title', 'incidentType', 'severity', 'owner', 'linkedDomain', 'summary', 'occurredAt'],
 };
 
 const numericFields = new Set(['currentValue', 'targetValue', 'tonnesCo2e', 'intensity', 'reportingYear', 'targetTonnesCo2e', 'reductionTargetPercent', 'riskScore', 'actualValue', 'supplierEsgRating', 'supplierCarbonScore']);
