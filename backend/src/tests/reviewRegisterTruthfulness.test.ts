@@ -29,5 +29,11 @@ test('review register routes do not fabricate operational records', async () => 
   assert.doesNotMatch(applicationReview, /APR-\d|console\.log/);
   assert.match(workspaces, /Access reviews and application asset reviews use persisted workspace records/);
   assert.match(workspaces, /Open Application Reviews/);
+  assert.match(workspaces, /Automation', value: 'Provider-dependent'/);
+  assert.match(workspaces, /External collection and monitoring require an authorised configured connector/);
+  assert.match(workspaces, /Monitoring', value: 'Recorded'/);
+  assert.match(workspaces, /Persisted assessments and incidents contribute to third-party posture/);
+  assert.doesNotMatch(workspaces, /Evidence and control monitoring workflows are automated/);
+  assert.doesNotMatch(workspaces, /Third-party posture is actively monitored/);
   assert.match(shell, /Periodic reviews for persisted application assets/);
 });

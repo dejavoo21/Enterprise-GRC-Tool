@@ -254,7 +254,7 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
   },
   'continuous-assurance': {
     title: 'Continuous Assurance Workspace',
-    description: 'Continuous controls monitoring, automated evidence, exceptions, drift detection, connectors, analytics, and assurance reporting.',
+    description: 'Control assurance records, evidence workflows, exceptions, configured connectors, analytics, and assurance reporting.',
     breadcrumb: 'Workspaces / Continuous Assurance Workspace',
     primaryAction: { label: 'Open Assurance Overview', routeKey: 'continuous-assurance-overview' },
     secondaryActions: [
@@ -264,19 +264,19 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Assurance Views', value: 10, detail: 'Overview, monitors, tests, evidence, drift, exceptions, connectors, analytics, reports, and settings.', tone: 'primary' },
-      { label: 'Automation', value: 'Active', detail: 'Evidence and control monitoring workflows are automated.', tone: 'success' },
-      { label: 'Workspace Status', value: 'Ready', detail: 'Continuous assurance workflows are available.', tone: 'success' },
+      { label: 'Automation', value: 'Provider-dependent', detail: 'External collection and monitoring require an authorised configured connector.', tone: 'warning' },
+      { label: 'Workspace Status', value: 'Manual workflows', detail: 'Internal assurance records and review workflows are available.', tone: 'primary' },
     ],
     panels: [
       {
         title: 'Operational Assurance',
-        subtitle: 'Run control monitors, automated tests, drift workflows, and exception handling from one workspace.',
-        items: ['Open the assurance overview', 'Operate control monitors and test schedules', 'Review failed tests, drift, and exceptions'],
+        subtitle: 'Review recorded monitors, tests, drift results, and exceptions from one workspace.',
+        items: ['Open the assurance overview', 'Manage recorded monitors and test schedules', 'Review recorded test failures, drift, and exceptions'],
         cta: { label: 'Open Control Monitors', routeKey: 'ccm-monitors' },
       },
       {
         title: 'Automation Layer',
-        subtitle: 'Connect cloud, identity, and ticketing sources into evidence collection and assurance analytics.',
+        subtitle: 'Configure approved cloud, identity, or ticketing sources before collecting provider evidence.',
         badge: 'Automation',
         items: ['Manage evidence collection jobs', 'Test and sync connectors', 'Generate executive assurance reports'],
         cta: { label: 'Open Connectors', routeKey: 'ccm-connectors' },
@@ -323,7 +323,7 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Vendor Views', value: 2, detail: 'Register and TPRM dashboard.', tone: 'primary' },
-      { label: 'Monitoring', value: 'Live', detail: 'Third-party posture is actively monitored.', tone: 'warning' },
+      { label: 'Monitoring', value: 'Recorded', detail: 'Persisted assessments and incidents contribute to third-party posture.', tone: 'warning' },
       { label: 'Workspace Status', value: 'Ready', detail: 'Vendor workflows are available.', tone: 'success' },
     ],
     panels: [
