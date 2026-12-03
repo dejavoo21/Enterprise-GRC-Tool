@@ -20,9 +20,11 @@ import {
   fetchEsgKpiHistory,
   fetchEsgRiskHistory,
   fetchEsgTargetHistory,
+  fetchEsgTargetMeasurements,
   fetchEsgState,
   generateEsgReport,
   recordEsgKpiMeasurement,
+  recordEsgTargetMeasurement,
   transitionEsgIncidentRecord,
   transitionEsgRiskRecord,
   transitionEsgTargetRecord,
@@ -39,6 +41,7 @@ import type {
   EsgState,
   EsgStatus,
   EsgTargetRecord,
+  EsgTargetMeasurementEvent,
   EsgTargetTransitionEvent,
   EsgTrend,
 } from '../types/esg';
@@ -123,6 +126,12 @@ export function EsgManagement() {
   const [targetAcknowledged, setTargetAcknowledged] = useState(false);
   const [targetHistory, setTargetHistory] = useState<EsgTargetTransitionEvent[]>([]);
   const [targetHistoryState, setTargetHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [targetMeasurementReview, setTargetMeasurementReview] = useState<EsgTargetRecord | null>(null);
+  const [targetCurrentValue, setTargetCurrentValue] = useState('');
+  const [targetMeasurementRationale, setTargetMeasurementRationale] = useState('');
+  const [targetMeasurementAcknowledged, setTargetMeasurementAcknowledged] = useState(false);
+  const [targetMeasurements, setTargetMeasurements] = useState<EsgTargetMeasurementEvent[]>([]);
+  const [targetMeasurementsState, setTargetMeasurementsState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [kpiReview, setKpiReview] = useState<EsgKpiRecord | null>(null);
   const [kpiActualValue, setKpiActualValue] = useState('');
   const [kpiTrend, setKpiTrend] = useState<EsgTrend>('flat');
@@ -142,6 +151,7 @@ export function EsgManagement() {
   const incidentHistorySequence = useRef(0);
   const riskHistorySequence = useRef(0);
   const targetHistorySequence = useRef(0);
+  const targetMeasurementSequence = useRef(0);
   const kpiHistorySequence = useRef(0);
   const actionLock = useRef(false);
   const currentWorkspaceIdRef = useRef(activeWorkspaceId);
@@ -188,6 +198,13 @@ export function EsgManagement() {
     setTargetHistory([]);
     setTargetHistoryState('idle');
     targetHistorySequence.current++;
+    setTargetMeasurementReview(null);
+    setTargetCurrentValue('');
+    setTargetMeasurementRationale('');
+    setTargetMeasurementAcknowledged(false);
+    setTargetMeasurements([]);
+    setTargetMeasurementsState('idle');
+    targetMeasurementSequence.current++;
     setKpiReview(null);
     setKpiActualValue('');
     setKpiTrend('flat');
@@ -320,6 +337,48 @@ export function EsgManagement() {
     setKpiHistory([]);
     setKpiHistoryState('idle');
     kpiHistorySequence.current++;
+  };
+
+  const closeTargetMeasurement = () => {
+    if (working) return;
+    setTargetMeasurementReview(null);
+    setTargetCurrentValue('');
+    setTargetMeasurementRationale('');
+    setTargetMeasurementAcknowledged(false);
+    setTargetMeasurements([]);
+    setTargetMeasurementsState('idle');
+    targetMeasurementSequence.current++;
+  };
+
+  const openTargetMeasurement = (target: EsgTargetRecord) => {
+    const sequence = ++targetMeasurementSequence.current;
+    const requestedWorkspaceId = currentWorkspaceIdRef.current;
+    setTargetMeasurementReview(target);
+    setTargetCurrentValue(String(target.currentValue));
+    setTargetMeasurementRationale('');
+    setTargetMeasurementAcknowledged(false);
+    setTargetMeasurements([]);
+    setTargetMeasurementsState('loading');
+    void fetchEsgTargetMeasurements(target.id).then((events) => {
+      if (sequence !== targetMeasurementSequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setTargetMeasurements(events);
+      setTargetMeasurementsState('ready');
+    }).catch(() => {
+      if (sequence !== targetMeasurementSequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setTargetMeasurementsState('error');
+    });
+  };
+
+  const submitTargetMeasurement = async () => {
+    const target = targetMeasurementReview;
+    const currentValue = Number(targetCurrentValue);
+    const rationale = targetMeasurementRationale.trim();
+    if (!target || !targetMeasurementAcknowledged || !Number.isFinite(currentValue) || currentValue < 0 || rationale.length < 10) return;
+    await handleAction(`target-measurement-${target.id}`, async () => {
+      await recordEsgTargetMeasurement(target.id, currentValue, rationale);
+      if (target.id === targetMeasurementReview?.id) closeTargetMeasurement();
+      setFeedback('ESG target observation recorded.');
+    });
   };
 
   const openKpiReview = (kpi: EsgKpiRecord) => {
@@ -796,8 +855,15 @@ export function EsgManagement() {
                           <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openTargetReview(target)}>
                             Review {nextTargetStatus[target.status]!.replace(/_/g, ' ')}
                           </Button>
+                          <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openTargetMeasurement(target)}>
+                            Record observation
+                          </Button>
                         </div>
-                      ) : null}
+                      ) : (
+                        <div className="esgIncidentActions">
+                          <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openTargetMeasurement(target)}>Record observation</Button>
+                        </div>
+                      )}
                     </Card>
                   ))}
                 </div>
@@ -1097,6 +1163,54 @@ export function EsgManagement() {
               {kpiHistory.map((event) => (
                 <article key={event.id}>
                   <strong>{event.previousActualValue} to {event.actualValue} · {event.status}</strong>
+                  <span>{formatDate(event.createdAt)}</span>
+                  <p>{event.rationale}</p>
+                </article>
+              ))}
+            </section>
+          </div>
+        ) : null}
+      </Modal>
+      <Modal
+        isOpen={Boolean(targetMeasurementReview)}
+        onClose={closeTargetMeasurement}
+        title="Record ESG target observation"
+        footer={(
+          <>
+            <Button variant="outline" disabled={Boolean(working)} onClick={closeTargetMeasurement}>Cancel</Button>
+            <Button
+              disabled={Boolean(working) || !targetMeasurementAcknowledged || !Number.isFinite(Number(targetCurrentValue)) || Number(targetCurrentValue) < 0 || targetMeasurementRationale.trim().length < 10}
+              onClick={() => void submitTargetMeasurement()}
+            >
+              {working ? 'Saving...' : 'Record observation'}
+            </Button>
+          </>
+        )}
+      >
+        {targetMeasurementReview ? (
+          <div className="esgIncidentReview">
+            <p>Record a reviewed target observation. LAFLO does not infer this value from live monitoring.</p>
+            <dl>
+              <dt>Target</dt><dd>{targetMeasurementReview.targetName}</dd>
+              <dt>Target value</dt><dd>{targetMeasurementReview.targetValue}</dd>
+              <dt>Current value</dt><dd>{targetMeasurementReview.currentValue}</dd>
+            </dl>
+            <label htmlFor="esg-target-current-value">Observed current value</label>
+            <input id="esg-target-current-value" type="number" min="0" step="any" required disabled={Boolean(working)} value={targetCurrentValue} onChange={(event) => setTargetCurrentValue(event.target.value)} />
+            <label htmlFor="esg-target-measurement-rationale">Observation rationale and source context</label>
+            <textarea id="esg-target-measurement-rationale" minLength={10} maxLength={2000} required disabled={Boolean(working)} value={targetMeasurementRationale} onChange={(event) => setTargetMeasurementRationale(event.target.value)} placeholder="Describe the observation and reviewed source context." />
+            <label className="esgIncidentAcknowledge">
+              <input type="checkbox" checked={targetMeasurementAcknowledged} disabled={Boolean(working)} onChange={(event) => setTargetMeasurementAcknowledged(event.target.checked)} />
+              I reviewed the observed value and its source context.
+            </label>
+            <section className="esgIncidentHistory" aria-live="polite">
+              <h3>Observation history</h3>
+              {targetMeasurementsState === 'loading' ? <p>Loading recorded observations...</p> : null}
+              {targetMeasurementsState === 'error' ? <p>Observation history is temporarily unavailable. No history is inferred.</p> : null}
+              {targetMeasurementsState === 'ready' && targetMeasurements.length === 0 ? <p>No later observation has been recorded yet.</p> : null}
+              {targetMeasurements.map((event) => (
+                <article key={event.id}>
+                  <strong>{event.previousCurrentValue} to {event.currentValue}</strong>
                   <span>{formatDate(event.createdAt)}</span>
                   <p>{event.rationale}</p>
                 </article>

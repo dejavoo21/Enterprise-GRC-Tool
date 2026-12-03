@@ -97,3 +97,10 @@ export function normalizeEsgTargetTransition(current: EsgStatus, next: unknown, 
   }
   return { status: next as EsgStatus, rationale: boundedText(rationale, 'Decision rationale', 10, 2000) };
 }
+
+export function normalizeEsgTargetMeasurement(input: {currentValue?: unknown;rationale?: unknown}) {
+  return {
+    currentValue: measurement(input.currentValue, 'Current value'),
+    rationale: boundedText(input.rationale, 'Measurement rationale', 10, 2000),
+  };
+}

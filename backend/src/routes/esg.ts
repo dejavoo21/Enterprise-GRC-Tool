@@ -15,6 +15,8 @@ import {
   transitionEsgRisk,
   createEsgTarget,
   listEsgTargetHistory,
+  listEsgTargetMeasurements,
+  recordEsgTargetMeasurement,
   transitionEsgTarget,
   createGovernanceMetric,
   createSocialMetric,
@@ -296,6 +298,31 @@ router.post('/targets/:id/transition', requirePermission('Reports', 'edit'), asy
   } catch (error) {
     const validation = error instanceof EsgPerformanceValidationError;
     return res.status(validation ? 409 : 500).json({ data: null, error: { code: validation ? 'ESG_TARGET_TRANSITION_INVALID' : 'ESG_TARGET_TRANSITION_FAILED', message: validation ? error.message : 'Failed to transition ESG target' } });
+  }
+});
+
+router.get('/targets/:id/measurements', requirePermission('Reports', 'view'), async (req, res) => {
+  try {
+    const events = await listEsgTargetMeasurements(getWorkspaceId(req), req.params.id);
+    res.json({ data: events, error: null });
+  } catch {
+    res.status(500).json({ data: null, error: { code: 'ESG_TARGET_MEASUREMENTS_FAILED', message: 'Failed to load ESG target measurements' } });
+  }
+});
+
+router.post('/targets/:id/measurements', requirePermission('Reports', 'edit'), async (req, res) => {
+  try {
+    const record = await recordEsgTargetMeasurement(getWorkspaceId(req), req.params.id, req.body || {}, req.authUser!.userId);
+    if (!record) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'ESG target not found in this workspace.' } });
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'ESG target measurement recorded', category: 'report', targetType: 'esg_target', targetId: record.id,
+      targetName: record.targetName, newValue: { currentValue: record.currentValue, targetValue: record.targetValue },
+      outcome: 'success', severity: 'medium', notes: String(req.body?.rationale || ''),
+    }));
+    return res.json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof EsgPerformanceValidationError;
+    return res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_TARGET_MEASUREMENT_INVALID' : 'ESG_TARGET_MEASUREMENT_FAILED', message: validation ? error.message : 'Failed to record ESG target measurement' } });
   }
 });
 

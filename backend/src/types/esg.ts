@@ -169,6 +169,16 @@ export interface EsgTargetTransitionEvent {
   createdAt: string;
 }
 
+export interface EsgTargetMeasurementEvent {
+  id: string;
+  targetId: string;
+  previousCurrentValue: number;
+  currentValue: number;
+  rationale: string;
+  actorUserId: string;
+  createdAt: string;
+}
+
 export interface SupplierEsgRecord {
   id: string;
   workspaceId: string;

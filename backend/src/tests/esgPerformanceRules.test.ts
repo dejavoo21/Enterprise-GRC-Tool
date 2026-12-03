@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { EsgPerformanceValidationError, normalizeEsgKpiIntake, normalizeEsgKpiMeasurement, normalizeEsgTargetIntake, normalizeEsgTargetTransition } from '../services/esgPerformanceRules.js';
+import { EsgPerformanceValidationError, normalizeEsgKpiIntake, normalizeEsgKpiMeasurement, normalizeEsgTargetIntake, normalizeEsgTargetMeasurement, normalizeEsgTargetTransition } from '../services/esgPerformanceRules.js';
 
 const kpi = { kpiName: '  Renewable coverage  ', category: 'environmental' as const, targetValue: 80, actualValue: 65, trend: 'up' as const, owner: '  ESG Office  ', businessUnit: '  Operations  ', reportingFrequency: 'quarterly' as const, status: 'watch' as const };
 const target = { targetName: '  Net-zero operations  ', category: 'net_zero' as const, unit: '  tonnes CO2e  ', targetValue: 0, currentValue: 1200, dueDate: '2035-12-31', owner: '  Sustainability Office  ' };
@@ -101,6 +101,44 @@ test('ESG target progress is forward only and requires reviewed rationale', () =
   assert.throws(() => normalizeEsgTargetTransition('planned', 'complete', 'Skip the recorded progress state.'), /cannot move/);
   assert.throws(() => normalizeEsgTargetTransition('complete', 'in_progress', 'Reopen without a governed process.'), /cannot move/);
   assert.throws(() => normalizeEsgTargetTransition('planned', 'in_progress', 'short'), /10 and 2000/);
+});
+
+test('ESG target observations require bounded reviewed values and rationale', () => {
+  assert.deepEqual(normalizeEsgTargetMeasurement({ currentValue: 950, rationale: 'Reviewed monthly emissions statement.' }), {
+    currentValue: 950, rationale: 'Reviewed monthly emissions statement.',
+  });
+  assert.throws(() => normalizeEsgTargetMeasurement({ currentValue: -1, rationale: 'Reviewed source.' }), /non-negative/);
+  assert.throws(() => normalizeEsgTargetMeasurement({ currentValue: 10_000_000_000, rationale: 'Reviewed source.' }), /9999999999\.99/);
+  assert.throws(() => normalizeEsgTargetMeasurement({ currentValue: 950, rationale: 'short' }), /10 and 2000/);
+});
+
+test('target observations are exact-workspace, atomic and permission guarded', () => {
+  const repository = readFileSync('src/repositories/esgRepo.ts', 'utf8');
+  const routes = readFileSync('src/routes/esg.ts', 'utf8');
+  const start = repository.indexOf('export async function recordEsgTargetMeasurement');
+  const end = repository.indexOf('export async function listSupplierEsgRecords', start);
+  const measurement = repository.slice(start, end);
+  assert.match(measurement, /WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(measurement, /normalizeEsgTargetMeasurement\(input\)/);
+  assert.match(measurement, /INSERT INTO esg_target_measurements/);
+  assert.match(measurement, /await client\.query\('COMMIT'\)/);
+  assert.match(routes, /router\.post\('\/targets\/:id\/measurements', requirePermission\('Reports', 'edit'\)/);
+  assert.match(routes, /router\.get\('\/targets\/:id\/measurements', requirePermission\('Reports', 'view'\)/);
+  assert.match(routes, /action: 'ESG target measurement recorded'/);
+});
+
+test('target observation migration and browser preserve recorded provenance', () => {
+  const migration = readFileSync('sql/migrations/20261203-esg-target-measurements.sql', 'utf8');
+  const page = readFileSync('../frontend/src/pages/EsgManagement.tsx', 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS esg_target_measurements/);
+  assert.match(migration, /FOREIGN KEY \(workspace_id, target_id\)/);
+  assert.doesNotMatch(migration, /UPDATE\s+esg_targets/i);
+  assert.match(page, /Record ESG target observation/);
+  assert.match(page, /does not infer this value from live monitoring/);
+  assert.match(page, /recordEsgTargetMeasurement\(target\.id/);
+  assert.match(page, /fetchEsgTargetMeasurements\(target\.id\)/);
+  assert.match(page, /targetMeasurementAcknowledged/);
+  assert.match(page, /No later observation has been recorded yet/);
 });
 
 test('target transition persists exact-workspace immutable history and activity', () => {
