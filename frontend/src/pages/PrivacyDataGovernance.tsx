@@ -28,6 +28,8 @@ import {
   createConsentEntry,
   createThirdPartyPrivacyEntry,
   createDataGovernanceEntry,
+  createDataLineageEntry,
+  createDataQualityEntry,
   createPrivacyAuditEntry,
   createPrivacyRiskEntry,
   createDataDiscoveryEntry,
@@ -51,6 +53,8 @@ import type {
   ConsentRecord,
   ThirdPartyPrivacyRecord,
   DataGovernanceRecord,
+  DataLineageRecord,
+  DataQualityRecord,
   PrivacyAuditRecord,
   PrivacyRiskRecord,
   DataDiscoveryRecord,
@@ -149,7 +153,7 @@ export function PrivacyDataGovernance() {
   const selectedInventoryIdRef = useRef<string | null>(null);
   currentWorkspaceIdRef.current = currentWorkspace.id;
   const [isDpiaModalOpen, setIsDpiaModalOpen] = useState(false);
-  const [registerEntry, setRegisterEntry] = useState<'inventory' | 'ropa' | 'dsar' | 'breach' | 'retention' | 'transfer' | 'consent' | 'processor' | 'governance' | 'audit' | 'risk' | 'discovery' | null>(null);
+  const [registerEntry, setRegisterEntry] = useState<'inventory' | 'ropa' | 'dsar' | 'breach' | 'retention' | 'transfer' | 'consent' | 'processor' | 'governance' | 'lineage' | 'quality' | 'audit' | 'risk' | 'discovery' | null>(null);
   const [dpiaHistory, setDpiaHistory] = useState<Record<string, DpiaLifecycleEvent[]>>({});
   const [selectedDpia, setSelectedDpia] = useState<DpiaRecord | null>(null);
   const [activityTarget, setActivityTarget] = useState<{ type: PrivacyActivityTargetType; id: string } | null>(null);
@@ -369,6 +373,16 @@ export function PrivacyDataGovernance() {
 
   const addGovernance = async (draft: Partial<DataGovernanceRecord>) => {
     await createDataGovernanceEntry(draft);
+    await loadState();
+  };
+
+  const addLineage = async (draft: Partial<DataLineageRecord>) => {
+    await createDataLineageEntry(draft);
+    await loadState();
+  };
+
+  const addQuality = async (draft: Partial<DataQualityRecord>) => {
+    await createDataQualityEntry(draft);
     await loadState();
   };
 
@@ -833,7 +847,7 @@ export function PrivacyDataGovernance() {
             <PageSectionCard
               title="Data Governance Center"
               subtitle="Governance ownership, lineage, quality, discovery, and lifecycle operating context."
-              action={<Button variant="outline" onClick={() => setRegisterEntry('governance')} disabled={Boolean(working)}>Add Governance Record</Button>}
+              action={<div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => setRegisterEntry('governance')} disabled={Boolean(working)}>Add Governance Record</Button><Button variant="outline" onClick={() => setRegisterEntry('lineage')} disabled={Boolean(working)}>Record Lineage</Button><Button variant="outline" onClick={() => setRegisterEntry('quality')} disabled={Boolean(working)}>Record Quality Assessment</Button></div>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {displayedGovernance.map((item) => (
@@ -954,7 +968,7 @@ export function PrivacyDataGovernance() {
           {rejectionError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{rejectionError}</div> : null}
         </fieldset>
       </Modal>
-      <PrivacyRegisterModal key={`${currentWorkspace.id}-${registerEntry || 'closed'}`} kind={registerEntry} onClose={() => setRegisterEntry(null)} onInventory={addInventory} onRopa={addRopa} onDsar={addDsar} onBreach={addBreach} onRetention={addRetention} onTransfer={addTransfer} onConsent={addConsent} onProcessor={addProcessor} onGovernance={addGovernance} onAudit={addAudit} onRisk={addRisk} onDiscovery={addDiscovery} />
+      <PrivacyRegisterModal key={`${currentWorkspace.id}-${registerEntry || 'closed'}`} kind={registerEntry} onClose={() => setRegisterEntry(null)} onInventory={addInventory} onRopa={addRopa} onDsar={addDsar} onBreach={addBreach} onRetention={addRetention} onTransfer={addTransfer} onConsent={addConsent} onProcessor={addProcessor} onGovernance={addGovernance} onLineage={addLineage} onQuality={addQuality} onAudit={addAudit} onRisk={addRisk} onDiscovery={addDiscovery} />
     </div>
   );
 }

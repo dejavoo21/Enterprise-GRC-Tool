@@ -574,6 +574,8 @@ import type {
   DataDiscoveryRecord,
   DataGovernanceRecord,
   DataInventoryRecord,
+  DataLineageRecord,
+  DataQualityRecord,
   DataTransferRecord,
   DpiaRecord,
   DsarRecord,
@@ -1381,6 +1383,30 @@ export async function createThirdPartyPrivacyEntry(payload: Partial<ThirdPartyPr
 export async function createDataGovernanceEntry(payload: Partial<DataGovernanceRecord>): Promise<DataGovernanceRecord> {
   const result = await apiCall<{ data: DataGovernanceRecord; error: null }>(
     `${API_BASE}/privacy/governance`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }
+  );
+  return result.data;
+}
+
+export async function createDataLineageEntry(payload: Partial<DataLineageRecord>): Promise<DataLineageRecord> {
+  const result = await apiCall<{ data: DataLineageRecord; error: null }>(
+    `${API_BASE}/privacy/lineage`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }
+  );
+  return result.data;
+}
+
+export async function createDataQualityEntry(payload: Partial<DataQualityRecord>): Promise<DataQualityRecord> {
+  const result = await apiCall<{ data: DataQualityRecord; error: null }>(
+    `${API_BASE}/privacy/quality`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

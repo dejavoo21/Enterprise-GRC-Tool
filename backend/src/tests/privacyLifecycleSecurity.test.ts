@@ -267,6 +267,37 @@ test('discovery intake registers scope without claiming an automated scan', () =
   assert.match(modal, /does not scan the repository or infer PII locations/);
 });
 
+test('privacy lineage intake is accessible and records only reviewed flow context', () => {
+  const api = read('../frontend/src/lib/api.ts');
+  const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
+  const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
+  assert.match(api, /createDataLineageEntry[\s\S]*apiCall[\s\S]*\/privacy\/lineage/);
+  assert.match(page, /setRegisterEntry\('lineage'\)/);
+  assert.match(page, /Record Lineage/);
+  assert.match(page, /onLineage=\{addLineage\}/);
+  for (const field of ['lineageName', 'source', 'transformation', 'processing', 'storage', 'sharing', 'retention', 'disposal']) {
+    assert.match(modal, new RegExp(`'${field}'`));
+  }
+  assert.match(modal, /Record reviewed lineage facts only/);
+  assert.match(modal, /does not discover, monitor, or infer data movement/);
+});
+
+test('privacy quality intake submits bounded dimensions without a caller score', () => {
+  const api = read('../frontend/src/lib/api.ts');
+  const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
+  const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
+  assert.match(api, /createDataQualityEntry[\s\S]*apiCall[\s\S]*\/privacy\/quality/);
+  assert.match(page, /setRegisterEntry\('quality'\)/);
+  assert.match(page, /Record Quality Assessment/);
+  assert.match(page, /onQuality=\{addQuality\}/);
+  assert.match(modal, /type="number" min="0" max="100" step="1"/);
+  assert.match(modal, /Every quality dimension must be a number from 0 to 100/);
+  const qualitySubmission = modal.slice(modal.indexOf("kind === 'quality') await onQuality"), modal.indexOf("kind === 'audit') await onAudit"));
+  assert.doesNotMatch(qualitySubmission, /qualityScore/);
+  assert.match(modal, /server calculates the aggregate score/);
+  assert.match(modal, /planned assessment does not prove remediation completion/);
+});
+
 test('privacy entry dialogs prevent dismissal while saving and use responsive DPIA fields', async () => {
   const registerModal = await read('../frontend/src/components/PrivacyRegisterModal.tsx');
   const dpiaModal = await read('../frontend/src/components/PrivacyDpiaModal.tsx');

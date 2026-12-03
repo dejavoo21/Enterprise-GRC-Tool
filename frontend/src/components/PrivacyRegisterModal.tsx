@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import { theme } from '../theme';
-import type { ConsentRecord, DataDiscoveryRecord, DataGovernanceRecord, DataInventoryRecord, DataTransferRecord, DsarRecord, DsarRequestType, PrivacyAuditRecord, PrivacyBreachRecord, PrivacyClassification, PrivacyRiskRecord, PrivacySeverity, RetentionRecord, RopaRecord, ThirdPartyPrivacyRecord } from '../types/privacy';
+import type { ConsentRecord, DataDiscoveryRecord, DataGovernanceRecord, DataInventoryRecord, DataLineageRecord, DataQualityRecord, DataTransferRecord, DsarRecord, DsarRequestType, PrivacyAuditRecord, PrivacyBreachRecord, PrivacyClassification, PrivacyRiskRecord, PrivacySeverity, RetentionRecord, RopaRecord, ThirdPartyPrivacyRecord } from '../types/privacy';
 import { Button } from './Button';
 import { Modal } from './Modal';
 import { PrivacyCanonicalLinkSelector, type PrivacyCanonicalLinkField } from './PrivacyCanonicalLinkSelector';
 
-export type PrivacyRegisterKind = 'inventory' | 'ropa' | 'dsar' | 'breach' | 'retention' | 'transfer' | 'consent' | 'processor' | 'governance' | 'audit' | 'risk' | 'discovery';
+export type PrivacyRegisterKind = 'inventory' | 'ropa' | 'dsar' | 'breach' | 'retention' | 'transfer' | 'consent' | 'processor' | 'governance' | 'lineage' | 'quality' | 'audit' | 'risk' | 'discovery';
 
 const inputStyle: React.CSSProperties = { width: '100%', padding: theme.spacing[2], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md, font: 'inherit' };
 const labelStyle: React.CSSProperties = { display: 'grid', gap: theme.spacing[1], fontSize: theme.typography.sizes.sm, color: theme.colors.text.main };
@@ -21,11 +21,13 @@ const emptyTransfer = { transferName: '', transferType: 'cross_border' as DataTr
 const emptyConsent = { consentType: '', purpose: '', dataSubject: '', collectionMethod: '', dateCollected: '', expirationDate: '', evidence: '' };
 const emptyProcessor = { vendorName: '', role: 'processor' as ThirdPartyPrivacyRecord['role'], dataTransferRisk: 'medium' as PrivacySeverity };
 const emptyGovernance = { dataDomain: '', dataOwner: '', dataSteward: '', dataCustodian: '', lifecycleStage: '', glossaryTerm: '' };
+const emptyLineage = { lineageName: '', source: '', transformation: '', processing: '', storage: '', sharing: '', retention: '', disposal: '' };
+const emptyQuality = { datasetName: '', completeness: 0, accuracy: 0, consistency: 0, timeliness: 0, validity: 0, uniqueness: 0, remediationAction: '' };
 const emptyAudit = { auditName: '', auditType: 'privacy' as PrivacyAuditRecord['auditType'], owner: '', dueDate: '' };
 const emptyRisk = { title: '', category: 'unauthorized_access' as PrivacyRiskRecord['category'], severity: 'medium' as PrivacySeverity, owner: '', mitigation: '' };
 const emptyDiscovery = { repositoryName: '', repositoryType: 'application' as DataDiscoveryRecord['repositoryType'], owner: '' };
 
-export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsar, onBreach, onRetention, onTransfer, onConsent, onProcessor, onGovernance, onAudit, onRisk, onDiscovery }: {
+export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsar, onBreach, onRetention, onTransfer, onConsent, onProcessor, onGovernance, onLineage, onQuality, onAudit, onRisk, onDiscovery }: {
   kind: PrivacyRegisterKind | null;
   onClose: () => void;
   onInventory: (draft: Partial<DataInventoryRecord>) => Promise<void>;
@@ -37,6 +39,8 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
   onConsent: (draft: Partial<ConsentRecord>) => Promise<void>;
   onProcessor: (draft: Partial<ThirdPartyPrivacyRecord>) => Promise<void>;
   onGovernance: (draft: Partial<DataGovernanceRecord>) => Promise<void>;
+  onLineage: (draft: Partial<DataLineageRecord>) => Promise<void>;
+  onQuality: (draft: Partial<DataQualityRecord>) => Promise<void>;
   onAudit: (draft: Partial<PrivacyAuditRecord>) => Promise<void>;
   onRisk: (draft: Partial<PrivacyRiskRecord>) => Promise<void>;
   onDiscovery: (draft: Partial<DataDiscoveryRecord>) => Promise<void>;
@@ -50,6 +54,8 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
   const [consent, setConsent] = useState(emptyConsent);
   const [processor, setProcessor] = useState(emptyProcessor);
   const [governance, setGovernance] = useState(emptyGovernance);
+  const [lineage, setLineage] = useState(emptyLineage);
+  const [quality, setQuality] = useState(emptyQuality);
   const [audit, setAudit] = useState(emptyAudit);
   const [risk, setRisk] = useState(emptyRisk);
   const [discovery, setDiscovery] = useState(emptyDiscovery);
@@ -111,6 +117,21 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
         setError('Data domain, owner, steward, custodian, lifecycle stage, and glossary term are required.');
         return;
       }
+    } else if (kind === 'lineage') {
+      if (!Object.values(lineage).every((value) => value.trim())) {
+        setError('Lineage name, source, transformation, processing, storage, sharing, retention, and disposal are required.');
+        return;
+      }
+    } else if (kind === 'quality') {
+      if (![quality.datasetName, quality.remediationAction].every((value) => value.trim())) {
+        setError('Dataset name and remediation action are required.');
+        return;
+      }
+      const dimensions = [quality.completeness, quality.accuracy, quality.consistency, quality.timeliness, quality.validity, quality.uniqueness];
+      if (dimensions.some((value) => !Number.isFinite(value) || value < 0 || value > 100)) {
+        setError('Every quality dimension must be a number from 0 to 100.');
+        return;
+      }
     } else if (kind === 'audit') {
       if (![audit.auditName, audit.auditType, audit.owner, audit.dueDate].every((value) => value.trim())) {
         setError('Audit name, type, owner, and due date are required.');
@@ -139,6 +160,8 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
       else if (kind === 'consent') await onConsent({ consentType: consent.consentType.trim(), purpose: consent.purpose.trim(), dataSubject: consent.dataSubject.trim(), collectionMethod: consent.collectionMethod.trim(), dateCollected: new Date(consent.dateCollected).toISOString(), expirationDate: consent.expirationDate ? new Date(consent.expirationDate).toISOString() : null, status: 'granted', evidence: consent.evidence.trim(), consentHistory: [] });
       else if (kind === 'processor') await onProcessor({ vendorName: processor.vendorName.trim(), role: processor.role, dataTransferRisk: processor.dataTransferRisk, privacyAssessmentStatus: 'planned', dpaStatus: 'watch', complianceRating: 0, privacyIncidentCount: 0, contractClauses: [] });
       else if (kind === 'governance') await onGovernance({ ...governance, dataDomain: governance.dataDomain.trim(), dataOwner: governance.dataOwner.trim(), dataSteward: governance.dataSteward.trim(), dataCustodian: governance.dataCustodian.trim(), lifecycleStage: governance.lifecycleStage.trim(), glossaryTerm: governance.glossaryTerm.trim(), dataQualityScore: 0, status: 'planned' });
+      else if (kind === 'lineage') await onLineage(Object.fromEntries(Object.entries(lineage).map(([key, value]) => [key, value.trim()])) as Partial<DataLineageRecord>);
+      else if (kind === 'quality') await onQuality({ ...quality, datasetName: quality.datasetName.trim(), remediationAction: quality.remediationAction.trim(), status: 'planned' });
       else if (kind === 'audit') await onAudit({ auditName: audit.auditName.trim(), auditType: audit.auditType, owner: audit.owner.trim(), dueDate: new Date(audit.dueDate).toISOString(), status: 'planned', findingsCount: 0, recommendationsCount: 0 });
       else if (kind === 'risk') await onRisk({ title: risk.title.trim(), category: risk.category, severity: risk.severity, owner: risk.owner.trim(), mitigation: risk.mitigation.trim(), status: 'identified', riskScore: 0, linkedEnterpriseRiskId: null });
       else await onDiscovery({ repositoryName: discovery.repositoryName.trim(), repositoryType: discovery.repositoryType, owner: discovery.owner.trim(), piiLocations: [], sensitiveDataLocations: [], dataFlowMapping: [], status: 'planned' });
@@ -151,6 +174,8 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
       setConsent(emptyConsent);
       setProcessor(emptyProcessor);
       setGovernance(emptyGovernance);
+      setLineage(emptyLineage);
+      setQuality(emptyQuality);
       setAudit(emptyAudit);
       setRisk(emptyRisk);
       setDiscovery(emptyDiscovery);
@@ -160,7 +185,7 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
     } finally { submitLock.current = false; setSaving(false); }
   };
 
-  return <Modal accessibleDialog isOpen={kind !== null} onClose={requestClose} title={kind === 'ropa' ? 'Add processing activity' : kind === 'dsar' ? 'Open data subject request' : kind === 'breach' ? 'Log privacy breach' : kind === 'retention' ? 'Add retention schedule' : kind === 'transfer' ? 'Register data transfer' : kind === 'consent' ? 'Register consent record' : kind === 'processor' ? 'Register privacy processor' : kind === 'governance' ? 'Register data governance ownership' : kind === 'audit' ? 'Plan privacy audit' : kind === 'risk' ? 'Identify privacy risk' : kind === 'discovery' ? 'Register discovery scope' : 'Add data inventory record'} width="780px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? 'Saving...' : 'Save record'}</Button></>}>
+  return <Modal accessibleDialog isOpen={kind !== null} onClose={requestClose} title={kind === 'ropa' ? 'Add processing activity' : kind === 'dsar' ? 'Open data subject request' : kind === 'breach' ? 'Log privacy breach' : kind === 'retention' ? 'Add retention schedule' : kind === 'transfer' ? 'Register data transfer' : kind === 'consent' ? 'Register consent record' : kind === 'processor' ? 'Register privacy processor' : kind === 'governance' ? 'Register data governance ownership' : kind === 'lineage' ? 'Record data lineage' : kind === 'quality' ? 'Record data quality assessment' : kind === 'audit' ? 'Plan privacy audit' : kind === 'risk' ? 'Identify privacy risk' : kind === 'discovery' ? 'Register discovery scope' : 'Add data inventory record'} width="780px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? 'Saving...' : 'Save record'}</Button></>}>
     <fieldset disabled={saving} aria-busy={saving} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
       {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
       {kind === 'inventory' ? <>
@@ -266,6 +291,18 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
           <label style={labelStyle}>Glossary term<input style={inputStyle} value={governance.glossaryTerm} onChange={(event) => setGovernance({ ...governance, glossaryTerm: event.target.value })} /></label>
         </div>
         <div style={{ padding: theme.spacing[3], background: theme.colors.surfaceHover, borderRadius: theme.borderRadius.md, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>This records assigned governance ownership in planned status. Data quality remains unscored until measured through an approved assessment.</div>
+      </> : kind === 'lineage' ? <>
+        <div style={gridStyle}>
+          {(['lineageName', 'source', 'transformation', 'processing', 'storage', 'sharing', 'retention', 'disposal'] as const).map((field) => <label key={field} style={labelStyle}>{field.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}<input required style={inputStyle} value={lineage[field]} onChange={(event) => setLineage({ ...lineage, [field]: event.target.value })} /></label>)}
+        </div>
+        <div style={{ padding: theme.spacing[3], background: theme.colors.surfaceHover, borderRadius: theme.borderRadius.md, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>Record reviewed lineage facts only. This does not discover, monitor, or infer data movement.</div>
+      </> : kind === 'quality' ? <>
+        <label style={labelStyle}>Dataset name<input required style={inputStyle} value={quality.datasetName} onChange={(event) => setQuality({ ...quality, datasetName: event.target.value })} /></label>
+        <div style={gridStyle}>
+          {(['completeness', 'accuracy', 'consistency', 'timeliness', 'validity', 'uniqueness'] as const).map((field) => <label key={field} style={labelStyle}>{field}<input required type="number" min="0" max="100" step="1" style={inputStyle} value={quality[field]} onChange={(event) => setQuality({ ...quality, [field]: Number(event.target.value) })} /></label>)}
+        </div>
+        <label style={labelStyle}>Remediation action<textarea required rows={3} style={inputStyle} value={quality.remediationAction} onChange={(event) => setQuality({ ...quality, remediationAction: event.target.value })} /></label>
+        <div style={{ padding: theme.spacing[3], background: theme.colors.surfaceHover, borderRadius: theme.borderRadius.md, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>The server calculates the aggregate score from the six recorded dimensions. A planned assessment does not prove remediation completion.</div>
       </> : kind === 'audit' ? <>
         <div style={gridStyle}>
           <label style={labelStyle}>Audit name<input style={inputStyle} value={audit.auditName} onChange={(event) => setAudit({ ...audit, auditName: event.target.value })} /></label>
