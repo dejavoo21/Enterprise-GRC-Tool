@@ -226,3 +226,18 @@ test('records governance indexes workspace-scoped risks without fabricating clas
   assert.match(migration, /CHECK \(record_type IN \('governance_document', 'evidence', 'risk'\)\)/);
   assert.match(migration, /CHECK \(source_type IN \('governance_document', 'evidence', 'risk'\)\)/);
 });
+
+test('records governance activity focuses only the active workspace', () => {
+  const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/RecordsGovernance.tsx'), 'utf8');
+  const resolver = readFileSync(resolve(process.cwd(), '../frontend/src/lib/activityTarget.ts'), 'utf8');
+  assert.match(resolver, /targetType === 'records_governance'/);
+  assert.match(resolver, /target\('records-governance', 'Open Records Governance', id \? `workspace=\$\{id\}`/);
+  assert.match(page, /requestedWorkspaceId=searchParams\.get\('workspace'\)\|\|''/);
+  assert.match(page, /requestedWorkspaceId===activeWorkspaceId/);
+  assert.match(page, /pageRef\.current\?\.focus\(\)/);
+  assert.match(page, /No information from another workspace was opened/);
+  assert.match(page, /next\.delete\('workspace'\)/);
+  assert.match(page, /async function sync\(\)\{if\(operationLock\.current\)return;clearWorkspaceIntent\(\)/);
+  assert.match(page, /onClick=\{\(\)=>\{clearWorkspaceIntent\(\);setTab\(item\);\}\}/);
+  assert.match(page, /onClick=\{\(\)=>\{clearWorkspaceIntent\(\);setSelected\(item\);\}\}/);
+});
