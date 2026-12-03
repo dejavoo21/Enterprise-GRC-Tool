@@ -62,7 +62,12 @@ test('control, governance document, and training links are owned by a schema-onl
   assert.match(links, /CREATE TABLE IF NOT EXISTS control_governance_documents/i);
   assert.match(links, /CREATE TABLE IF NOT EXISTS control_training_courses/i);
   assert.match(links, /CREATE TABLE IF NOT EXISTS governance_document_training_courses/i);
-  assert.match(links, /control_id TEXT NOT NULL REFERENCES controls\(id\)/i);
+  assert.match(links, /uq_governance_documents_id_workspace[\s\S]*governance_documents \(id, workspace_id\)/i);
+  assert.equal((links.match(/FOREIGN KEY \(control_id, workspace_id\)/gi) ?? []).length, 2);
+  assert.equal((links.match(/FOREIGN KEY \(document_id, workspace_id\)/gi) ?? []).length, 2);
+  assert.match(links, /REFERENCES controls\(id, workspace_id\)/i);
+  assert.match(links, /REFERENCES governance_documents\(id, workspace_id\)/i);
+  assert.match(links, /course_id TEXT NOT NULL REFERENCES training_courses\(id\)/i);
   assert.doesNotMatch(links, /INSERT\s+INTO/i);
   assert.doesNotMatch(links, /ws-001/i);
 });
