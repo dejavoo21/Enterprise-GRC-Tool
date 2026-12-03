@@ -898,36 +898,14 @@ router.post('/contracts/:id/transition', requirePermission('Vendors', 'edit'), a
   } catch(error){res.status(409).json({data:null,error:{code:'CONTRACT_TRANSITION_FAILED',message:error instanceof Error?error.message:'Unable to change contract status.'}});}
 });
 
-router.delete('/contracts/:id', requireRole(ROLES.ADMIN_LIKE), async (req, res) => {
-  try {
-    const workspaceId = getAuthenticatedWorkspaceId(req);
-    const deleted = await tprmRepo.transitionContract(workspaceId, req.params.id, 'archived', req.authUser!.userId, 'Archived through legacy delete endpoint');
-
-    if (!deleted) {
-      res.status(404).json({
-        data: null,
-        error: { code: 'NOT_FOUND', message: 'Contract not found' },
-      });
-      return;
-    }
-
-    await logActivity(buildLogInputFromRequest(req, {
-      entityType: 'vendor_contract',
-      entityId: req.params.id,
-      action: 'delete',
-      summary: `Deleted contract`,
-    }));
-
-    res.json({ data: deleted, error: null });
-  } catch (error) {
-    res.status(500).json({
-      data: null,
-      error: {
-        code: 'DELETE_CONTRACT_ERROR',
-        message: error instanceof Error ? error.message : 'Failed to delete contract',
-      },
-    });
-  }
+router.delete('/contracts/:id', requireRole(ROLES.ADMIN_LIKE), (_req, res) => {
+  res.status(409).json({
+    data: null,
+    error: {
+      code: 'CONTRACT_DELETE_PROHIBITED',
+      message: 'Contracts preserve their lifecycle history and must be archived through the reviewed lifecycle workflow.',
+    },
+  });
 });
 
 // ============================================

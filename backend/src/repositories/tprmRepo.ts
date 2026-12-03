@@ -1180,14 +1180,6 @@ export async function updateContract(
   return rowToContract(result.rows[0]);
 }
 
-export async function deleteContract(workspaceId: string, id: string): Promise<boolean> {
-  const result = await query(
-    'DELETE FROM vendor_contracts WHERE id = $1 AND workspace_id = $2',
-    [id, workspaceId]
-  );
-  return result.rowCount ? result.rowCount > 0 : false;
-}
-
 export async function transitionAssessment(workspaceId: string, id: string, nextStatus: SupplierAssessmentStatus, actorId: string, reason?: string) {
   const reasonError = validateSupplierLifecycleReason(reason);
   if (reasonError) throw new Error(reasonError);

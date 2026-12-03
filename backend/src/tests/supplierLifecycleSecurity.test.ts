@@ -28,7 +28,7 @@ test('contracts persist their creator and enforce independent approval', () => {
 test('contract owners must belong to the authenticated workspace', () => {
   const repository = source('repositories/tprmRepo.ts');
   const create = repository.slice(repository.indexOf('export async function createContract'), repository.indexOf('export async function updateContract'));
-  const update = repository.slice(repository.indexOf('export async function updateContract'), repository.indexOf('export async function deleteContract'));
+  const update = repository.slice(repository.indexOf('export async function updateContract'), repository.indexOf('export async function transitionAssessment'));
   assert.match(create, /\(\$14::uuid IS NULL OR EXISTS \(SELECT 1 FROM workspace_user_memberships WHERE workspace_id=\$2 AND user_id=\$14::uuid\)\)/);
   assert.match(create, /Supplier or contract owner is unavailable in this workspace/);
   assert.match(update, /if \(key === 'ownerId'\) memberParams\.push\(paramCount\)/);
@@ -37,7 +37,7 @@ test('contract owners must belong to the authenticated workspace', () => {
 
 test('contract date updates preserve chronology and derived notice dates', () => {
   const repository = source('repositories/tprmRepo.ts');
-  const update = repository.slice(repository.indexOf('export async function updateContract'), repository.indexOf('export async function deleteContract'));
+  const update = repository.slice(repository.indexOf('export async function updateContract'), repository.indexOf('export async function transitionAssessment'));
   assert.match(update, /effectiveDateParam \? `\$\$\{effectiveDateParam\}::date` : 'effective_date'/);
   assert.match(update, /expirationDateParam \? `\$\$\{expirationDateParam\}::date` : 'expiration_date'/);
   assert.match(update, /effectiveDate} <= \$\{expirationDate}/);
@@ -55,6 +55,18 @@ test('contract input failures are returned as bounded client errors', () => {
     assert.match(route, /res\.status\(validationError \? 400 : 500\)/);
     assert.match(route, /code: validationError \? 'VALIDATION_ERROR'/);
   }
+});
+
+test('contracts cannot bypass reviewed archival through legacy deletion', () => {
+  const repository = source('repositories/tprmRepo.ts');
+  const routes = source('routes/tprm.ts');
+  assert.doesNotMatch(repository, /export async function deleteContract/);
+  const deletion = routes.slice(routes.indexOf("router.delete('/contracts/:id'"), routes.indexOf('// Vendor Incidents'));
+  assert.match(deletion, /requireRole\(ROLES\.ADMIN_LIKE\)/);
+  assert.match(deletion, /res\.status\(409\)/);
+  assert.match(deletion, /CONTRACT_DELETE_PROHIBITED/);
+  assert.match(deletion, /archived through the reviewed lifecycle workflow/);
+  assert.doesNotMatch(deletion, /transitionContract|Archived through legacy delete endpoint|logActivity/);
 });
 
 test('assessment input validation is enforced before persistence and returned as a client error', () => {
@@ -130,7 +142,7 @@ test('generic supplier mutations cannot bypass lifecycle transition controls', (
   );
   const contractUpdate = tprmRepository.slice(
     tprmRepository.indexOf('export async function updateContract'),
-    tprmRepository.indexOf('export async function deleteContract'),
+    tprmRepository.indexOf('export async function transitionAssessment'),
   );
 
   assert.match(vendorsRepository, /input\.status !== 'onboarding'/);
