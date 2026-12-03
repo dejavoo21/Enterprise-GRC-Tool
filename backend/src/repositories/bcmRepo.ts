@@ -235,6 +235,7 @@ function mapReport(row: AnyRow): BcmReportRecord {
     generatedBy: String(row.generated_by),
     summary: asArray(row.summary),
     generatedAt: toIso(row.generated_at)!,
+    governanceSource: 'bcm_snapshot',
   };
 }
 

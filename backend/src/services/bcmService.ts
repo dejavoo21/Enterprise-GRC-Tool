@@ -2,6 +2,7 @@ import * as bcmRepo from '../repositories/bcmRepo.js';
 import { recordActivity, type RecordActivityInput } from './activityLedger/activityLedger.js';
 import { assertWorkspaceLinks, type WorkspaceLinks } from './workspaceLinkValidation.js';
 import { assertCorrectiveActionTransition, assertIndependentCorrectiveClosure, assertIndependentRecoveryPlanApproval, assertRecoveryPlanSubmission } from './bcmLifecycleRules.js';
+import { generateBusinessContinuityReport, listBusinessContinuityReports } from './reportingCenterService.js';
 import type {
   BcmReportRecord,
   BcmReportType,
@@ -65,7 +66,7 @@ async function logBcmActivity(workspaceId: string, entry: Omit<RecordActivityInp
 }
 
 export async function getBusinessContinuityState(workspaceId: string): Promise<BusinessContinuityState> {
-  const [summary, biaProcesses, criticalServices, recoveryPlans, exercises, correctiveActions, crisisEvents, dependencies, resilienceScenarios, complianceMappings, reports] = await Promise.all([
+  const [summary, biaProcesses, criticalServices, recoveryPlans, exercises, correctiveActions, crisisEvents, dependencies, resilienceScenarios, complianceMappings, reportSources] = await Promise.all([
     bcmRepo.getBcmSummary(workspaceId),
     bcmRepo.listBiaProcesses(workspaceId),
     bcmRepo.listCriticalServices(workspaceId),
@@ -76,8 +77,24 @@ export async function getBusinessContinuityState(workspaceId: string): Promise<B
     bcmRepo.listDependencies(workspaceId),
     bcmRepo.listResilienceScenarios(workspaceId),
     bcmRepo.listComplianceMappings(workspaceId),
-    bcmRepo.listReports(workspaceId),
+    Promise.all([bcmRepo.listReports(workspaceId), listBusinessContinuityReports(workspaceId)]),
   ]);
+
+  const [legacyReports, governedReports] = reportSources;
+  const reports: BcmReportRecord[] = [
+    ...governedReports.map((report) => ({
+      id: report.id,
+      workspaceId: report.workspaceId,
+      reportType: report.bcmReportType,
+      title: report.title,
+      status: report.status,
+      generatedBy: report.generatedByName,
+      summary: report.content.sections.flatMap((section) => section.bullets),
+      generatedAt: report.createdAt,
+      governanceSource: 'reporting_center' as const,
+    })),
+    ...legacyReports,
+  ].sort((left, right) => right.generatedAt.localeCompare(left.generatedAt));
 
   return {
     summary,
@@ -365,30 +382,25 @@ export async function generateBcmReport(workspaceId: string, reportType: BcmRepo
     board_bcm_pack: 'Board BCM Pack',
   };
 
-  const report = await bcmRepo.createBcmReport(workspaceId, {
+  const summary = buildReportSummary(reportType, state);
+  const report = await generateBusinessContinuityReport({
+    workspaceId,
     reportType,
     title: `${titleMap[reportType]} - ${new Date().toLocaleDateString('en-GB')}`,
-    status: 'generated',
-    generatedBy: actor.actorName,
-    summary: buildReportSummary(reportType, state),
-    generatedAt: new Date().toISOString(),
-  });
-
-  await logBcmActivity(workspaceId, {
+    summary,
     actorUserId: actor.actorUserId,
     actorName: actor.actorName,
     actorRole: actor.actorRole,
-    ipAddress: actor.ipAddress,
-    userAgent: actor.userAgent,
-    device: actor.device,
-    action: 'bcm_report_generated',
-    targetType: 'bcm_report',
-    targetId: report.id,
-    targetName: report.title,
-    newValue: { reportType, summaryLines: report.summary.length },
-    severity: reportType === 'board_bcm_pack' ? 'high' : 'medium',
-    notes: `Generated ${report.title}`,
   });
-
-  return report;
+  return {
+    id: report.id,
+    workspaceId: report.workspaceId,
+    reportType,
+    title: report.title,
+    status: report.status,
+    generatedBy: report.generatedByName,
+    summary,
+    generatedAt: report.createdAt,
+    governanceSource: 'reporting_center',
+  };
 }

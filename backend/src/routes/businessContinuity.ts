@@ -195,7 +195,7 @@ router.post('/resilience-scenarios', requirePermission('Resilience', 'edit'), as
   }
 });
 
-router.post('/reports/:reportType', requirePermission('Resilience', 'export'), async (req, res) => {
+router.post('/reports/:reportType', requirePermission('Resilience', 'export'), requirePermission('Reports', 'export'), async (req, res) => {
   try {
     const allowedReports: BcmReportType[] = ['business_continuity_report','recovery_readiness_report','dora_report','operational_resilience_report','executive_bcm_summary','board_bcm_pack'];
     if (!allowedReports.includes(req.params.reportType as BcmReportType)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported BCM report type.' } });

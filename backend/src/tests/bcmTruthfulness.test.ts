@@ -177,3 +177,20 @@ test('Business Continuity layouts reflow and board reporting exposes its operati
   assert.match(page, /working === 'report-board' \? 'Generating\.\.\.' : 'Generate Board BCM Pack'/);
   assert.match(page, /disabled=\{Boolean\(working\)\} onClick=\{\(\) => void handleAction\('report-board'/);
 });
+
+test('BCM reports use canonical Reporting Center governance', () => {
+  const routes = read('src/routes/businessContinuity.ts');
+  const service = read('src/services/bcmService.ts');
+  const reporting = read('src/services/reportingCenterService.ts');
+  const page = read('../frontend/src/pages/BusinessContinuity.tsx');
+
+  assert.match(routes, /requirePermission\('Resilience', 'export'\), requirePermission\('Reports', 'export'\)/);
+  assert.match(service, /generateBusinessContinuityReport/);
+  assert.match(service, /listBusinessContinuityReports/);
+  assert.doesNotMatch(service.slice(service.indexOf('export async function generateBcmReport')), /bcmRepo\.createBcmReport/);
+  assert.match(reporting, /scopeValue: `\$\{BCM_REPORT_SCOPE_PREFIX\}\$\{input\.reportType\}`/);
+  assert.match(reporting, /status: 'generated'/);
+  assert.match(reporting, /independent Reporting Center review/);
+  assert.match(page, /Open Reporting Center/);
+  assert.match(page, /Legacy BCM snapshots remain visible for history/);
+});

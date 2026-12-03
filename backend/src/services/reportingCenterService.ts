@@ -36,6 +36,7 @@ import type {
   AttestationDecision,
   RecipientType,
 } from '../types/reportingCenter.js';
+import type { BcmReportType } from '../types/resilience.js';
 
 type ReportContext = Awaited<ReturnType<typeof buildReportContext>>;
 
@@ -424,6 +425,74 @@ export async function generateReportingCenterReport(input: {
   });
 
   return report;
+}
+
+const BCM_REPORT_SCOPE_PREFIX = 'Business Continuity / ';
+
+export async function generateBusinessContinuityReport(input: {
+  workspaceId: string;
+  reportType: BcmReportType;
+  title: string;
+  summary: string[];
+  actorUserId?: string | null;
+  actorName: string;
+  actorRole?: string | null;
+}): Promise<GeneratedReportRecord> {
+  await ensureTemplates(input.workspaceId);
+  const templates = await listTemplates(input.workspaceId);
+  const templateKey = input.reportType === 'board_bcm_pack' ? 'board_pack' : 'executive_pack';
+  const template = templates.find((item) => item.templateKey === templateKey);
+  if (!template) throw new Error('Governed Reporting Center template is unavailable');
+
+  const report = await createGeneratedReport({
+    workspaceId: input.workspaceId,
+    templateId: template.id,
+    templateKey: template.templateKey,
+    reportType: template.category,
+    title: input.title,
+    classification: template.classification,
+    version: template.version,
+    authorName: input.actorName,
+    format: template.defaultFormat,
+    scopeType: 'workspace',
+    scopeValue: `${BCM_REPORT_SCOPE_PREFIX}${input.reportType}`,
+    status: 'generated',
+    generatedByUserId: input.actorUserId,
+    generatedByName: input.actorName,
+    content: {
+      metrics: [],
+      sections: [{ key: 'executive_summary', heading: 'Business Continuity Summary', bullets: input.summary }],
+    },
+  });
+
+  await recordActivity({
+    workspaceId: input.workspaceId,
+    actorUserId: input.actorUserId,
+    actorName: input.actorName,
+    actorRole: input.actorRole,
+    action: 'bcm_report_generated',
+    category: 'report',
+    targetType: 'executive_report',
+    targetId: report.id,
+    targetName: report.title,
+    newValue: { reportType: input.reportType, templateKey: report.templateKey, summaryLines: input.summary.length },
+    outcome: 'success',
+    severity: input.reportType === 'board_bcm_pack' ? 'high' : 'medium',
+    source: 'backend',
+    notes: 'Generated a Business Continuity snapshot for independent Reporting Center review.',
+  });
+
+  return report;
+}
+
+export async function listBusinessContinuityReports(workspaceId: string): Promise<Array<GeneratedReportRecord & { bcmReportType: BcmReportType }>> {
+  const reports = await listGeneratedReports(workspaceId);
+  const allowed: BcmReportType[] = ['business_continuity_report', 'recovery_readiness_report', 'dora_report', 'operational_resilience_report', 'executive_bcm_summary', 'board_bcm_pack'];
+  return reports.flatMap((report) => {
+    if (!report.scopeValue.startsWith(BCM_REPORT_SCOPE_PREFIX)) return [];
+    const reportType = report.scopeValue.slice(BCM_REPORT_SCOPE_PREFIX.length) as BcmReportType;
+    return allowed.includes(reportType) ? [{ ...report, bcmReportType: reportType }] : [];
+  });
 }
 
 export async function generateGroupGovernanceReport(input: {

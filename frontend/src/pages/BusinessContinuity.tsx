@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ActivityFeed,
   BcmEntryModal,
@@ -87,6 +87,7 @@ function formatPercent(value: number | null) {
 
 export function BusinessContinuity() {
   const { currentWorkspace } = useWorkspace();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const pageRef = useRef<HTMLDivElement | null>(null);
   const [state, setState] = useState<BusinessContinuityState | null>(null);
@@ -647,9 +648,15 @@ export function BusinessContinuity() {
 
             <PageSectionCard
               title="BCM Reporting"
-              subtitle="Generate continuity reporting packs for executive, board, resilience, and DORA oversight."
+              subtitle="Generate governed continuity snapshots for independent review in the Reporting Center."
               action={<Badge variant="default" size="sm">{state.reports.length} reports</Badge>}
             >
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], alignItems: 'center', flexWrap: 'wrap', marginBottom: theme.spacing[3] }}>
+                <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
+                  New reports remain generated and cannot be distributed until independently approved in Reporting Center. Legacy BCM snapshots remain visible for history.
+                </div>
+                <Button variant="secondary" onClick={() => navigate('/reports')}>Open Reporting Center</Button>
+              </div>
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', marginBottom: theme.spacing[3] }}>
                 <Button variant="outline" onClick={() => void handleAction('rpt-bcm', () => generateReport('business_continuity_report'))}>Business Continuity Report</Button>
                 <Button variant="outline" onClick={() => void handleAction('rpt-ready', () => generateReport('recovery_readiness_report'))}>Recovery Readiness</Button>
@@ -664,7 +671,7 @@ export function BusinessContinuity() {
                       <Badge variant={statusVariant(report.status)} size="sm">{report.status}</Badge>
                     </div>
                     <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
-                      {report.reportType.replace(/_/g, ' ')} · {report.generatedBy} · {formatDate(report.generatedAt)}
+                      {report.reportType.replace(/_/g, ' ')} · {report.generatedBy} · {formatDate(report.generatedAt)} · {report.governanceSource === 'reporting_center' ? 'Reporting Center' : 'Legacy BCM snapshot'}
                     </div>
                     <div style={{ marginTop: theme.spacing[2], display: 'grid', gap: theme.spacing[1] }}>
                       {report.summary.slice(0, 4).map((line) => (

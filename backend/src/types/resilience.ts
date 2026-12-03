@@ -227,10 +227,11 @@ export interface BcmReportRecord {
   workspaceId: string;
   reportType: BcmReportType;
   title: string;
-  status: 'generated' | 'approved' | 'distributed';
+  status: 'draft' | 'generated' | 'approved' | 'rejected' | 'distributed';
   generatedBy: string;
   summary: string[];
   generatedAt: string;
+  governanceSource: 'bcm_snapshot' | 'reporting_center';
 }
 
 export interface BusinessContinuitySummary {
