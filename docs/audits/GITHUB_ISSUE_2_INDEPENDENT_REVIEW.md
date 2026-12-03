@@ -1,5 +1,15 @@
 # GitHub Issue #2 Independent Review
 
+## Exact-Candidate Publication And Migration 68 Follow-Up — 3 December 2026
+
+The previously recorded exact-candidate publication gap is closed for published review SHA `1bc2d4be996b172afeaf09751348dcb24e774f87`. The remote branch was verified at that SHA, and manually dispatched hosted workflow run `47075257215` passed frontend production build/ESLint plus backend TypeScript build, all 68 migration checksums/order and the configured server-free test job.
+
+Subsequent local-only commits `83ff329` and `22206a9` strengthen unexecuted migration `20261202-control-governance-training-links`. Control and Governance Document endpoints now use same-workspace composite foreign keys. Named checks and composite foreign keys are also idempotently added when a link table already exists from the retired runtime schema owner, causing incompatible legacy rows to fail migration validation rather than leaving weaker constraints active. The intentional shared Training Course model remains unchanged: globally unique courses may have `workspace_id IS NULL`, while repository writes accept only a same-workspace or global course.
+
+Local candidate `10d9d2b3f8551f0619cb574421fbd0f262bafa73` passes backend TypeScript, frontend production build (247 modules), full frontend ESLint, 721 server-free tests with 6 intentional database-dependent skips, all 68 migration checksums/order and whitespace checks. It is not published or hosted-CI covered. No migration was executed.
+
+The promotion decision remains **No-Go**. Independent human review, restore rehearsal, PostgreSQL compatibility/execution of migration 68, authenticated browser/RBAC acceptance and separate `main`/Railway authorization remain outstanding. This follow-up supersedes only stale candidate/CI boundary statements below; it does not convert historical offline evidence into runtime or production acceptance.
+
 ## Policy Rule Governance Follow-Up — 27 November 2026
 
 GitHub Issue #2 was updated through the connected GitHub account with the verified offline Policy Rule correction sequence through application commit `9e544c4` and coordination commit `87c1e14`. The completed local workflow covers independently governed submission, return for revision, activation, rejection, revision, withdrawal, active archival and bounded immutable history. Exact application-tree validation passes: backend and frontend production builds; full frontend ESLint; 554 passed, 3 intentional environment-dependent skips and 0 failures across 117 server-free test files; all 67 ordered migration checksums; and whitespace checks. The four PostgreSQL integration files remain explicitly excluded because no disposable database is authorised.
