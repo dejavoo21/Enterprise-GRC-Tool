@@ -90,6 +90,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   const { role } = useAuth();
   const { workspaceId } = useWorkspace();
   const [state, setState] = useState<RiskIntelligenceState | null>(null);
+  const [stateWorkspaceId, setStateWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isRiskModalOpen, setIsRiskModalOpen] = useState(false);
@@ -156,6 +157,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   const queryRiskStatus = readAllowedFilter(searchParams, 'status', riskStatuses);
   const queryAppetite = searchParams.get('appetite');
   const queryRiskRef = searchParams.get('riskRef');
+  const requestedRiskId = searchParams.get('record') || '';
   const selectedRiskStatus: RiskStatus | 'all' = queryRiskStatus ?? 'all';
   const selectedStatus: RiskToleranceStatus | 'all' = readAllowedFilter(searchParams, 'appetite', toleranceStatuses) ?? 'all';
   const selectedTrend: RiskTrendDirection | 'all' = readAllowedFilter(searchParams, 'trend', trendDirections) ?? 'all';
@@ -188,6 +190,10 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     else next.set('tab', tab);
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+  const clearRequestedRisk = () => {
+    if (!requestedRiskId) return;
+    setSearchParams(current => { const next = new URLSearchParams(current); next.delete('record'); return next; }, { replace: true });
+  };
 
   useEffect(() => {
     const routeSearch = searchParams.get('search') || '';
@@ -220,6 +226,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   const requestSequence = useRef(0);
   const fetchState = useCallback(async (preserveView = false) => {
     const sequence = ++requestSequence.current;
+    const requestedWorkspaceId = workspaceId;
     try {
       if (!preserveView) setLoading(true);
       setError(null);
@@ -230,6 +237,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       ]);
       if (sequence !== requestSequence.current) return;
       setState(nextState);
+      setStateWorkspaceId(requestedWorkspaceId || '');
       setTreatments(nextTreatments);
       setTreatmentSummary(nextSummary);
     } catch (err) {
@@ -237,7 +245,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     } finally {
       if (sequence === requestSequence.current) setLoading(false);
     }
-  }, []);
+  }, [workspaceId]);
 
   useEffect(() => {
     const sequenceRef = requestSequence;
@@ -251,7 +259,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     treatmentMutationGeneration.current += 1;
     treatmentMutationOperation.current += 1;
     treatmentMutationLock.current = false;
-    setState(null); setSelectedRisk(null); setEditingRisk(null); setIsRiskModalOpen(false);
+    setState(null); setStateWorkspaceId(''); setSelectedRisk(null); setEditingRisk(null); setIsRiskModalOpen(false);
     setTreatmentRisk(null); setEditingTreatment(null); setTreatments([]);
     setTreatmentPickerOpen(false); setTreatmentPickerRiskId('');
     setRiskActionTarget(null); setRiskAction(null); setRiskActionRationale('');
@@ -259,6 +267,15 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     fetchState();
     return () => { sequenceRef.current++; };
   }, [fetchState, workspaceId]);
+
+  const requestedRisk = useMemo(() => requestedRiskId && state && stateWorkspaceId === workspaceId ? state.risks.find(risk => risk.id === requestedRiskId) || null : null, [requestedRiskId, state, stateWorkspaceId, workspaceId]);
+  useEffect(() => {
+    if (!requestedRisk || selectedRisk?.id === requestedRisk.id) return;
+    setActiveTabState('register');
+    setSelectedCategory('all'); setSelectedOwner('all'); setSelectedRating('all'); setSelectedCiaImpact('all');
+    setSelectedTreatmentStatus('all'); setSelectedTreatmentStrategy('all'); setSelectedReviewStatus('all'); setSearchQuery('');
+    setSelectedRisk(requestedRisk);
+  }, [requestedRisk, selectedRisk?.id]);
 
   const handleSaveRisk = async (input: CreateRiskInput) => {
     const result = await apiCall<ApiResponse<Risk>>(editingRisk ? `${API_BASE}/risks/${editingRisk.id}` : `${API_BASE}/risks`, {
@@ -309,8 +326,8 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     }
   };
 
-  const handleEditRisk = (risk: RiskIntelligenceRiskSummary) => { setEditingRisk(risk); setSelectedRisk(null); setIsRiskModalOpen(true); };
-  const handleCreateTreatment = (risk: RiskIntelligenceRiskSummary, treatment?: RiskTreatmentPlan) => { setTreatmentProgressFocus(false); setSelectedRisk(null); setTreatmentRisk(risk); setEditingTreatment(treatment || null); setTreatmentError(null); };
+  const handleEditRisk = (risk: RiskIntelligenceRiskSummary) => { clearRequestedRisk(); setEditingRisk(risk); setSelectedRisk(null); setIsRiskModalOpen(true); };
+  const handleCreateTreatment = (risk: RiskIntelligenceRiskSummary, treatment?: RiskTreatmentPlan) => { clearRequestedRisk(); setTreatmentProgressFocus(false); setSelectedRisk(null); setTreatmentRisk(risk); setEditingTreatment(treatment || null); setTreatmentError(null); };
   const handleSaveTreatment = async (input: RiskTreatmentPlanInput) => {
     if (!treatmentRisk || treatmentMutationLock.current) return;
     treatmentMutationLock.current = true;
@@ -581,6 +598,8 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
         </div>
       ) : null}
 
+      {requestedRiskId && stateWorkspaceId === workspaceId && !requestedRisk ? <div className="riskActionFeedback riskActionFeedback-error" role="alert">The requested Risk is not available in this workspace. <Button variant="ghost" size="sm" onClick={clearRequestedRisk}>Return to the register</Button></div> : null}
+
       <nav className="riskSubnav" aria-label="Risk Management sections">
         <div className="riskSubnavScroll" role="tablist" ref={tabListRef}>
           {RISK_WORKSPACE_TABS.map((tab, index) => (
@@ -676,7 +695,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
           setReportType={setReportType}
           onNavigate={setActiveTab}
           onNewRisk={() => { setEditingRisk(null); setIsRiskModalOpen(true); }}
-          onSelectRisk={setSelectedRisk}
+          onSelectRisk={(risk) => { clearRequestedRisk(); setSelectedRisk(risk); }}
           onCreateTreatment={handleCreateTreatment}
           onEditRisk={handleEditRisk}
           treatments={treatments}
@@ -705,7 +724,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       </Modal>
       <RiskTreatmentModal focusProgress={treatmentProgressFocus} key={`${treatmentRisk?.id || 'closed'}-${editingTreatment?.id || 'new'}`} isOpen={Boolean(treatmentRisk)} risk={treatmentRisk} treatment={editingTreatment} saving={saving} error={treatmentError} onClose={()=>{if(treatmentMutationLock.current)return;setTreatmentRisk(null);setEditingTreatment(null);setTreatmentError(null);}} onSubmit={handleSaveTreatment}/>
       {selectedRisk ? (
-        <Modal accessibleDialog isOpen onClose={() => setSelectedRisk(null)} title="Risk Detail" width="720px">
+        <Modal accessibleDialog isOpen onClose={() => { clearRequestedRisk(); setSelectedRisk(null); }} title="Risk Detail" width="720px">
           <div className="rdWorkspace">
             {(() => {
               const impact = workspaceId ? getRiskAssuranceImpact(workspaceId, selectedRisk as unknown as Risk) : null;
@@ -754,7 +773,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
                           : <Badge variant="default" size="sm">CIA impact not set</Badge>}
                       </div>
                     </div>
-                    <Button variant="ghost" onClick={() => setSelectedRisk(null)}>Close</Button>
+                    <Button variant="ghost" onClick={() => { clearRequestedRisk(); setSelectedRisk(null); }}>Close</Button>
                   </div>
 
                   <Card style={{ padding: theme.spacing[4] }}>
