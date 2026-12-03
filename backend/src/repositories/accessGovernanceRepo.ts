@@ -559,6 +559,41 @@ export async function listAccessRequests(workspaceId: string): Promise<AccessReq
   return result.rows.map(mapAccessRequestRow);
 }
 
+export async function getSelfServiceAccessState(workspaceId: string, userId: string): Promise<{
+  currentRoleId: EnterpriseRoleKey | null;
+  roles: Array<{ id: EnterpriseRoleKey; name: string; description: string }>;
+  requests: AccessRequestRecord[];
+}> {
+  const [roleResult, currentRoleResult, requestResult] = await Promise.all([
+    query<{ id: EnterpriseRoleKey; name: string; description: string }>(
+      `SELECT id, name, description
+       FROM governance_roles
+       WHERE workspace_id = $1 AND status = 'active'
+       ORDER BY is_default DESC, name ASC`,
+      [workspaceId],
+    ),
+    query<{ role_id: EnterpriseRoleKey }>(
+      `SELECT role_id
+       FROM governance_users
+       WHERE workspace_id = $1 AND id = $2 AND status = 'active'`,
+      [workspaceId, userId],
+    ),
+    query(
+      `SELECT gar.*, gr.name AS requested_role_name
+       FROM governance_access_requests gar
+       LEFT JOIN governance_roles gr ON gr.workspace_id = gar.workspace_id AND gr.id = gar.requested_role_id
+       WHERE gar.workspace_id = $1 AND gar.requester_user_id = $2
+       ORDER BY gar.request_date DESC`,
+      [workspaceId, userId],
+    ),
+  ]);
+  return {
+    currentRoleId: currentRoleResult.rows[0]?.role_id || null,
+    roles: roleResult.rows,
+    requests: requestResult.rows.map(mapAccessRequestRow),
+  };
+}
+
 export async function createAccessRequest(
   workspaceId: string,
   requester: { userId: string; name: string; email: string },
@@ -574,6 +609,11 @@ export async function createAccessRequest(
       [workspaceId, input.requestedRoleId],
     );
     if (!role.rows[0]) throw new Error('The requested role was not found or is disabled.');
+    const currentRole = await client.query<{ role_id: EnterpriseRoleKey }>(
+      `SELECT role_id FROM governance_users WHERE workspace_id = $1 AND id = $2 AND status = 'active'`,
+      [workspaceId, requester.userId],
+    );
+    if (currentRole.rows[0]?.role_id === input.requestedRoleId) throw new Error('You already hold the requested role.');
     const duplicate = await client.query(
       `SELECT id FROM governance_access_requests
         WHERE workspace_id = $1 AND requester_user_id = $2 AND requested_role_id = $3

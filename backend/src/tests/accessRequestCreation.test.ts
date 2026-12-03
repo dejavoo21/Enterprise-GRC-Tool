@@ -22,6 +22,7 @@ test('access request is session-derived, duplicate-serialized and independently 
   assert.match(route, /email: requester\.email/);
   assert.match(route, /action: 'access_requested'/);
   assert.match(repository, /pg_advisory_xact_lock/);
+  assert.match(repository, /currentRole\.rows\[0\]\?\.role_id === input\.requestedRoleId/);
   assert.match(repository, /status IN \('pending', 'needs_info'\)/);
   assert.match(repository, /governance_roles WHERE workspace_id = \$1 AND id = \$2 AND status = 'active'/);
   assert.match(repository, /await client\.query\('COMMIT'\)/);
@@ -35,4 +36,20 @@ test('Team Access submits into the canonical queue with required-input gating', 
   assert.match(page, /actions\.createAccessRequest\(requestedRoleId, accessReason\)/);
   assert.match(page, /accessReason\.trim\(\)\.length < 10/);
   assert.match(page, /approval remains separate from request submission/);
+});
+
+test('My GRC exposes only session-scoped self-service access state', () => {
+  const route = read('src/routes/adminAccessGovernance.ts');
+  const repository = read('src/repositories/accessGovernanceRepo.ts');
+  const service = read('../frontend/src/services/accessRequests.ts');
+  const component = read('../frontend/src/components/MyAccessRequests.tsx');
+  const workspace = read('../frontend/src/pages/WorkflowManagement.tsx');
+  assert.match(route, /router\.get\('\/access-requests\/self'/);
+  assert.match(route, /getSelfServiceAccessState\(req\.authUser!\.workspaceId, req\.authUser!\.userId\)/);
+  assert.match(repository, /gar\.workspace_id = \$1 AND gar\.requester_user_id = \$2/);
+  assert.match(repository, /governance_roles[\s\S]*workspace_id = \$1 AND status = 'active'/);
+  assert.match(service, /\/api\/v1\/admin\/access-requests\/self/);
+  assert.match(component, /Submission does not grant access/);
+  assert.match(component, /role\.id !== state\.currentRoleId/);
+  assert.match(workspace, /<MyAccessRequests \/>/);
 });

@@ -333,6 +333,16 @@ router.get('/access-requests', requirePermission('Users', 'view'), async (req: R
   }
 });
 
+router.get('/access-requests/self', async (req: Request, res: Response) => {
+  try {
+    const data = await repo.getSelfServiceAccessState(req.authUser!.workspaceId, req.authUser!.userId);
+    return res.json({ data, error: null });
+  } catch (error) {
+    console.error('Self-service access request state error:', error);
+    return res.status(500).json({ data: null, error: { code: 'INTERNAL_ERROR', message: 'Unable to load your access requests' } });
+  }
+});
+
 router.post('/access-requests', async (req: Request, res: Response) => {
   try {
     const validationError = validateAccessRequestCreateInput(req.body);
@@ -358,6 +368,7 @@ router.post('/access-requests', async (req: Request, res: Response) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to create access request';
     if (/open request/i.test(message)) return res.status(409).json({ data: null, error: { code: 'DUPLICATE_REQUEST', message } });
+    if (/already hold/i.test(message)) return res.status(409).json({ data: null, error: { code: 'ROLE_ALREADY_ASSIGNED', message } });
     if (/role was not found|disabled/i.test(message)) return res.status(400).json({ data: null, error: { code: 'INVALID_ROLE', message } });
     console.error('Create access request error:', error);
     return res.status(500).json({ data: null, error: { code: 'INTERNAL_ERROR', message: 'Unable to create access request' } });
