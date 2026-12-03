@@ -50,6 +50,19 @@ const businessContinuityLabels: Record<string, string> = {
   bcm_report: 'Open BCM Report',
 };
 
+const esgLabels: Record<string, string> = {
+  esg_environmental_metric: 'Open Environmental Metric',
+  esg_carbon_record: 'Open Carbon Record',
+  esg_social_metric: 'Open Social Metric',
+  esg_governance_metric: 'Open Governance Metric',
+  esg_risk: 'Open ESG Risk',
+  esg_kpi: 'Open ESG KPI',
+  esg_target: 'Open ESG Target',
+  esg_supplier: 'Open Supplier ESG Review',
+  esg_incident: 'Open ESG Incident',
+  esg_report: 'Open ESG Report',
+};
+
 const target = (routeKey: string, label: string, search?: string): ActivityTarget => ({
   routeKey,
   label,
@@ -77,6 +90,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (aiLabels[entry.targetType]) return target('ai-governance', aiLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (privacyLabels[entry.targetType]) return target('privacy-data-governance', privacyLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (businessContinuityLabels[entry.targetType]) return target('business-continuity', businessContinuityLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
+  if (esgLabels[entry.targetType]) return target('esg-management', esgLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
   if (entry.targetType === 'audit_action') return target('audit-readiness', 'Open Audit Corrective Action', id ? `action=${id}` : undefined);
   if (entry.targetType === 'audit_evidence_request') return target('audit-readiness', 'Open Audit Evidence Request', id ? `request=${id}` : undefined);
   if (entry.targetType === 'audit_plan_item') return target('audit-readiness', 'Open Audit Plan Item', id ? `recordType=audit_plan_item&record=${id}` : undefined);

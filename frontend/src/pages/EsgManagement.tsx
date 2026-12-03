@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ActivityFeed,
   Badge,
@@ -24,6 +25,7 @@ import type {
   EsgStatus,
   EsgTrend,
 } from '../types/esg';
+import './EsgManagement.css';
 
 const pageStyle = {
   maxWidth: '1400px',
@@ -62,6 +64,10 @@ function percent(value: number) {
 
 export function EsgManagement() {
   const { workspaceId } = useWorkspace();
+  const [searchParams,setSearchParams] = useSearchParams();
+  const requestedType = searchParams.get('recordType') || '';
+  const requestedId = searchParams.get('record') || '';
+  const requestedKey = requestedType && requestedId ? `${requestedType}:${requestedId}` : '';
   const activeWorkspaceId = workspaceId || '';
   const [state, setState] = useState<EsgState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
@@ -74,6 +80,7 @@ export function EsgManagement() {
   const actionSequence = useRef(0);
   const actionLock = useRef(false);
   const currentWorkspaceIdRef = useRef(activeWorkspaceId);
+  const pageRef = useRef<HTMLDivElement|null>(null);
   currentWorkspaceIdRef.current = activeWorkspaceId;
 
   const loadState = useCallback(async () => {
@@ -159,6 +166,25 @@ export function EsgManagement() {
     await generateEsgReport(reportType);
   };
 
+  const requestedCollections: Record<string, Array<{id:string}>> = {
+    esg_environmental_metric: state?.environmentalMetrics || [],
+    esg_carbon_record: state?.carbonRecords || [],
+    esg_social_metric: state?.socialMetrics || [],
+    esg_governance_metric: state?.governanceMetrics || [],
+    esg_risk: state?.risks || [],
+    esg_kpi: state?.kpis || [],
+    esg_target: state?.targets || [],
+    esg_supplier: state?.suppliers || [],
+    esg_incident: state?.incidents || [],
+    esg_report: state?.reports || [],
+  };
+  const requestedRecordAvailable = Boolean(requestedKey && requestedCollections[requestedType]?.some(item=>item.id===requestedId));
+  const clearRequestedRecord = () => { if(!requestedKey)return;const next=new URLSearchParams(searchParams);next.delete('recordType');next.delete('record');setSearchParams(next,{replace:true}); };
+  const openEntry = (kind:EsgEntryKind) => { clearRequestedRecord();setEntryKind(kind); };
+  const targetProps = (type:string,id:string) => ({'data-esg-target':`${type}:${id}`,tabIndex:-1,className:requestedKey===`${type}:${id}`?'esgRequestedRecord':undefined});
+
+  useEffect(()=>{if(!requestedRecordAvailable||!requestedKey)return;const frame=requestAnimationFrame(()=>{const target=pageRef.current?.querySelector<HTMLElement>(`[data-esg-target="${requestedKey}"]`);target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});});return()=>cancelAnimationFrame(frame);},[requestedKey,requestedRecordAvailable]);
+
   if (loading || stateWorkspaceId !== activeWorkspaceId) {
     return (
       <div style={pageStyle}>
@@ -189,7 +215,7 @@ export function EsgManagement() {
   const stateData = state;
 
   return (
-    <div style={pageStyle}>
+    <div ref={pageRef} style={pageStyle}>
       <PageHeader
         title="ESG Management Platform"
         description="Run environmental management, carbon accounting, social and governance oversight, ESG risk, supplier posture, board readiness, and sustainability reporting from one enterprise command center."
@@ -207,9 +233,9 @@ export function EsgManagement() {
           </>
         }
       >
-        <Button variant="primary" onClick={() => setEntryKind('environmental')}>Add Environmental Metric</Button>
-        <Button variant="outline" onClick={() => setEntryKind('carbon')}>Capture Carbon Update</Button>
-        <Button variant="outline" onClick={() => setEntryKind('incident')}>Log ESG Incident</Button>
+        <Button variant="primary" onClick={() => openEntry('environmental')}>Add Environmental Metric</Button>
+        <Button variant="outline" onClick={() => openEntry('carbon')}>Capture Carbon Update</Button>
+        <Button variant="outline" onClick={() => openEntry('incident')}>Log ESG Incident</Button>
       </PageToolbar>
 
       {error ? (
@@ -218,6 +244,7 @@ export function EsgManagement() {
         </Card>
       ) : null}
       {feedback ? <div role="status" style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md, background: theme.colors.backgroundAlt, color: theme.colors.text.secondary }}>{feedback}</div> : null}
+      {requestedKey&&!requestedRecordAvailable ? <div role="alert" style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.semantic.danger}`, borderRadius: theme.borderRadius.md, background: theme.colors.semantic.dangerLight, color: theme.colors.text.main }}>The requested ESG record is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</div> : null}
 
       {stateData ? (
         <>
@@ -315,7 +342,7 @@ export function EsgManagement() {
                 </thead>
                 <tbody>
                   {stateData.environmentalMetrics.map((metric) => (
-                    <tr key={metric.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
+                    <tr key={metric.id} {...targetProps('esg_environmental_metric',metric.id)} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{metric.metricName}</td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{metric.category.replace(/_/g, ' ')}</td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{metric.currentValue} {metric.unit}</td>
@@ -355,7 +382,7 @@ export function EsgManagement() {
                 </thead>
                 <tbody>
                   {stateData.carbonRecords.map((record) => (
-                    <tr key={record.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
+                    <tr key={record.id} {...targetProps('esg_carbon_record',record.id)} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{record.scope.replace('_', ' ').toUpperCase()}</td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{record.sourceName}</td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{record.tonnesCo2e}</td>
@@ -373,11 +400,11 @@ export function EsgManagement() {
             <PageSectionCard
               title="Social Responsibility"
               subtitle="Diversity, wellbeing, health and safety, human rights, training, and engagement metrics."
-              action={<Button variant="outline" onClick={() => setEntryKind('social')}>Add Social Metric</Button>}
+              action={<Button variant="outline" onClick={() => openEntry('social')}>Add Social Metric</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.socialMetrics.map((metric) => (
-                  <Card key={metric.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <Card key={metric.id} {...targetProps('esg_social_metric',metric.id)} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{metric.metricName}</div>
@@ -393,11 +420,11 @@ export function EsgManagement() {
             <PageSectionCard
               title="Governance Management"
               subtitle="Board composition, ethics, conduct, policy governance, whistleblowing, and compliance culture indicators."
-              action={<Button variant="outline" onClick={() => setEntryKind('governance')}>Add Governance Metric</Button>}
+              action={<Button variant="outline" onClick={() => openEntry('governance')}>Add Governance Metric</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.governanceMetrics.map((metric) => (
-                  <Card key={metric.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <Card key={metric.id} {...targetProps('esg_governance_metric',metric.id)} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{metric.metricName}</div>
@@ -415,7 +442,7 @@ export function EsgManagement() {
             <DataTableShell
               title="ESG Risk Register"
               subtitle="Climate, environmental, human rights, labor, ethics, reputation, governance, and supply-chain risks mapped into enterprise risk management."
-              action={<Button variant="outline" onClick={() => setEntryKind('risk')}>Add ESG Risk</Button>}
+              action={<Button variant="outline" onClick={() => openEntry('risk')}>Add ESG Risk</Button>}
             >
               <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                 <colgroup>
@@ -438,7 +465,7 @@ export function EsgManagement() {
                 </thead>
                 <tbody>
                   {stateData.risks.map((risk) => (
-                    <tr key={risk.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
+                    <tr key={risk.id} {...targetProps('esg_risk',risk.id)} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>
                         <div>{risk.title}</div>
                         <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{risk.mitigation}</div>
@@ -457,11 +484,11 @@ export function EsgManagement() {
             <PageSectionCard
               title="ESG KPI & Target Management"
               subtitle="KPI library, variance management, target ownership, and sustainability commitment tracking."
-              action={<Button variant="outline" onClick={() => setEntryKind('kpi')}>Add KPI</Button>}
+              action={<Button variant="outline" onClick={() => openEntry('kpi')}>Add KPI</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.kpis.map((kpi) => (
-                  <Card key={kpi.id} style={{ padding: theme.spacing[3] }}>
+                  <Card key={kpi.id} {...targetProps('esg_kpi',kpi.id)} style={{ padding: theme.spacing[3] }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{kpi.kpiName}</div>
@@ -473,7 +500,7 @@ export function EsgManagement() {
                 ))}
                 <div style={{ display: 'grid', gap: theme.spacing[2], marginTop: theme.spacing[1] }}>
                   {stateData.targets.map((target) => (
-                    <Card key={target.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                    <Card key={target.id} {...targetProps('esg_target',target.id)} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                         <div>
                           <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{target.targetName}</div>
@@ -485,7 +512,7 @@ export function EsgManagement() {
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                  <Button variant="outline" onClick={() => setEntryKind('target')}>Add Target</Button>
+                  <Button variant="outline" onClick={() => openEntry('target')}>Add Target</Button>
                 </div>
               </div>
             </PageSectionCard>
@@ -495,7 +522,7 @@ export function EsgManagement() {
             <DataTableShell
               title="Supplier ESG Management"
               subtitle="Supplier ESG rating, carbon performance, human rights compliance, sustainability practices, and third-party ESG risk."
-              action={<Button variant="outline" onClick={() => setEntryKind('supplier')}>Add Supplier Review</Button>}
+              action={<Button variant="outline" onClick={() => openEntry('supplier')}>Add Supplier Review</Button>}
             >
               <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                 <colgroup>
@@ -518,7 +545,7 @@ export function EsgManagement() {
                 </thead>
                 <tbody>
                   {stateData.suppliers.map((supplier) => (
-                    <tr key={supplier.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
+                    <tr key={supplier.id} {...targetProps('esg_supplier',supplier.id)} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{supplier.supplierName}</td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={supplier.supplierEsgRating >= 80 ? 'success' : 'warning'} size="sm">{supplier.supplierEsgRating}%</Badge></td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={supplier.supplierCarbonScore >= 75 ? 'success' : 'warning'} size="sm">{supplier.supplierCarbonScore}%</Badge></td>
@@ -537,7 +564,7 @@ export function EsgManagement() {
               countLabel={`${stateData.incidents.length + stateData.audits.length} records`}
             >
               {stateData.incidents.map((incident) => (
-                <Card key={incident.id} style={{ padding: theme.spacing[3] }}>
+                <Card key={incident.id} {...targetProps('esg_incident',incident.id)} style={{ padding: theme.spacing[3] }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                     <div>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{incident.title}</div>
@@ -614,7 +641,7 @@ export function EsgManagement() {
               </Card>
               <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.reports.map((report) => (
-                  <Card key={report.id} style={{ padding: theme.spacing[3] }}>
+                  <Card key={report.id} {...targetProps('esg_report',report.id)} style={{ padding: theme.spacing[3] }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{report.title}</div>
@@ -633,7 +660,7 @@ export function EsgManagement() {
           eyebrow="ESG"
           title="No ESG program data available"
           description="No persisted environmental, social, governance, carbon, supplier, or reporting records are available in this workspace."
-          actions={<Button variant="primary" onClick={() => setEntryKind('environmental')}>Add first environmental metric</Button>}
+          actions={<Button variant="primary" onClick={() => openEntry('environmental')}>Add first environmental metric</Button>}
         />
       )}
       <EsgEntryModal key={`${activeWorkspaceId}-${entryKind || 'closed'}`} kind={entryKind} onClose={() => setEntryKind(null)} onSaved={handleEntrySaved} />

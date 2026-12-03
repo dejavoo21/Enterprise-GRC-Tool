@@ -8,7 +8,8 @@ test('ESG entry actions do not create synthetic production records', () => {
   const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/EsgManagement.tsx'), 'utf8');
   assert.doesNotMatch(page, /Date\.now\(\)\.toString\(\)\.slice/);
   assert.doesNotMatch(page, /Renewable energy coverage|Strategic supplier|ESG compliance deviation/);
-  assert.equal((page.match(/setEntryKind\('/g) || []).length, 10);
+  assert.match(page, /const openEntry = \(kind:EsgEntryKind\) => \{ clearRequestedRecord\(\);setEntryKind\(kind\); \}/);
+  assert.equal((page.match(/openEntry\('/g) || []).length, 10);
   assert.match(page, /No persisted environmental, social, governance, carbon, supplier, or reporting records are available/);
   assert.match(page, /role="status"/);
 });

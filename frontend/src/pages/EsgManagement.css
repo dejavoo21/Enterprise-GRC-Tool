@@ -1,0 +1,9 @@
+.esgRequestedRecord {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  background: var(--color-primary-soft) !important;
+}
+
+.esgRequestedRecord:focus-visible {
+  box-shadow: 0 0 0 3px rgb(49 89 206 / 20%);
+}
