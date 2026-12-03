@@ -168,3 +168,14 @@ test('regulatory reporting is permission gated, downloadable and responsive', ()
   assert.doesNotMatch(page, /gridTemplateColumns: 'minmax\(0, [^']+\) minmax\([^']+\)'/);
   assert.doesNotMatch(page, /gridTemplateColumns: 'repeat\(3, minmax\(0, 1fr\)\)'/);
 });
+
+test('regulatory task activity opens the guarded canonical task', () => {
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
+  const page = read('../frontend/src/pages/RegulatoryChangeManagement.tsx');
+  assert.match(resolver, /targetType === 'regulatory_task'/);
+  assert.match(resolver, /target\('regulatory-change', 'Open Regulatory Task', id \? `task=\$\{id\}`/);
+  assert.match(page, /const taskFilter = searchParams\.get\('task'\)/);
+  assert.match(page, /state\?\.tasks\.find\(\(task\) => task\.id === taskFilter\)/);
+  assert.match(page, /Regulatory task unavailable/);
+  assert.match(page, /This task is not available in the current workspace or permitted scope/);
+});
