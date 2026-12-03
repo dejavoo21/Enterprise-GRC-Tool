@@ -297,7 +297,8 @@ export async function getQuestionnaires(
            (SELECT COUNT(*)::int FROM vendor_questionnaire_questions WHERE questionnaire_id = q.id) as question_count,
            (SELECT COUNT(*)::int FROM vendor_questionnaire_responses r
             JOIN vendor_questionnaire_questions qq ON r.question_id = qq.id
-            WHERE qq.questionnaire_id = q.id AND r.response_text IS NOT NULL) as responded_count
+            WHERE qq.questionnaire_id = q.id
+              AND (NULLIF(BTRIM(r.response_text), '') IS NOT NULL OR r.response_value IS NOT NULL OR NULLIF(BTRIM(r.file_url), '') IS NOT NULL)) as responded_count
     FROM vendor_questionnaires q
     LEFT JOIN vendors v ON q.vendor_id = v.id
     WHERE q.workspace_id = $1
@@ -336,7 +337,8 @@ export async function getQuestionnaireById(
             (SELECT COUNT(*)::int FROM vendor_questionnaire_questions WHERE questionnaire_id = q.id) as question_count,
             (SELECT COUNT(*)::int FROM vendor_questionnaire_responses r
              JOIN vendor_questionnaire_questions qq ON r.question_id = qq.id
-             WHERE qq.questionnaire_id = q.id AND r.response_text IS NOT NULL) as responded_count
+             WHERE qq.questionnaire_id = q.id
+               AND (NULLIF(BTRIM(r.response_text), '') IS NOT NULL OR r.response_value IS NOT NULL OR NULLIF(BTRIM(r.file_url), '') IS NOT NULL)) as responded_count
      FROM vendor_questionnaires q
      LEFT JOIN vendors v ON q.vendor_id = v.id
      WHERE q.id = $1 AND q.workspace_id = $2`,
@@ -400,7 +402,8 @@ export async function transitionQuestionnaire(
               (SELECT COUNT(*)::int FROM vendor_questionnaire_questions WHERE questionnaire_id = q.id) AS question_count,
               (SELECT COUNT(*)::int FROM vendor_questionnaire_responses r
                JOIN vendor_questionnaire_questions qq ON r.question_id = qq.id
-               WHERE qq.questionnaire_id = q.id AND r.response_text IS NOT NULL) AS responded_count
+               WHERE qq.questionnaire_id = q.id
+                 AND (NULLIF(BTRIM(r.response_text), '') IS NOT NULL OR r.response_value IS NOT NULL OR NULLIF(BTRIM(r.file_url), '') IS NOT NULL)) AS responded_count
        FROM vendor_questionnaires q
        LEFT JOIN vendors v ON q.vendor_id = v.id
        WHERE q.id = $1 AND q.workspace_id = $2
@@ -682,7 +685,7 @@ export async function upsertResponse(
        updated_at = NOW()
      FROM (
        SELECT question.questionnaire_id, COUNT(*)::int total,
-              COUNT(response.id) FILTER (WHERE NULLIF(BTRIM(response.response_text), '') IS NOT NULL OR response.response_value IS NOT NULL)::int responded
+               COUNT(response.id) FILTER (WHERE NULLIF(BTRIM(response.response_text), '') IS NOT NULL OR response.response_value IS NOT NULL OR NULLIF(BTRIM(response.file_url), '') IS NOT NULL)::int responded
        FROM vendor_questionnaire_questions question
        LEFT JOIN vendor_questionnaire_responses response ON response.question_id = question.id
        WHERE question.questionnaire_id = (SELECT questionnaire_id FROM vendor_questionnaire_questions WHERE id = $1)

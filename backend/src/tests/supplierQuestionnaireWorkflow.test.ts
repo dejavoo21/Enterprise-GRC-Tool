@@ -69,6 +69,7 @@ test('questionnaire routes enforce permissions, workspace scope and audited life
   assert.match(repo, /validateQuestionnaireRecordInput/);
   assert.match(repo, /validateQuestionnaireQuestionInput/);
   assert.match(repo, /validateQuestionnaireResponseInput/);
+  assert.equal((repo.match(/NULLIF\(BTRIM\((?:r|response)\.file_url\), ''\) IS NOT NULL/g) || []).length, 4);
   assert.match(repo, /status = 'draft'/);
   assert.doesNotMatch(repo.slice(repo.indexOf('const fieldMap', repo.indexOf('export async function updateQuestionnaire')), repo.indexOf('if (fields.length', repo.indexOf('export async function updateQuestionnaire'))), /status:|completionPercentage|reviewedBy/);
   assert.match(repo, /questionnaire\.workspace_id = \$1 AND questionnaire\.id = \$2/);
