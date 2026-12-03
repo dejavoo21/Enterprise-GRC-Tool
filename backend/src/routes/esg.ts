@@ -7,6 +7,8 @@ import {
   listEsgIncidentHistory,
   transitionEsgIncident,
   createEsgKpi,
+  listEsgKpiHistory,
+  recordEsgKpiMeasurement,
   createEsgReport,
   createEsgRisk,
   listEsgRiskHistory,
@@ -222,6 +224,32 @@ router.post('/kpis', requirePermission('Reports', 'create'), validateEntry('/kpi
   } catch (error) {
     const validation = error instanceof EsgPerformanceValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_KPI_CREATE_FAILED', message: validation ? error.message : 'Failed to create ESG KPI' } });
+  }
+});
+
+router.get('/kpis/:id/history', requirePermission('Reports', 'view'), async (req, res) => {
+  try {
+    const events = await listEsgKpiHistory(getWorkspaceId(req), req.params.id);
+    res.json({ data: events, error: null });
+  } catch {
+    res.status(500).json({ data: null, error: { code: 'ESG_KPI_HISTORY_FAILED', message: 'Failed to load ESG KPI measurement history' } });
+  }
+});
+
+router.post('/kpis/:id/measurements', requirePermission('Reports', 'edit'), async (req, res) => {
+  try {
+    const record = await recordEsgKpiMeasurement(getWorkspaceId(req), req.params.id, req.body || {}, req.authUser!.userId);
+    if (!record) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'ESG KPI not found in this workspace.' } });
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'ESG KPI measurement recorded', category: 'report', targetType: 'esg_kpi', targetId: record.id,
+      targetName: record.kpiName, newValue: { actualValue: record.actualValue, variance: record.variance, trend: record.trend, status: record.status },
+      outcome: record.status === 'critical' ? 'failed' : record.status === 'watch' ? 'pending' : 'success',
+      severity: record.status === 'critical' ? 'high' : 'medium', notes: String(req.body?.rationale || ''),
+    }));
+    return res.json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof EsgPerformanceValidationError;
+    return res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_KPI_MEASUREMENT_INVALID' : 'ESG_KPI_MEASUREMENT_FAILED', message: validation ? error.message : 'Failed to record ESG KPI measurement' } });
   }
 });
 

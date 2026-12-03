@@ -128,6 +128,22 @@ export interface EsgKpiRecord {
   updatedAt: string;
 }
 
+export interface EsgKpiMeasurementEvent {
+  id: string;
+  kpiId: string;
+  previousActualValue: number;
+  actualValue: number;
+  previousVariance: number;
+  variance: number;
+  previousTrend: EsgTrend;
+  trend: EsgTrend;
+  previousStatus: EsgStatus;
+  status: EsgStatus;
+  rationale: string;
+  actorUserId: string;
+  createdAt: string;
+}
+
 export interface EsgTargetRecord {
   id: string;
   workspaceId: string;

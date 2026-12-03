@@ -17,10 +17,12 @@ import { Modal } from '../components/Modal';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
   fetchEsgIncidentHistory,
+  fetchEsgKpiHistory,
   fetchEsgRiskHistory,
   fetchEsgTargetHistory,
   fetchEsgState,
   generateEsgReport,
+  recordEsgKpiMeasurement,
   transitionEsgIncidentRecord,
   transitionEsgRiskRecord,
   transitionEsgTargetRecord,
@@ -30,6 +32,8 @@ import type {
   EsgReportType,
   EsgIncidentRecord,
   EsgIncidentTransitionEvent,
+  EsgKpiMeasurementEvent,
+  EsgKpiRecord,
   EsgRiskRecord,
   EsgRiskTransitionEvent,
   EsgState,
@@ -119,6 +123,14 @@ export function EsgManagement() {
   const [targetAcknowledged, setTargetAcknowledged] = useState(false);
   const [targetHistory, setTargetHistory] = useState<EsgTargetTransitionEvent[]>([]);
   const [targetHistoryState, setTargetHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [kpiReview, setKpiReview] = useState<EsgKpiRecord | null>(null);
+  const [kpiActualValue, setKpiActualValue] = useState('');
+  const [kpiTrend, setKpiTrend] = useState<EsgTrend>('flat');
+  const [kpiStatus, setKpiStatus] = useState<EsgKpiRecord['status']>('watch');
+  const [kpiRationale, setKpiRationale] = useState('');
+  const [kpiAcknowledged, setKpiAcknowledged] = useState(false);
+  const [kpiHistory, setKpiHistory] = useState<EsgKpiMeasurementEvent[]>([]);
+  const [kpiHistoryState, setKpiHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [incidentReview, setIncidentReview] = useState<EsgIncidentRecord | null>(null);
   const [incidentRationale, setIncidentRationale] = useState('');
   const [incidentAcknowledged, setIncidentAcknowledged] = useState(false);
@@ -130,6 +142,7 @@ export function EsgManagement() {
   const incidentHistorySequence = useRef(0);
   const riskHistorySequence = useRef(0);
   const targetHistorySequence = useRef(0);
+  const kpiHistorySequence = useRef(0);
   const actionLock = useRef(false);
   const currentWorkspaceIdRef = useRef(activeWorkspaceId);
   const pageRef = useRef<HTMLDivElement|null>(null);
@@ -175,6 +188,15 @@ export function EsgManagement() {
     setTargetHistory([]);
     setTargetHistoryState('idle');
     targetHistorySequence.current++;
+    setKpiReview(null);
+    setKpiActualValue('');
+    setKpiTrend('flat');
+    setKpiStatus('watch');
+    setKpiRationale('');
+    setKpiAcknowledged(false);
+    setKpiHistory([]);
+    setKpiHistoryState('idle');
+    kpiHistorySequence.current++;
     setIncidentReview(null);
     setIncidentRationale('');
     setIncidentAcknowledged(false);
@@ -287,6 +309,50 @@ export function EsgManagement() {
     setTargetHistory([]);
     setTargetHistoryState('idle');
     targetHistorySequence.current++;
+  };
+
+  const closeKpiReview = () => {
+    if (working) return;
+    setKpiReview(null);
+    setKpiActualValue('');
+    setKpiRationale('');
+    setKpiAcknowledged(false);
+    setKpiHistory([]);
+    setKpiHistoryState('idle');
+    kpiHistorySequence.current++;
+  };
+
+  const openKpiReview = (kpi: EsgKpiRecord) => {
+    const sequence = ++kpiHistorySequence.current;
+    const requestedWorkspaceId = currentWorkspaceIdRef.current;
+    setKpiReview(kpi);
+    setKpiActualValue(String(kpi.actualValue));
+    setKpiTrend(kpi.trend);
+    setKpiStatus(kpi.status);
+    setKpiRationale('');
+    setKpiAcknowledged(false);
+    setKpiHistory([]);
+    setKpiHistoryState('loading');
+    void fetchEsgKpiHistory(kpi.id).then((events) => {
+      if (sequence !== kpiHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setKpiHistory(events);
+      setKpiHistoryState('ready');
+    }).catch(() => {
+      if (sequence !== kpiHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setKpiHistoryState('error');
+    });
+  };
+
+  const submitKpiMeasurement = async () => {
+    const kpi = kpiReview;
+    const actualValue = Number(kpiActualValue);
+    const rationale = kpiRationale.trim();
+    if (!kpi || !kpiAcknowledged || !Number.isFinite(actualValue) || actualValue < 0 || rationale.length < 10) return;
+    await handleAction(`kpi-${kpi.id}`, async () => {
+      await recordEsgKpiMeasurement(kpi.id, { actualValue, trend: kpiTrend, status: kpiStatus, rationale });
+      if (kpi.id === kpiReview?.id) closeKpiReview();
+      setFeedback('ESG KPI measurement recorded.');
+    });
   };
 
   const openTargetReview = (target: EsgTargetRecord) => {
@@ -710,6 +776,9 @@ export function EsgManagement() {
                       </div>
                       <Badge variant={statusVariant(kpi.status)} size="sm">{kpi.actualValue}/{kpi.targetValue}</Badge>
                     </div>
+                    <div className="esgIncidentActions">
+                      <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openKpiReview(kpi)}>Record measurement</Button>
+                    </div>
                   </Card>
                 ))}
                 <div style={{ display: 'grid', gap: theme.spacing[2], marginTop: theme.spacing[1] }}>
@@ -972,6 +1041,62 @@ export function EsgManagement() {
               {riskHistory.map((event) => (
                 <article key={event.id}>
                   <strong>{event.previousStatus} to {event.newStatus}</strong>
+                  <span>{formatDate(event.createdAt)}</span>
+                  <p>{event.rationale}</p>
+                </article>
+              ))}
+            </section>
+          </div>
+        ) : null}
+      </Modal>
+      <Modal
+        isOpen={Boolean(kpiReview)}
+        onClose={closeKpiReview}
+        title="Record ESG KPI measurement"
+        footer={(
+          <>
+            <Button variant="outline" disabled={Boolean(working)} onClick={closeKpiReview}>Cancel</Button>
+            <Button
+              disabled={Boolean(working) || !kpiAcknowledged || !Number.isFinite(Number(kpiActualValue)) || Number(kpiActualValue) < 0 || kpiRationale.trim().length < 10}
+              onClick={() => void submitKpiMeasurement()}
+            >
+              {working ? 'Saving...' : 'Record measurement'}
+            </Button>
+          </>
+        )}
+      >
+        {kpiReview ? (
+          <div className="esgIncidentReview">
+            <p>Record a reviewed observation. LAFLO does not infer this value from live monitoring.</p>
+            <dl>
+              <dt>KPI</dt><dd>{kpiReview.kpiName}</dd>
+              <dt>Target</dt><dd>{kpiReview.targetValue}</dd>
+              <dt>Current actual</dt><dd>{kpiReview.actualValue}</dd>
+            </dl>
+            <label htmlFor="esg-kpi-actual">Observed actual value</label>
+            <input id="esg-kpi-actual" type="number" min="0" step="any" required disabled={Boolean(working)} value={kpiActualValue} onChange={(event) => setKpiActualValue(event.target.value)} />
+            <label htmlFor="esg-kpi-trend">Reviewed trend</label>
+            <select id="esg-kpi-trend" value={kpiTrend} disabled={Boolean(working)} onChange={(event) => setKpiTrend(event.target.value as EsgTrend)}>
+              <option value="up">Improving</option><option value="flat">Stable</option><option value="down">Reducing</option>
+            </select>
+            <label htmlFor="esg-kpi-status">Reviewed posture</label>
+            <select id="esg-kpi-status" value={kpiStatus} disabled={Boolean(working)} onChange={(event) => setKpiStatus(event.target.value as EsgKpiRecord['status'])}>
+              <option value="healthy">Healthy</option><option value="watch">Watch</option><option value="critical">Critical</option>
+            </select>
+            <label htmlFor="esg-kpi-rationale">Measurement rationale and source context</label>
+            <textarea id="esg-kpi-rationale" minLength={10} maxLength={2000} required disabled={Boolean(working)} value={kpiRationale} onChange={(event) => setKpiRationale(event.target.value)} placeholder="Describe the observation and reviewed source context." />
+            <label className="esgIncidentAcknowledge">
+              <input type="checkbox" checked={kpiAcknowledged} disabled={Boolean(working)} onChange={(event) => setKpiAcknowledged(event.target.checked)} />
+              I reviewed the observed value, trend, posture and source context.
+            </label>
+            <section className="esgIncidentHistory" aria-live="polite">
+              <h3>Measurement history</h3>
+              {kpiHistoryState === 'loading' ? <p>Loading recorded measurements...</p> : null}
+              {kpiHistoryState === 'error' ? <p>Measurement history is temporarily unavailable. No history is inferred.</p> : null}
+              {kpiHistoryState === 'ready' && kpiHistory.length === 0 ? <p>No later measurement has been recorded yet.</p> : null}
+              {kpiHistory.map((event) => (
+                <article key={event.id}>
+                  <strong>{event.previousActualValue} to {event.actualValue} · {event.status}</strong>
                   <span>{formatDate(event.createdAt)}</span>
                   <p>{event.rationale}</p>
                 </article>

@@ -86,6 +86,7 @@
   font-weight: 650;
 }
 
+.esgIncidentReview input[type='number'],
 .esgIncidentReview textarea,
 .esgIncidentReview select {
   width: 100%;

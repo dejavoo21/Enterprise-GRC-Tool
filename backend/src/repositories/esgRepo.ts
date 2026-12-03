@@ -10,6 +10,7 @@ import type {
   EsgIncidentRecord,
   EsgIncidentTransitionEvent,
   EsgKpiRecord,
+  EsgKpiMeasurementEvent,
   EsgMaturityModel,
   EsgReportRecord,
   EsgReportType,
@@ -28,7 +29,7 @@ import { normalizeCarbonIntake } from '../services/esgCarbonRules.js';
 import { normalizeGovernanceMetricIntake, normalizeSocialMetricIntake } from '../services/esgMetricRules.js';
 import { normalizeEsgRiskIntake, normalizeEsgRiskTransition } from '../services/esgRiskRules.js';
 import { WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
-import { normalizeEsgKpiIntake, normalizeEsgTargetIntake, normalizeEsgTargetTransition } from '../services/esgPerformanceRules.js';
+import { normalizeEsgKpiIntake, normalizeEsgKpiMeasurement, normalizeEsgTargetIntake, normalizeEsgTargetTransition } from '../services/esgPerformanceRules.js';
 import { normalizeSupplierEsgIntake } from '../services/esgSupplierRules.js';
 import { normalizeEsgIncidentIntake, normalizeEsgIncidentTransition } from '../services/esgIncidentRules.js';
 import { pool } from '../db.js';
@@ -523,6 +524,62 @@ export async function createEsgKpi(workspaceId: string, input: Partial<EsgKpiRec
     ],
   );
   return mapKpi(result.rows[0] as Row);
+}
+
+export async function listEsgKpiHistory(workspaceId: string, kpiId: string): Promise<EsgKpiMeasurementEvent[]> {
+  const result = await query(
+    `SELECT id,kpi_id,previous_actual_value,actual_value,previous_variance,variance,
+            previous_trend,trend,previous_status,status,rationale,actor_user_id,created_at
+     FROM esg_kpi_measurements WHERE workspace_id=$1 AND kpi_id=$2 ORDER BY created_at DESC,id DESC`,
+    [workspaceId, kpiId],
+  );
+  return result.rows.map((row) => ({
+    id: String(row.id), kpiId: String(row.kpi_id), previousActualValue: num(row.previous_actual_value),
+    actualValue: num(row.actual_value), previousVariance: num(row.previous_variance), variance: num(row.variance),
+    previousTrend: row.previous_trend as EsgKpiRecord['trend'], trend: row.trend as EsgKpiRecord['trend'],
+    previousStatus: row.previous_status as EsgKpiRecord['status'], status: row.status as EsgKpiRecord['status'],
+    rationale: String(row.rationale), actorUserId: String(row.actor_user_id), createdAt: toIso(row.created_at),
+  }));
+}
+
+export async function recordEsgKpiMeasurement(
+  workspaceId: string,
+  kpiId: string,
+  input: {actualValue?: unknown;trend?: unknown;status?: unknown;rationale?: unknown},
+  actorUserId: string,
+) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM esg_kpis WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, kpiId]);
+    const current = currentResult.rows[0] as Row | undefined;
+    if (!current) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const reviewed = normalizeEsgKpiMeasurement(input, num(current.target_value));
+    const updated = await client.query(
+      `UPDATE esg_kpis SET actual_value=$3,variance=$4,trend=$5,status=$6,updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, kpiId, reviewed.actualValue, reviewed.variance, reviewed.trend, reviewed.status],
+    );
+    await client.query(
+      `INSERT INTO esg_kpi_measurements
+       (id,workspace_id,kpi_id,previous_actual_value,actual_value,previous_variance,variance,
+        previous_trend,trend,previous_status,status,rationale,actor_user_id)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [generateId('esgkpim'), workspaceId, kpiId, current.actual_value, reviewed.actualValue,
+        current.variance, reviewed.variance, current.trend, reviewed.trend, current.status,
+        reviewed.status, reviewed.rationale, actorUserId],
+    );
+    await client.query('COMMIT');
+    return mapKpi(updated.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function listEsgTargets(workspaceId: string) {

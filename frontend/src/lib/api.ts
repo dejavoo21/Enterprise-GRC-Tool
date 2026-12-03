@@ -560,6 +560,7 @@ import type {
   EsgIncidentRecord,
   EsgIncidentTransitionEvent,
   EsgKpiRecord,
+  EsgKpiMeasurementEvent,
   EsgReportRecord,
   EsgReportType,
   EsgRiskRecord,
@@ -1191,6 +1192,24 @@ export async function createEsgKpiRecord(payload: Partial<EsgKpiRecord>): Promis
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }
+  );
+  return result.data;
+}
+
+export async function recordEsgKpiMeasurement(
+  id: string,
+  payload: Pick<EsgKpiRecord, 'actualValue' | 'trend' | 'status'> & { rationale: string },
+): Promise<EsgKpiRecord> {
+  const result = await apiCall<{ data: EsgKpiRecord; error: null }>(
+    `${API_BASE}/esg/kpis/${encodeURIComponent(id)}/measurements`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
+  );
+  return result.data;
+}
+
+export async function fetchEsgKpiHistory(id: string): Promise<EsgKpiMeasurementEvent[]> {
+  const result = await apiCall<{ data: EsgKpiMeasurementEvent[]; error: null }>(
+    `${API_BASE}/esg/kpis/${encodeURIComponent(id)}/history`,
   );
   return result.data;
 }

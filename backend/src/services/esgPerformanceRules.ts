@@ -9,7 +9,7 @@ const KPI_CATEGORIES: EsgKpiRecord['category'][] = ['environmental', 'social', '
 const TARGET_CATEGORIES: EsgTargetRecord['category'][] = ['net_zero', 'reduction', 'diversity', 'training', 'governance', 'community', 'sustainability'];
 const TRENDS: EsgKpiRecord['trend'][] = ['up', 'down', 'flat'];
 const FREQUENCIES: EsgKpiRecord['reportingFrequency'][] = ['monthly', 'quarterly', 'annual'];
-const STATUSES: EsgStatus[] = ['healthy', 'watch', 'critical', 'in_progress', 'planned', 'complete', 'open', 'closed'];
+const KPI_STATUSES: EsgKpiRecord['status'][] = ['healthy', 'watch', 'critical'];
 const TARGET_TRANSITIONS: Partial<Record<EsgStatus, readonly EsgStatus[]>> = {
   planned: ['in_progress'],
   in_progress: ['complete'],
@@ -30,8 +30,8 @@ function boundedText(value: unknown, label: string, min: number, max: number): s
 }
 
 function measurement(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000_000_000) {
-    throw new EsgPerformanceValidationError(`${label} must be a non-negative finite number no greater than 1000000000000.`);
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 9_999_999_999.99) {
+    throw new EsgPerformanceValidationError(`${label} must be a non-negative finite number no greater than 9999999999.99.`);
   }
   return value;
 }
@@ -53,7 +53,7 @@ export function normalizeEsgKpiIntake(input: Partial<EsgKpiRecord>): KpiIntake {
   if (!KPI_CATEGORIES.includes(input.category as EsgKpiRecord['category'])) throw new EsgPerformanceValidationError('Unsupported ESG KPI category.');
   if (!TRENDS.includes(input.trend as EsgKpiRecord['trend'])) throw new EsgPerformanceValidationError('Unsupported ESG KPI trend.');
   if (!FREQUENCIES.includes(input.reportingFrequency as EsgKpiRecord['reportingFrequency'])) throw new EsgPerformanceValidationError('Unsupported ESG KPI reporting frequency.');
-  if (!STATUSES.includes(input.status as EsgStatus)) throw new EsgPerformanceValidationError('Unsupported ESG KPI status.');
+  if (!KPI_STATUSES.includes(input.status as EsgStatus)) throw new EsgPerformanceValidationError('Unsupported ESG KPI status.');
   const targetValue = measurement(input.targetValue, 'Target value');
   const actualValue = measurement(input.actualValue, 'Actual value');
   return {
@@ -61,6 +61,19 @@ export function normalizeEsgKpiIntake(input: Partial<EsgKpiRecord>): KpiIntake {
     targetValue, actualValue, variance: actualValue - targetValue, trend: input.trend as EsgKpiRecord['trend'],
     owner: boundedText(input.owner, 'Owner', 2, 200), businessUnit: boundedText(input.businessUnit, 'Business unit', 2, 200),
     reportingFrequency: input.reportingFrequency as EsgKpiRecord['reportingFrequency'], status: input.status as EsgStatus,
+  };
+}
+
+export function normalizeEsgKpiMeasurement(input: {actualValue?: unknown;trend?: unknown;status?: unknown;rationale?: unknown}, targetValue: number) {
+  const actualValue = measurement(input.actualValue, 'Actual value');
+  if (!TRENDS.includes(input.trend as EsgKpiRecord['trend'])) throw new EsgPerformanceValidationError('Unsupported ESG KPI trend.');
+  if (!KPI_STATUSES.includes(input.status as EsgStatus)) throw new EsgPerformanceValidationError('Unsupported ESG KPI status.');
+  return {
+    actualValue,
+    variance: actualValue - targetValue,
+    trend: input.trend as EsgKpiRecord['trend'],
+    status: input.status as EsgKpiRecord['status'],
+    rationale: boundedText(input.rationale, 'Measurement rationale', 10, 2000),
   };
 }
 
