@@ -77,6 +77,13 @@ export function validateSoaVersionJustification(reason: unknown) {
   return null;
 }
 
+export function validateSoaPublicationReason(reason: unknown) {
+  const value = typeof reason === 'string' ? reason.trim() : '';
+  if (value.length < 10) return 'A substantive publication approval rationale of at least 10 characters is required.';
+  if (value.length > 1000) return 'Publication approval rationale must be 1000 characters or fewer.';
+  return null;
+}
+
 export function assertIndependentApproval(createdBy: string, actor: string) {
   if (createdBy.trim().toLowerCase() === actor.trim().toLowerCase()) throw new Error('Independent approval is required; the author cannot approve this record.');
 }

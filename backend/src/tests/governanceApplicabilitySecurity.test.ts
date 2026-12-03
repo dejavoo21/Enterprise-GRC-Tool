@@ -56,6 +56,8 @@ test('external SoA export remains separately publication-gated and redacted', as
   assert.match(source, /publication_status!=='approved'/);
   assert.match(source, /document\.controls\.map\(redactSoaControl\)/);
   assert.match(source, /assertIndependentApproval\(current\.approved_by\|\|current\.created_by,actor\)/);
+  assert.match(source, /approveSoaPublication[\s\S]+?validateSoaPublicationReason\(reason\)[\s\S]+?const publicationReason=reason\.trim\(\)/);
+  assert.match(source, /'publication_approved'[\s\S]+?actor,publicationReason/);
 });
 
 test('workflow ownership recommendations remain advisory and never replace explicit owners', async () => {
