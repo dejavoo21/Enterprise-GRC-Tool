@@ -355,9 +355,10 @@ export function canAccessWorkspace(workspaceId: WorkspaceId, role: WorkspaceRole
 }
 
 export const activeKeyToWorkspaceId = workspaceDefinitions.reduce<Record<string, WorkspaceId>>((acc, workspace) => {
+  // Canonical workspace routes take precedence over shortcut links exposed elsewhere.
   acc[workspace.routeKey] = workspace.id;
   workspace.items.forEach((item) => {
-    acc[item.key] = workspace.id;
+    acc[item.key] ??= workspace.id;
   });
   return acc;
 }, {});

@@ -24,3 +24,18 @@ test('governance routes continue to render canonical pages', () => {
   assert.match(app, /case 'raci-matrix':[\s\S]*return <GovernanceApplicability initialTab="raci" \/>/);
   assert.match(app, /case 'soa':[\s\S]*return <GovernanceApplicability initialTab="soa" \/>/);
 });
+
+test('canonical workspace routes cannot be reassigned by later shortcut links', () => {
+  const shell = read('../frontend/src/lib/platformShell.tsx');
+
+  assert.match(shell, /acc\[workspace\.routeKey\] = workspace\.id/);
+  assert.match(shell, /acc\[item\.key\] \?\?= workspace\.id/);
+  assert.doesNotMatch(shell, /acc\[item\.key\] = workspace\.id/);
+
+  const executiveStart = shell.indexOf("id: 'executive'");
+  const riskStart = shell.indexOf("id: 'risk'", executiveStart);
+  const executive = executiveStart >= 0 && riskStart > executiveStart
+    ? shell.slice(executiveStart, riskStart)
+    : '';
+  assert.match(executive, /key: 'reports'/);
+});
