@@ -47,11 +47,25 @@ export function validateGovernanceScope(input: { name?: unknown; businessUnit?: 
   return null;
 }
 
-export function validateSoaControl(input: { applicable: boolean; justification?: string | null; implementationStatus?: ImplementationStatus; implementationDescription?: string | null }) {
-  if (!input.justification?.trim()) return 'Applicability justification is required.';
+export function validateSoaControl(input: { applicable?: unknown; justification?: unknown; implementationStatus?: unknown; implementationDescription?: unknown; controlOwner?: unknown; riskIds?: unknown; policyIds?: unknown; evidenceIds?: unknown }) {
+  if (typeof input.applicable !== 'boolean') return 'Applicability must be true or false.';
+  if (typeof input.justification !== 'string' || !input.justification.trim()) return 'Applicability justification is required.';
+  if (input.justification.trim().length > 2000) return 'Applicability justification must be 2000 characters or fewer.';
+  const allowedStatuses: ImplementationStatus[] = ['implemented', 'partially_implemented', 'not_implemented', 'not_applicable'];
+  if (typeof input.implementationStatus !== 'string' || !allowedStatuses.includes(input.implementationStatus as ImplementationStatus)) return 'A valid implementation status is required.';
+  if (input.implementationDescription !== undefined && input.implementationDescription !== null && typeof input.implementationDescription !== 'string') return 'Implementation description must be text.';
+  if (typeof input.implementationDescription === 'string' && input.implementationDescription.trim().length > 4000) return 'Implementation description must be 4000 characters or fewer.';
+  if (input.controlOwner !== undefined && input.controlOwner !== null && typeof input.controlOwner !== 'string') return 'Control owner must be text.';
+  if (typeof input.controlOwner === 'string' && input.controlOwner.trim().length > 200) return 'Control owner must be 200 characters or fewer.';
+  for (const [label, raw] of [['Risk', input.riskIds], ['Policy', input.policyIds], ['Evidence', input.evidenceIds]] as const) {
+    if (raw === undefined || raw === null) continue;
+    if (!Array.isArray(raw)) return `${label} references must be an array.`;
+    if (raw.length > 100) return `${label} references must contain 100 records or fewer.`;
+    if (raw.some(value => typeof value !== 'string' || !value.trim() || value.trim().length > 200)) return `${label} references must contain valid identifiers.`;
+  }
   if (!input.applicable && input.implementationStatus && input.implementationStatus !== 'not_applicable') return 'Excluded controls must use the not_applicable implementation status.';
   if (input.applicable && input.implementationStatus === 'not_applicable') return 'Applicable controls cannot use the not_applicable implementation status.';
-  if (input.implementationStatus === 'implemented' && !input.implementationDescription?.trim()) return 'Implemented controls require an actual implementation description.';
+  if (input.implementationStatus === 'implemented' && (typeof input.implementationDescription !== 'string' || !input.implementationDescription.trim())) return 'Implemented controls require an actual implementation description.';
   return null;
 }
 

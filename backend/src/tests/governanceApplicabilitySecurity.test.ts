@@ -33,6 +33,7 @@ test('SoA lifecycle changes commit atomically with immutable history', async () 
   assert.match(source, /export async function saveSoaControl[\s\S]+?BEGIN[\s\S]+?FOR UPDATE[\s\S]+?'control_updated'[\s\S]+?COMMIT/);
   assert.match(source, /existing&&existing\.status!=='draft'[\s\S]+?Only draft RACI assignments can be edited/);
   assert.match(source, /document\.status!=='draft'[\s\S]+?Only draft SoA versions can be edited/);
+  assert.match(source, /saveSoaControl[\s\S]+?validateSoaControl\(input\)[\s\S]+?const normalized=[\s\S]+?assertRelatedRecords\(workspaceId,normalized\)/);
   assert.match(source, /export async function newSoaVersion[\s\S]+?FOR UPDATE[\s\S]+?'superseded'[\s\S]+?'version_created'[\s\S]+?COMMIT/);
   assert.match(source, /newSoaVersion[\s\S]+?validateSoaVersionJustification\(reason\)[\s\S]+?const versionReason=reason\.trim\(\)/);
   assert.match(source, /change_justification[\s\S]+?versionReason[\s\S]+?actor,versionReason/);

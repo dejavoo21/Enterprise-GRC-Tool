@@ -32,8 +32,12 @@ describe('governance applicability rules', () => {
     assert.deepEqual(result.map(item => item.valid), [true, true, false]);
   });
   it('enforces applicability and implementation integrity', () => {
+    assert.match(validateSoaControl({ applicable: 'true', justification: 'Required', implementationStatus: 'implemented' }) || '', /true or false/);
+    assert.match(validateSoaControl({ applicable: true, justification: 'Required', implementationStatus: 'unknown' }) || '', /valid implementation status/);
     assert.match(validateSoaControl({ applicable: false, justification: '', implementationStatus: 'not_applicable' }) || '', /justification/);
     assert.match(validateSoaControl({ applicable: true, justification: 'Required', implementationStatus: 'implemented', implementationDescription: '' }) || '', /description/);
+    assert.match(validateSoaControl({ applicable: true, justification: 'Required', implementationStatus: 'not_implemented', evidenceIds: 'E-1' }) || '', /must be an array/);
+    assert.match(validateSoaControl({ applicable: true, justification: 'Required', implementationStatus: 'not_implemented', riskIds: Array.from({length:101},(_,index)=>`R-${index}`) }) || '', /100/);
     assert.equal(validateSoaControl({ applicable: false, justification: 'Outside scope', implementationStatus: 'not_applicable' }), null);
   });
   it('protects lifecycle and independent approval', () => {
