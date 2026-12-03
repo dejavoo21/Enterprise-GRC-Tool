@@ -96,6 +96,27 @@ function calculateSeverity(likelihood: number, impact: number): string {
   return 'low';
 }
 
+async function getControlCoverage(workspaceId: string) {
+  return query(`
+    SELECT
+      c.id,
+      c.title,
+      c.owner,
+      c.domain,
+      c.status,
+      COALESCE(array_agg(DISTINCT cm.framework) FILTER (WHERE cm.framework IS NOT NULL), ARRAY[]::text[]) as frameworks,
+      COALESCE(array_agg(DISTINCT cm.reference) FILTER (WHERE cm.reference IS NOT NULL), ARRAY[]::text[]) as references,
+      COUNT(DISTINCT e.id) as evidence_count,
+      MAX(e.collected_at)::text as last_evidence_at
+    FROM controls c
+    LEFT JOIN control_mappings cm ON c.id = cm.control_id
+    LEFT JOIN evidence e ON c.id = e.control_id AND e.workspace_id = c.workspace_id
+    WHERE c.workspace_id = $1
+    GROUP BY c.id, c.title, c.owner, c.domain, c.status
+    ORDER BY c.id
+  `, [workspaceId]);
+}
+
 // ============================================
 // ENDPOINT 1: GET /overview
 // ============================================
@@ -140,7 +161,8 @@ router.get('/overview', async (req, res) => {
         COUNT(CASE WHEN control_id IS NOT NULL THEN 1 END) as with_control,
         COUNT(CASE WHEN risk_id IS NOT NULL THEN 1 END) as with_risk
       FROM evidence
-    `);
+      WHERE workspace_id = $1
+    `, [workspaceId]);
 
     const evidenceData = evidenceResult.rows[0];
 
@@ -269,24 +291,7 @@ router.get('/risk-profile', async (req, res) => {
 
 router.get('/control-coverage', async (req, res) => {
   try {
-    // Fetch all controls with their mappings and evidence in one query
-    const result = await query(`
-      SELECT
-        c.id,
-        c.title,
-        c.owner,
-        c.domain,
-        c.status,
-        COALESCE(array_agg(DISTINCT cm.framework) FILTER (WHERE cm.framework IS NOT NULL), ARRAY[]::text[]) as frameworks,
-        COALESCE(array_agg(DISTINCT cm.reference) FILTER (WHERE cm.reference IS NOT NULL), ARRAY[]::text[]) as references,
-        COUNT(DISTINCT e.id) as evidence_count,
-        MAX(e.collected_at)::text as last_evidence_at
-      FROM controls c
-      LEFT JOIN control_mappings cm ON c.id = cm.control_id
-      LEFT JOIN evidence e ON c.id = e.control_id
-      GROUP BY c.id, c.title, c.owner, c.domain, c.status
-      ORDER BY c.id
-    `);
+    const result = await getControlCoverage(getWorkspaceId(req));
 
     const entries: ControlCoverageEntry[] = result.rows.map((row: any) => ({
       id: row.id,
@@ -438,23 +443,7 @@ router.get('/risk-profile.csv', requirePermission('Reports', 'export'), async (r
 
 router.get('/control-coverage.csv', requirePermission('Reports', 'export'), async (req, res) => {
   try {
-    const result = await query(`
-      SELECT
-        c.id,
-        c.title,
-        c.owner,
-        c.domain,
-        c.status,
-        COALESCE(array_agg(DISTINCT cm.framework) FILTER (WHERE cm.framework IS NOT NULL), ARRAY[]::text[]) as frameworks,
-        COALESCE(array_agg(DISTINCT cm.reference) FILTER (WHERE cm.reference IS NOT NULL), ARRAY[]::text[]) as references,
-        COUNT(DISTINCT e.id) as evidence_count,
-        MAX(e.collected_at)::text as last_evidence_at
-      FROM controls c
-      LEFT JOIN control_mappings cm ON c.id = cm.control_id
-      LEFT JOIN evidence e ON c.id = e.control_id
-      GROUP BY c.id, c.title, c.owner, c.domain, c.status
-      ORDER BY c.id
-    `);
+    const result = await getControlCoverage(getWorkspaceId(req));
 
     const entries: any[] = result.rows.map((row: any) => ({
       ID: row.id,
