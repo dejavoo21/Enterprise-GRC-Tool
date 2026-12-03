@@ -182,22 +182,6 @@ export async function createKpiSnapshot(
   }
 }
 
-export async function deleteKpiSnapshot(
-  workspaceId: string,
-  id: string
-): Promise<boolean> {
-  try {
-    const result = await query(
-      'DELETE FROM kpi_snapshots WHERE id = $1 AND workspace_id = $2',
-      [id, workspaceId]
-    );
-    return result.rowCount ? result.rowCount > 0 : false;
-  } catch (error) {
-    console.error('Error deleting KPI snapshot:', error);
-    throw error;
-  }
-}
-
 // ============================================
 // KPI Summary for Engagement
 // ============================================

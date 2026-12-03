@@ -184,40 +184,12 @@ router.post('/snapshots', async (req, res) => {
   }
 });
 
-// DELETE /api/v1/kpi-snapshots/:id
-router.delete('/snapshots/:id', async (req, res) => {
-  try {
-    const workspaceId = getWorkspaceId(req);
-    const { id } = req.params;
-    const deleted = await kpiRepo.deleteKpiSnapshot(workspaceId, id);
-
-    if (!deleted) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'NOT_FOUND',
-          message: `KPI snapshot with ID ${id} not found`,
-        },
-      };
-      return res.status(404).json(response);
-    }
-
-    const response: ApiResponse<{ deleted: boolean }> = {
-      data: { deleted: true },
-      error: null,
-    };
-
-    res.json(response);
-  } catch (error) {
-    const response: ApiResponse<null> = {
-      data: null,
-      error: {
-        code: 'DELETE_KPI_SNAPSHOT_ERROR',
-        message: error instanceof Error ? error.message : 'Failed to delete KPI snapshot',
-      },
-    };
-    res.status(500).json(response);
-  }
-});
+router.delete('/snapshots/:id', (_req, res) => res.status(405).json({
+  data: null,
+  error: {
+    code: 'KPI_SNAPSHOT_IMMUTABLE',
+    message: 'Recorded KPI snapshots are immutable measurement history and cannot be deleted.',
+  },
+}));
 
 export default router;
