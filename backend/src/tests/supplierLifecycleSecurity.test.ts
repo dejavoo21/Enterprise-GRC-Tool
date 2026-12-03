@@ -113,6 +113,33 @@ test('subprocessor creation validates its supplier workspace and bounded input',
   assert.match(updateRoute, /res\.status\(validationError \? 400 : 500\)/);
 });
 
+test('subprocessor lifecycle is reviewed, locked and non-destructive', () => {
+  const repository = source('repositories/tprmRepo.ts');
+  const routes = source('routes/tprm.ts');
+  const update = repository.slice(repository.indexOf('export async function updateSubprocessor'), repository.indexOf('export async function transitionSubprocessor'));
+  const transition = repository.slice(repository.indexOf('export async function transitionSubprocessor'), repository.indexOf('export async function deleteSubprocessor'));
+  const deletion = repository.slice(repository.indexOf('export async function deleteSubprocessor'), repository.indexOf('// Vendor Contracts'));
+  const route = routes.slice(routes.indexOf("router.post('/subprocessors/:id/transition'"), routes.indexOf('// Vendor Contracts'));
+
+  assert.match(update, /input\.status !== undefined/);
+  assert.match(update, /input\.vendorId !== undefined/);
+  assert.match(update, /input\.lastReviewed !== undefined/);
+  assert.doesNotMatch(update, /status: 'status'/);
+  assert.doesNotMatch(update, /lastReviewed: 'last_reviewed'/);
+  assert.ok(transition.indexOf('validateSupplierLifecycleReason') < transition.indexOf('pool.connect()'));
+  assert.match(transition, /FOR UPDATE/);
+  assert.match(transition, /assertSubprocessorTransition/);
+  assert.match(transition, /WHERE id = \$1 AND workspace_id = \$2 AND status = \$4/);
+  assert.match(transition, /code: 'STALE_STATE'/);
+  assert.match(transition, /await client\.query\('COMMIT'\)/);
+  assert.match(transition, /await client\.query\('ROLLBACK'\)/);
+  assert.doesNotMatch(deletion, /DELETE FROM vendor_subprocessors/);
+  assert.match(deletion, /SUBPROCESSOR_DELETE_PROHIBITED/);
+  assert.match(route, /action: 'status_change'/);
+  assert.match(route, /details: \{ reason: req\.body\.reason \}/);
+  assert.match(route, /prohibited \? 409 : 500/);
+});
+
 test('vendor creation uses a responsive accessible dialog with retained failures', () => {
   const page = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/Vendors.tsx'), 'utf8');
   assert.match(page, /<Modal accessibleDialog/);

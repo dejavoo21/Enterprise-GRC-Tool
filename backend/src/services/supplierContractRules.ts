@@ -225,6 +225,20 @@ export function validateSubprocessorRecordInput(input: Record<string, unknown>, 
   return null;
 }
 
+export type SupplierSubprocessorStatus = 'active' | 'inactive' | 'pending_review';
+
+const SUBPROCESSOR_TRANSITIONS: Record<SupplierSubprocessorStatus, SupplierSubprocessorStatus[]> = {
+  active: ['pending_review', 'inactive'],
+  pending_review: ['active', 'inactive'],
+  inactive: ['pending_review'],
+};
+
+export function assertSubprocessorTransition(current: SupplierSubprocessorStatus, next: SupplierSubprocessorStatus) {
+  if (!SUBPROCESSOR_TRANSITIONS[current]?.includes(next)) {
+    throw new Error(`Subprocessor cannot move from ${current} to ${next}.`);
+  }
+}
+
 export function validateQuestionnaireRecordInput(input: Record<string, unknown>, partial = false) {
   const name = input.name;
   if (!(partial && name === undefined) && (typeof name !== 'string' || !name.trim())) return 'Questionnaire name is required.';

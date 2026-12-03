@@ -691,6 +691,38 @@ router.patch('/subprocessors/:id', requireRole(ROLES.CAN_EDIT), async (req, res)
   }
 });
 
+router.post('/subprocessors/:id/transition', requirePermission('Vendors', 'edit'), async (req, res) => {
+  try {
+    const data = await tprmRepo.transitionSubprocessor(
+      getAuthenticatedWorkspaceId(req),
+      req.params.id,
+      req.body.status,
+      req.body.reason,
+    );
+    if (!data) {
+      res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Subprocessor not found.' } });
+      return;
+    }
+    await logActivity(buildLogInputFromRequest(req, {
+      entityType: 'vendor_subprocessor',
+      entityId: data.id,
+      action: 'status_change',
+      summary: `Subprocessor moved to ${data.status}`,
+      details: { reason: req.body.reason },
+    }));
+    res.json({ data, error: null });
+  } catch (error) {
+    const validation = error && typeof error === 'object' && 'code' in error && error.code === 'VALIDATION_ERROR';
+    res.status(validation ? 400 : 409).json({
+      data: null,
+      error: {
+        code: validation ? 'VALIDATION_ERROR' : 'SUBPROCESSOR_TRANSITION_FAILED',
+        message: error instanceof Error ? error.message : 'Unable to change subprocessor status.',
+      },
+    });
+  }
+});
+
 router.delete('/subprocessors/:id', requireRole(ROLES.ADMIN_LIKE), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
@@ -713,10 +745,11 @@ router.delete('/subprocessors/:id', requireRole(ROLES.ADMIN_LIKE), async (req, r
 
     res.json({ data: { success: true }, error: null });
   } catch (error) {
-    res.status(500).json({
+    const prohibited = error && typeof error === 'object' && 'code' in error && error.code === 'SUBPROCESSOR_DELETE_PROHIBITED';
+    res.status(prohibited ? 409 : 500).json({
       data: null,
       error: {
-        code: 'DELETE_SUBPROCESSOR_ERROR',
+        code: prohibited ? 'SUBPROCESSOR_DELETE_PROHIBITED' : 'DELETE_SUBPROCESSOR_ERROR',
         message: error instanceof Error ? error.message : 'Failed to delete subprocessor',
       },
     });

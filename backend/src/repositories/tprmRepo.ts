@@ -18,7 +18,7 @@ import {
 } from '../types/models';
 import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateQuestionnaireResponseInput, validateSubprocessorRecordInput, validateSupplierIncidentInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
+import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSubprocessorTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateQuestionnaireResponseInput, validateSubprocessorRecordInput, validateSupplierIncidentInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus, type SupplierSubprocessorStatus } from '../services/supplierContractRules.js';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -894,6 +894,9 @@ export async function updateSubprocessor(
   id: string,
   input: Partial<VendorSubprocessor>
 ): Promise<VendorSubprocessor | null> {
+  if (input.status !== undefined) throw Object.assign(new Error('Subprocessor status can only be changed through the lifecycle transition endpoint.'), { code: 'VALIDATION_ERROR' });
+  if (input.vendorId !== undefined) throw Object.assign(new Error('A subprocessor cannot be moved to a different supplier.'), { code: 'VALIDATION_ERROR' });
+  if (input.lastReviewed !== undefined) throw Object.assign(new Error('The last reviewed date is recorded by the lifecycle transition endpoint.'), { code: 'VALIDATION_ERROR' });
   const validation = validateSubprocessorRecordInput(input as unknown as Record<string, unknown>, true);
   if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
   input = normalizeSubprocessorInput(input);
@@ -909,9 +912,7 @@ export async function updateSubprocessor(
     dataTypes: 'data_types',
     location: 'location',
     riskTier: 'risk_tier',
-    status: 'status',
     contractEndDate: 'contract_end_date',
-    lastReviewed: 'last_reviewed',
     notes: 'notes',
   };
 
@@ -935,12 +936,49 @@ export async function updateSubprocessor(
   return rowToSubprocessor(result.rows[0]);
 }
 
-export async function deleteSubprocessor(workspaceId: string, id: string): Promise<boolean> {
-  const result = await query(
-    'DELETE FROM vendor_subprocessors WHERE id = $1 AND workspace_id = $2',
-    [id, workspaceId]
-  );
-  return result.rowCount ? result.rowCount > 0 : false;
+export async function transitionSubprocessor(
+  workspaceId: string,
+  id: string,
+  nextStatus: SupplierSubprocessorStatus,
+  reason?: string,
+): Promise<VendorSubprocessor | null> {
+  const reasonError = validateSupplierLifecycleReason(reason);
+  if (reasonError) throw Object.assign(new Error(reasonError), { code: 'VALIDATION_ERROR' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query<Record<string, unknown>>(
+      'SELECT * FROM vendor_subprocessors WHERE id = $1 AND workspace_id = $2 FOR UPDATE',
+      [id, workspaceId],
+    );
+    const current = currentResult.rows[0];
+    if (!current) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    assertSubprocessorTransition(current.status as SupplierSubprocessorStatus, nextStatus);
+    const result = await client.query<Record<string, unknown>>(
+      `UPDATE vendor_subprocessors
+       SET status = $3,
+           last_reviewed = CASE WHEN $3 = 'active' THEN CURRENT_DATE ELSE last_reviewed END,
+           updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2 AND status = $4
+       RETURNING *`,
+      [id, workspaceId, nextStatus, current.status],
+    );
+    if (!result.rows[0]) throw Object.assign(new Error('Subprocessor status changed before this transition completed.'), { code: 'STALE_STATE' });
+    await client.query('COMMIT');
+    return rowToSubprocessor(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteSubprocessor(_workspaceId: string, _id: string): Promise<boolean> {
+  throw Object.assign(new Error('Subprocessors must be made inactive through the reviewed lifecycle workflow; hard deletion is not supported.'), { code: 'SUBPROCESSOR_DELETE_PROHIBITED' });
 }
 
 // ============================================
