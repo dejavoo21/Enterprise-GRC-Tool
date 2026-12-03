@@ -7,13 +7,14 @@ const root = path.resolve(__dirname, '../../..');
 const read = (file: string) => readFile(path.join(root, file), 'utf8');
 
 test('review register routes do not fabricate operational records', async () => {
-  const [accessReview, applicationReview, workspaces, shell, dashboard, assurance] = await Promise.all([
+  const [accessReview, applicationReview, workspaces, shell, dashboard, assurance, audit] = await Promise.all([
     read('frontend/src/pages/AccessReviewRegister.tsx'),
     read('frontend/src/pages/AppReviewRegister.tsx'),
     read('frontend/src/pages/WorkspacePages.tsx'),
     read('frontend/src/lib/platformShell.tsx'),
     read('frontend/src/pages/Dashboard.tsx'),
     read('frontend/src/pages/ContinuousAssurancePages.tsx'),
+    read('frontend/src/pages/AuditReadiness.tsx'),
   ]);
   assert.match(accessReview, /<AccessReviewsPage/);
   assert.doesNotMatch(accessReview, /ACR-\d|console\.log/);
@@ -37,6 +38,10 @@ test('review register routes do not fabricate operational records', async () => 
   assert.match(workspaces, /Persisted assessments and incidents contribute to third-party posture/);
   assert.doesNotMatch(workspaces, /Evidence and control monitoring workflows are automated/);
   assert.doesNotMatch(workspaces, /Third-party posture is actively monitored/);
+  assert.match(workspaces, /Signals', value: 'Recorded'/);
+  assert.match(workspaces, /Review and prepare governed reporting from the active workspace/);
+  assert.doesNotMatch(workspaces, /Signals', value: 'Live'/);
+  assert.doesNotMatch(workspaces, /Export board snapshot/);
   assert.match(shell, /Periodic reviews for persisted application assets/);
   assert.match(shell, /Current recorded enterprise posture and operational overview/);
   assert.doesNotMatch(shell, /Real-time enterprise posture and operational overview/);
@@ -46,4 +51,10 @@ test('review register routes do not fabricate operational records', async () => 
   assert.match(assurance, /Recorded assurance coverage by framework/);
   assert.doesNotMatch(assurance, /Evidence freshness and automated collection posture/);
   assert.doesNotMatch(assurance, /Continuous monitoring coverage by framework/);
+  assert.match(assurance, /Recorded control assurance, evidence workflows, drift posture/);
+  assert.doesNotMatch(assurance, /Live control monitoring/);
+  assert.match(audit, /Active Control Monitors/);
+  assert.match(audit, /Approved Evidence Jobs/);
+  assert.doesNotMatch(audit, /Continuously Monitored Controls/);
+  assert.doesNotMatch(audit, /Automated Evidence Available/);
 });

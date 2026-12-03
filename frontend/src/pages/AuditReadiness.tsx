@@ -333,7 +333,7 @@ export function AuditReadiness() {
       <FrameworkAssessmentScopePanel />
 
       {workspaceId ? (
-        <PageSectionCard title="Continuous Assurance Readiness" subtitle="Audit readiness influenced by continuously monitored controls, automated evidence, failed tests, and assurance exceptions.">
+        <PageSectionCard title="Continuous Assurance Readiness" subtitle="Audit readiness informed by active control monitors, approved evidence jobs, failed tests, and assurance exceptions.">
           {(() => {
             const readiness = getAuditAssuranceReadiness(workspaceId);
             if (!readiness) {
@@ -341,9 +341,9 @@ export function AuditReadiness() {
             }
             return (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: theme.spacing[3] }}>
-                <Card style={{ padding: theme.spacing[3] }}><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Continuously Monitored Controls</div><div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xl, fontWeight: theme.typography.weights.bold }}>{readiness.continuouslyMonitoredControls}</div></Card>
+                <Card style={{ padding: theme.spacing[3] }}><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Active Control Monitors</div><div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xl, fontWeight: theme.typography.weights.bold }}>{readiness.continuouslyMonitoredControls}</div></Card>
                 <Card style={{ padding: theme.spacing[3] }}><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Failed Tests</div><div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xl, fontWeight: theme.typography.weights.bold, color: readiness.failedTests > 0 ? theme.colors.semantic.danger : theme.colors.text.main }}>{readiness.failedTests}</div></Card>
-                <Card style={{ padding: theme.spacing[3] }}><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Automated Evidence Available</div><div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xl, fontWeight: theme.typography.weights.bold }}>{readiness.availableAutomatedEvidence}</div></Card>
+                <Card style={{ padding: theme.spacing[3] }}><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Approved Evidence Jobs</div><div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xl, fontWeight: theme.typography.weights.bold }}>{readiness.availableAutomatedEvidence}</div></Card>
                 <Card style={{ padding: theme.spacing[3] }}><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Exceptions Affecting Readiness</div><div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xl, fontWeight: theme.typography.weights.bold, color: readiness.auditReadinessExceptions > 0 ? theme.colors.semantic.warning : theme.colors.text.main }}>{readiness.auditReadinessExceptions}</div></Card>
               </div>
             );

@@ -50,8 +50,8 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
     ],
     metrics: [
       { label: 'Navigation Views', value: 9, detail: 'Overview, dashboard, board intelligence, risk, regulatory, ESG, AI, reports, and settings.', tone: 'primary' },
-      { label: 'Signals', value: 'Live', detail: 'Recent activity and posture insights are available.', tone: 'success' },
-      { label: 'Board Reporting', value: 'Ready', detail: 'Export current board and executive reporting.', tone: 'default' },
+      { label: 'Signals', value: 'Recorded', detail: 'Recent activity and posture insights are available.', tone: 'success' },
+      { label: 'Board Reporting', value: 'Available', detail: 'Review current board and executive reporting.', tone: 'default' },
     ],
     panels: [
       {
@@ -62,9 +62,9 @@ const workspacePageConfigs: Record<WorkspaceId, WorkspacePageConfig> = {
       },
       {
         title: 'Reporting Actions',
-        subtitle: 'Generate and distribute board-ready reporting from the active workspace.',
+        subtitle: 'Review and prepare governed reporting from the active workspace.',
         badge: 'Reporting',
-        items: ['Export board snapshot', 'Review board pack templates', 'Open reporting center'],
+        items: ['Review board snapshot', 'Review board pack templates', 'Open reporting center'],
         cta: { label: 'Open Reports', routeKey: 'reports' },
       },
     ],

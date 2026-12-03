@@ -322,7 +322,7 @@ export function ContinuousAssuranceWorkspace({ onNavigate }: { onNavigate?: (key
   return (
     <ContinuousAssuranceScaffold
       title="Continuous Assurance Workspace"
-      description="Control monitors, automated tests, evidence automation, drift detection, exceptions, analytics, and executive assurance reporting."
+      description="Control monitors, configured tests, evidence workflows, recorded drift, exceptions, analytics, and executive assurance reporting."
       action={<Badge variant="primary" size="sm">Continuous Assurance</Badge>}
     >
       {({ state }) => (
@@ -330,8 +330,8 @@ export function ContinuousAssuranceWorkspace({ onNavigate }: { onNavigate?: (key
           <SummaryMetricStrip
             metrics={[
               { label: 'Assurance Score', value: state!.overview.scoreAvailable ? state!.overview.score : 'Not assessed', detail: state!.overview.scoreAvailable ? state!.overview.status : 'No active monitors', tone: state!.overview.scoreAvailable ? toneForStatus(state!.overview.status) as MetricTone : 'default' as const },
-              { label: 'Monitors', value: state!.monitors.length, detail: 'Controls linked to automated checks', tone: 'primary' as const },
-              { label: 'Evidence Jobs', value: state!.evidenceJobs.length, detail: 'Automated evidence collection workflows', tone: 'success' as const },
+              { label: 'Monitors', value: state!.monitors.length, detail: 'Controls linked to configured checks', tone: 'primary' as const },
+              { label: 'Evidence Jobs', value: state!.evidenceJobs.length, detail: 'Configured evidence collection workflows', tone: 'success' as const },
               { label: 'Open Exceptions', value: state!.overview.openExceptions, detail: 'Requires remediation or acceptance', tone: 'warning' as const },
               { label: 'Connectors', value: state!.connectors.length, detail: 'Connected data sources and adapters', tone: 'default' as const },
             ]}
@@ -339,7 +339,7 @@ export function ContinuousAssuranceWorkspace({ onNavigate }: { onNavigate?: (key
 
           <PageSectionCard
             title="Workspace Actions"
-            subtitle="Use the dedicated views to manage monitors, test execution, evidence automation, and assurance reporting."
+            subtitle="Use the dedicated views to manage monitors, test execution, evidence workflows, and assurance reporting."
             action={
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                 <Button variant="primary" onClick={() => onNavigate?.('continuous-assurance-overview')}>Open Overview</Button>
@@ -354,10 +354,10 @@ export function ContinuousAssuranceWorkspace({ onNavigate }: { onNavigate?: (key
                 ['Overview', 'Continuous assurance score, alerts, and platform summary.', 'continuous-assurance-overview'],
                 ['Control Monitors', 'Create, link, disable, and review monitor posture.', 'ccm-monitors'],
                 ['Automated Tests', 'Run tests, review failures, and manage overrides.', 'ccm-tests'],
-                ['Evidence Collection', 'Operate automated evidence collection jobs.', 'ccm-evidence-jobs'],
+                ['Evidence Collection', 'Review configured evidence collection jobs.', 'ccm-evidence-jobs'],
                 ['Exceptions', 'Track failed tests, stale evidence, and open blockers.', 'ccm-exceptions'],
                 ['Drift Detection', 'Review drift events and assign remediation.', 'ccm-drift'],
-                ['Connectors', 'Operate SaaS and cloud connectors.', 'ccm-connectors'],
+                ['Connectors', 'Review configured SaaS and cloud connector records.', 'ccm-connectors'],
                 ['Analytics', 'Monitor assurance trends and recurring failures.', 'ccm-analytics'],
                 ['Reports', 'Generate executive and framework assurance output.', 'ccm-reports'],
                 ['Settings', 'Configure thresholds, cadence, and automation rules.', 'ccm-settings'],
@@ -388,7 +388,7 @@ export function ContinuousAssuranceOverview() {
   return (
     <ContinuousAssuranceScaffold
       title="Continuous Assurance Overview"
-      description="Live control monitoring, evidence automation, drift posture, connector health, and assurance trend visibility."
+      description="Recorded control assurance, evidence workflows, drift posture, connector health, and trend visibility."
     >
       {({ workspaceId, role, state, reload }) => {
         const overview = state!.overview;

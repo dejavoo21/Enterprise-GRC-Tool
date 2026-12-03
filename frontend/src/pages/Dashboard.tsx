@@ -3330,7 +3330,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       </section>
 
       <section style={{ display: isExecutiveDashboard && showDashboardTab('assurance') ? 'block' : 'none' }}>
-        <SectionContainer title="Continuous Assurance" subtitle="Compact widgets for automated assurance posture without expanding the dashboard footprint.">
+        <SectionContainer title="Continuous Assurance" subtitle="Compact widgets for recorded assurance posture without expanding the dashboard footprint.">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: theme.spacing[2] }}>
             {assuranceWidgets.map((item) => (
               <Card key={item.label} style={{ border, background: theme.colors.surface, padding: theme.spacing[3] }}>
