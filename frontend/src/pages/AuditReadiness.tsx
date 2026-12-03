@@ -211,7 +211,7 @@ export function AuditReadiness() {
   const metrics = useMemo(() => {
     if (!state) return [];
     return [
-      { label: 'Annual Audit Plan', value: state.summary.annualAuditPlan, detail: 'Planned audits in the portfolio', tone: 'default' as const },
+      { label: 'Annual Audit Plan', value: state.summary.annualAuditPlan, detail: 'Audits in the current portfolio', tone: 'default' as const },
       { label: 'Audits In Progress', value: state.summary.auditsInProgress, detail: 'Scoping, fieldwork, reporting, follow-up', tone: 'warning' as const },
       { label: 'Upcoming Audits', value: state.summary.upcomingAudits, detail: 'Next audits on the calendar', tone: 'default' as const },
       { label: 'Completed Audits', value: state.summary.completedAudits, detail: 'Closed audit engagements', tone: 'success' as const },

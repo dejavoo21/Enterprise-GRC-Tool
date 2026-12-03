@@ -17,6 +17,12 @@ test('audit UI does not create fabricated records', () => {
   assert.match(modal, /Review and save/);
 });
 
+test('annual plan metric describes the full audit portfolio', () => {
+  const page = read('../frontend/src/pages/AuditReadiness.tsx');
+  assert.match(page, /label: 'Annual Audit Plan'[\s\S]*detail: 'Audits in the current portfolio'/);
+  assert.doesNotMatch(page, /detail: 'Planned audits in the portfolio'/);
+});
+
 test('audit blocker drill-down filters persisted open findings and linked actions', () => {
   const page = read('../frontend/src/pages/AuditReadiness.tsx');
   const landing = read('../frontend/src/pages/RiskWorkspaceLanding.tsx');
