@@ -84,7 +84,11 @@ test('questionnaire routes enforce permissions, workspace scope and audited life
   assert.match(routes, /CREATE_QUESTION_ERROR/);
   assert.match(routes, /invalidRelationship \|\| validationError \? 400 : 500/);
   const responseRepository = repo.slice(repo.indexOf('export async function upsertResponse'), repo.indexOf('function rowToSubprocessor'));
-  assert.ok(responseRepository.indexOf('validateQuestionnaireResponseInput') < responseRepository.indexOf('const target = await query'));
+  assert.ok(responseRepository.indexOf('validateQuestionnaireResponseInput') < responseRepository.indexOf('pool.connect()'));
+  assert.match(responseRepository, /FOR UPDATE OF questionnaire/);
+  assert.match(responseRepository, /const aggregate = await client\.query/);
+  assert.match(responseRepository, /await client\.query\('COMMIT'\)/);
+  assert.match(responseRepository, /await client\.query\('ROLLBACK'\)/);
   assert.match(responseRepository, /code: 'INVALID_RELATIONSHIP'/);
   assert.match(responseRepository, /code: 'STALE_STATE'/);
   const responseRoute = routes.slice(routes.indexOf("router.post('/questions/:questionId/response'"), routes.indexOf("router.get('/subprocessors'"));

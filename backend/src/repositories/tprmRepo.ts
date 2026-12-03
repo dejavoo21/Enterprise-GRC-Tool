@@ -648,60 +648,64 @@ export async function upsertResponse(
     responseText: input.responseText?.trim(),
     fileUrl: input.fileUrl?.trim(),
   };
-  const target = await query<Record<string, unknown>>(
-    `SELECT questionnaire.status, questionnaire.is_template
-     FROM vendor_questionnaire_questions question
-     JOIN vendor_questionnaires questionnaire ON questionnaire.id = question.questionnaire_id
-     WHERE question.id = $1 AND questionnaire.workspace_id = $2`,
-    [input.questionId, workspaceId],
-  );
-  if (!target.rows[0]) throw Object.assign(new Error('Question is unavailable in this workspace'), { code: 'INVALID_RELATIONSHIP' });
-  assertQuestionnaireResponseAllowed(target.rows[0].status as SupplierQuestionnaireStatus, Boolean(target.rows[0].is_template));
-  const id = uuidv4();
-  const result = await query<Record<string, unknown>>(
-    `INSERT INTO vendor_questionnaire_responses (
-      id, question_id, response_text, response_value, file_url, responded_at
-    ) SELECT $1, $2, $3, $4, $5, NOW()
-      WHERE EXISTS (
-        SELECT 1 FROM vendor_questionnaire_questions question
-        JOIN vendor_questionnaires questionnaire ON questionnaire.id = question.questionnaire_id
-        WHERE question.id = $2 AND questionnaire.workspace_id = $6
-          AND questionnaire.is_template = false AND questionnaire.status IN ('sent', 'in_progress')
-      )
-    ON CONFLICT (question_id) DO UPDATE SET
-      response_text = EXCLUDED.response_text,
-      response_value = EXCLUDED.response_value,
-      file_url = EXCLUDED.file_url,
-      responded_at = NOW(),
-      updated_at = NOW()
-    RETURNING *`,
-    [
-      id,
-      input.questionId,
-      input.responseText || null,
-      input.responseValue ? JSON.stringify(input.responseValue) : null,
-      input.fileUrl || null,
-      workspaceId,
-    ]
-  );
-  if (!result.rows[0]) throw Object.assign(new Error('Questionnaire state changed before the response was saved.'), { code: 'STALE_STATE' });
-  await query(
-    `UPDATE vendor_questionnaires questionnaire SET
-       completion_percentage = CASE WHEN totals.total = 0 THEN 0 ELSE ROUND(totals.responded * 100.0 / totals.total)::int END,
-       status = CASE WHEN questionnaire.status = 'sent' THEN 'in_progress' ELSE questionnaire.status END,
-       updated_at = NOW()
-     FROM (
-       SELECT question.questionnaire_id, COUNT(*)::int total,
-               COUNT(response.id) FILTER (WHERE NULLIF(BTRIM(response.response_text), '') IS NOT NULL OR response.response_value IS NOT NULL OR NULLIF(BTRIM(response.file_url), '') IS NOT NULL)::int responded
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const target = await client.query<Record<string, unknown>>(
+      `SELECT questionnaire.id, questionnaire.status, questionnaire.is_template
        FROM vendor_questionnaire_questions question
-       LEFT JOIN vendor_questionnaire_responses response ON response.question_id = question.id
-       WHERE question.questionnaire_id = (SELECT questionnaire_id FROM vendor_questionnaire_questions WHERE id = $1)
-       GROUP BY question.questionnaire_id
-     ) totals
-     WHERE questionnaire.id = totals.questionnaire_id AND questionnaire.workspace_id = $2`,
-    [input.questionId, workspaceId],
-  );
-  return rowToResponse(result.rows[0]);
+       JOIN vendor_questionnaires questionnaire ON questionnaire.id = question.questionnaire_id
+       WHERE question.id = $1 AND questionnaire.workspace_id = $2
+       FOR UPDATE OF questionnaire`,
+      [input.questionId, workspaceId],
+    );
+    if (!target.rows[0]) throw Object.assign(new Error('Question is unavailable in this workspace'), { code: 'INVALID_RELATIONSHIP' });
+    assertQuestionnaireResponseAllowed(target.rows[0].status as SupplierQuestionnaireStatus, Boolean(target.rows[0].is_template));
+    const result = await client.query<Record<string, unknown>>(
+      `INSERT INTO vendor_questionnaire_responses (
+        id, question_id, response_text, response_value, file_url, responded_at
+      ) VALUES ($1, $2, $3, $4, $5, NOW())
+      ON CONFLICT (question_id) DO UPDATE SET
+        response_text = EXCLUDED.response_text,
+        response_value = EXCLUDED.response_value,
+        file_url = EXCLUDED.file_url,
+        responded_at = NOW(),
+        updated_at = NOW()
+      RETURNING *`,
+      [
+        uuidv4(),
+        input.questionId,
+        input.responseText || null,
+        input.responseValue ? JSON.stringify(input.responseValue) : null,
+        input.fileUrl || null,
+      ],
+    );
+    const aggregate = await client.query(
+      `UPDATE vendor_questionnaires questionnaire SET
+         completion_percentage = CASE WHEN totals.total = 0 THEN 0 ELSE ROUND(totals.responded * 100.0 / totals.total)::int END,
+         status = CASE WHEN questionnaire.status = 'sent' THEN 'in_progress' ELSE questionnaire.status END,
+         updated_at = NOW()
+       FROM (
+         SELECT question.questionnaire_id, COUNT(*)::int total,
+                COUNT(response.id) FILTER (WHERE NULLIF(BTRIM(response.response_text), '') IS NOT NULL OR response.response_value IS NOT NULL OR NULLIF(BTRIM(response.file_url), '') IS NOT NULL)::int responded
+         FROM vendor_questionnaire_questions question
+         LEFT JOIN vendor_questionnaire_responses response ON response.question_id = question.id
+         WHERE question.questionnaire_id = $1
+         GROUP BY question.questionnaire_id
+       ) totals
+       WHERE questionnaire.id = totals.questionnaire_id AND questionnaire.workspace_id = $2
+       RETURNING questionnaire.id`,
+      [target.rows[0].id, workspaceId],
+    );
+    if (!aggregate.rows[0]) throw Object.assign(new Error('Questionnaire state changed before completion was updated.'), { code: 'STALE_STATE' });
+    await client.query('COMMIT');
+    return rowToResponse(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 // ============================================
