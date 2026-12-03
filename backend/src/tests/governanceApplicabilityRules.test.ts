@@ -40,6 +40,19 @@ describe('governance applicability rules', () => {
     assert.doesNotThrow(()=>assertImportTransition('approved','applied'));
     assert.throws(()=>assertImportTransition('preview','applied'),/Invalid governance import transition/);
   });
+  it('requires reviewed import actions and preserves decision rationale', () => {
+    const page = fs.readFileSync(path.join(frontendRoot, 'pages/GovernanceApplicability.tsx'), 'utf8');
+    assert.match(page, /requestImportAction\(batch,'submit'\)/);
+    assert.match(page, /requestImportAction\(batch,'approve'\)/);
+    assert.match(page, /requestImportAction\(batch,'reject'\)/);
+    assert.match(page, /requestImportAction\(batch,'apply'\)/);
+    assert.match(page, /title="Review governance import action"/);
+    assert.match(page, /Current status/);
+    assert.match(page, /Requested action/);
+    assert.match(page, /importAcknowledged/);
+    assert.match(page, /reason:importReason\.trim\(\)/);
+    assert.doesNotMatch(page, /reason:`Import \$\{action\} decision recorded\.`/);
+  });
   it('uses canonical workspace selectors for SoA control relationships', () => {
     const page = fs.readFileSync(path.join(frontendRoot, 'pages/GovernanceApplicability.tsx'), 'utf8');
     const selector = fs.readFileSync(path.join(frontendRoot, 'components/SoaControlLinkSelector.tsx'), 'utf8');
