@@ -14,6 +14,22 @@ test('treatment completion requires review, evidence summary, effectiveness and 
   assert.match(validateRiskTreatment({status:'completed',evidenceSummary:''}, treatment)!, /evidence review summary/i);
   assert.match(validateRiskTreatment({status:'completed',effectivenessRating:0}, treatment)!, /effectiveness rating/i);
   assert.match(validateRiskTreatment({status:'completed',approvalStatus:'pending_approval'}, treatment)!, /approval/i);
+  assert.match(validateRiskTreatment({status:'completed',approvalStatus:'not_required'}, treatment)!, /independently approved/i);
+});
+
+test('treatment approval is separated from ordinary editing and requires independent review', () => {
+  const routes=readFileSync('src/routes/riskTreatments.ts','utf8');
+  const repository=readFileSync('src/repositories/riskTreatmentRepo.ts','utf8');
+  const modal=readFileSync('../frontend/src/components/RiskTreatmentModal.tsx','utf8');
+  const workspace=readFileSync('../frontend/src/pages/RiskTreatmentWorkspace.tsx','utf8');
+  assert.match(routes,/CONTROLLED_APPROVAL_REQUIRED/);
+  assert.match(routes,/submit-approval'[\s\S]*requirePermission\('Risks','edit'\)/);
+  assert.match(routes,/approval-decision'[\s\S]*requirePermission\('Risks','approve'\)/);
+  assert.match(repository,/SELECT \* FROM risk_treatment_plans WHERE id=\$1 AND workspace_id=\$2 FOR UPDATE/);
+  assert.match(repository,/previous\.createdBy && previous\.createdBy === actorId/);
+  assert.doesNotMatch(modal,/<select value=\{form\.approvalStatus\}/);
+  assert.match(workspace,/Submit for approval/);
+  assert.match(workspace,/The treatment creator cannot decide their own submission/);
 });
 
 test('source-managed action status cannot diverge from its source workflow', () => {

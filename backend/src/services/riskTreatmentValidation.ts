@@ -22,8 +22,7 @@ export function validateRiskTreatment(input: Partial<Omit<RiskTreatmentPlan, 'li
   if (!includes(RISK_TREATMENT_APPROVAL_STATUSES, value.approvalStatus)) return 'A valid approval status is required';
   if (value.status === 'completed' && value.progressPercent !== 100) return 'Completed treatments must have 100% progress';
   if (input.status === 'completed' && existing?.status !== 'under_review') return 'Treatments must be under review before completion';
-  if (value.status === 'completed' && value.approvalStatus === 'pending_approval') return 'Treatment approval must be decided before completion';
-  if (value.status === 'completed' && value.approvalStatus === 'rejected') return 'A rejected treatment cannot be completed';
+  if (value.status === 'completed' && value.approvalStatus !== 'approved') return 'Treatment approval must be independently approved before completion';
   if (value.status === 'completed' && (value.effectivenessRating == null || value.effectivenessRating <= 0)) return 'Completed treatments require an effectiveness rating';
   if (value.status === 'completed' && !String(value.evidenceSummary || '').trim()) return 'Completed treatments require an evidence review summary';
   if (value.strategy === 'accept' && !String(value.notes || '').trim()) return 'Acceptance strategy requires rationale in Notes';

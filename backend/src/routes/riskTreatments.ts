@@ -71,7 +71,8 @@ router.post('/risk/:riskId', requirePermission('Risks','edit'), async (req, res)
     const workspaceId = getWorkspaceId(req);
     const risk = await risksRepo.getRiskById(workspaceId, req.params.riskId);
     if (!risk) return res.status(404).json({ data: null, error: { code: 'RISK_NOT_FOUND', message: 'The linked risk does not exist' } });
-    const input = { ...req.body, riskId: req.params.riskId, createdBy: req.authUser?.userId };
+    if (req.body?.approvalStatus !== undefined && req.body.approvalStatus !== 'not_required') return res.status(400).json({ data:null, error:{ code:'CONTROLLED_APPROVAL_REQUIRED', message:'Use the treatment approval workflow to change approval status.' } });
+    const input = { ...req.body, approvalStatus:'not_required', riskId: req.params.riskId, createdBy: req.authUser?.userId };
     const validationError = validateRiskTreatment(input);
     if (validationError) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: validationError } });
     const plan = await repo.create(workspaceId, input);
@@ -85,6 +86,7 @@ router.patch('/:treatmentId', requirePermission('Risks','edit'), async (req, res
   try {
     const workspaceId = getWorkspaceId(req); const existing = await repo.get(workspaceId, req.params.treatmentId);
     if (!existing) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Treatment plan not found' } });
+    if (req.body?.approvalStatus !== undefined) return res.status(400).json({ data:null, error:{ code:'CONTROLLED_APPROVAL_REQUIRED', message:'Use the treatment approval workflow to change approval status.' } });
     const updates = { ...req.body, createdBy: req.authUser?.userId }; delete updates.id; delete updates.workspaceId; delete updates.riskId; delete updates.createdAt; delete updates.updatedAt; delete updates.riskTitle;
     const validationError = validateRiskTreatment(updates, existing);
     if (validationError) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: validationError } });
@@ -98,6 +100,24 @@ router.patch('/:treatmentId', requirePermission('Risks','edit'), async (req, res
     await logControlChanges(req, plan, existing);
     res.json({ data: plan, error: null });
   } catch (error) { if (error && typeof error === 'object' && 'code' in error && error.code === 'P0001' && 'message' in error) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: String(error.message) } }); if (error instanceof InvalidTreatmentControl) return res.status(400).json({ data: null, error: { code: 'INVALID_CONTROL', message: error.message } }); res.status(500).json({ data: null, error: { code: 'TREATMENT_UPDATE_FAILED', message: 'Failed to update treatment plan' } }); }
+});
+
+router.post('/:treatmentId/submit-approval', requirePermission('Risks','edit'), async (req,res) => {
+  try {
+    const result = await repo.changeApproval(getWorkspaceId(req), req.params.treatmentId, 'pending_approval', req.authUser!.userId);
+    await log(req, 'risk_treatment_approval_submitted', result.current, result.previous);
+    res.json({data:result.current,error:null});
+  } catch(error) { const code=error&&typeof error==='object'&&'code'in error?String(error.code):''; res.status(code==='NOT_FOUND'?404:code==='INVALID_TRANSITION'?409:500).json({data:null,error:{code:code||'APPROVAL_SUBMIT_FAILED',message:error instanceof Error?error.message:'Unable to submit treatment approval.'}}); }
+});
+
+router.post('/:treatmentId/approval-decision', requirePermission('Risks','approve'), async (req,res) => {
+  const decision=req.body?.decision; const rationale=typeof req.body?.rationale==='string'?req.body.rationale.trim():'';
+  if (!['approved','rejected'].includes(decision) || rationale.length<10 || rationale.length>1000) return res.status(400).json({data:null,error:{code:'INVALID_DECISION',message:'Choose approve or reject and provide a 10-1000 character rationale.'}});
+  try {
+    const result=await repo.changeApproval(getWorkspaceId(req),req.params.treatmentId,decision,req.authUser!.userId);
+    await recordActivity(buildActivityFromRequest(req,{action:decision==='approved'?'risk_treatment_approved':'risk_treatment_rejected',category:'risk',targetType:'risk_treatment_plan',targetId:result.current.id,targetName:result.current.riskRef?`${result.current.riskRef} | ${result.current.title}`:result.current.title,previousValue:result.previous,newValue:result.current,outcome:'success',severity:'medium',notes:rationale,source:'backend'}));
+    res.json({data:result.current,error:null});
+  } catch(error) { const code=error&&typeof error==='object'&&'code'in error?String(error.code):''; res.status(code==='NOT_FOUND'?404:['INVALID_TRANSITION','INDEPENDENT_REVIEW_REQUIRED'].includes(code)?409:500).json({data:null,error:{code:code||'APPROVAL_DECISION_FAILED',message:error instanceof Error?error.message:'Unable to decide treatment approval.'}}); }
 });
 
 export default router;

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Badge, Button } from '../components';
+import { Badge, Button, Modal } from '../components';
 import { TreatmentEvidencePanel } from './TreatmentEvidencePanel';
 import { scoreLabel } from '../lib/riskScoreProfile';
 import { sortTreatmentPlans, treatmentPage } from '../lib/treatmentTable';
@@ -10,7 +10,7 @@ import './RiskDecisionWorkspace.css';
 const label = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 const date = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString() : 'Not set';
 
-export function RiskTreatmentWorkspace({ workspaceId, treatments, treatmentSummary, state, onNavigate, onEditTreatment, onCreateTreatment }: RiskWorkspaceViewProps) {
+export function RiskTreatmentWorkspace({ workspaceId, treatments, treatmentSummary, state, saving, onNavigate, onEditTreatment, onCreateTreatment, onSubmitTreatmentApproval, onDecideTreatmentApproval }: RiskWorkspaceViewProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const planFilter = searchParams.get('plan');
   const requestedPlan = planFilter ? treatments.find(plan => plan.id === planFilter) || null : null;
@@ -25,6 +25,8 @@ export function RiskTreatmentWorkspace({ workspaceId, treatments, treatmentSumma
   const [pagination, setPagination] = useState({ key: '', page: 1 });
   const [selection, setSelection] = useState<string | null>(planFilter);
   const [detailSection, setDetailSection] = useState('overview');
+  const [approvalDecision,setApprovalDecision] = useState<{plan:typeof treatments[number];decision:'approved'|'rejected'}|null>(null);
+  const [approvalRationale,setApprovalRationale] = useState('');
   const selectionTrigger = useRef<HTMLButtonElement | null>(null);
   const clearPlanIntent = () => { if (!planFilter) return; setSearch(''); setSearchParams(current => { const next = new URLSearchParams(current); next.delete('plan'); return next; }, { replace:true }); };
   const reference = (riskId: string) => state.risks.find(risk => risk.id === riskId)?.riskRef;
@@ -81,8 +83,9 @@ export function RiskTreatmentWorkspace({ workspaceId, treatments, treatmentSumma
         <h3>Linked Controls ({selected.linkedControls?.length || 0})</h3><ul className="rdList">{selected.linkedControls?.map(control => <li key={control.controlId}><strong>{control.controlId} · {control.title || 'Untitled control'}</strong><span>{control.role}</span>{control.implementationNote && <p>{control.implementationNote}</p>}</li>)}</ul>{!selected.linkedControls?.length && <p>No controls linked.</p>}
         </section>
         <section hidden={detailSection !== 'evidence'} aria-label="Plan evidence"><h3>Evidence</h3><p>{selected.evidenceSummary || 'No evidence summary recorded.'}</p><TreatmentEvidencePanel key={`${workspaceId}:${selected.id}`} workspaceId={workspaceId} treatmentId={selected.id}/></section>
-        <footer className="rdTreatmentActions"><Button variant="primary" onClick={() => onEditTreatment(selected)}>Edit Plan</Button><Button variant="secondary" onClick={() => onEditTreatment(selected, true)}>Update Progress</Button><details><summary>More actions</summary><Button variant="ghost" onClick={() => onEditTreatment(selected)}>Link Controls</Button><Button variant="ghost" disabled={!selectedRisk} onClick={() => { if (selectedRisk) onCreateTreatment(selectedRisk); }}>Add Treatment for this Risk</Button><p>Use the Evidence section to link existing records. Linking does not verify evidence or complete a plan.</p></details></footer>
+        <footer className="rdTreatmentActions"><Button variant="primary" onClick={() => onEditTreatment(selected)}>Edit Plan</Button><Button variant="secondary" onClick={() => onEditTreatment(selected, true)}>Update Progress</Button>{selected.status==='under_review'&&['not_required','rejected'].includes(selected.approvalStatus)&&<Button variant="secondary" disabled={saving} onClick={()=>void onSubmitTreatmentApproval(selected)}>Submit for approval</Button>}{selected.approvalStatus==='pending_approval'&&<><Button variant="primary" disabled={saving} onClick={()=>{setApprovalRationale('');setApprovalDecision({plan:selected,decision:'approved'});}}>Approve</Button><Button variant="secondary" disabled={saving} onClick={()=>{setApprovalRationale('');setApprovalDecision({plan:selected,decision:'rejected'});}}>Reject</Button></>}<details><summary>More actions</summary><Button variant="ghost" onClick={() => onEditTreatment(selected)}>Link Controls</Button><Button variant="ghost" disabled={!selectedRisk} onClick={() => { if (selectedRisk) onCreateTreatment(selectedRisk); }}>Add Treatment for this Risk</Button><p>Use the Evidence section to link existing records. Linking does not verify evidence or complete a plan.</p></details></footer>
       </aside>}
     </div>
+    <Modal accessibleDialog isOpen={approvalDecision!==null} title={`${approvalDecision?.decision==='approved'?'Approve':'Reject'} treatment plan`} onClose={()=>{if(!saving)setApprovalDecision(null);}} footer={<><Button variant="ghost" disabled={saving} onClick={()=>setApprovalDecision(null)}>Cancel</Button><Button variant="primary" disabled={saving||approvalRationale.trim().length<10} onClick={()=>{const review=approvalDecision;if(review){void onDecideTreatmentApproval(review.plan,review.decision,approvalRationale).then(success=>{if(success)setApprovalDecision(null);});}}}>Confirm decision</Button></>}><p>Review the exact plan before recording an independent decision. The treatment creator cannot decide their own submission.</p><label>Decision rationale<textarea required minLength={10} maxLength={1000} value={approvalRationale} onChange={event=>setApprovalRationale(event.target.value)}/></label></Modal>
   </div>;
 }

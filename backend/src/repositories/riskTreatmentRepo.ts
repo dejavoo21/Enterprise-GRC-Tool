@@ -75,6 +75,27 @@ export async function update(workspaceId: string, id: string, input: Partial<Ris
   return get(workspaceId, id);
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
 }
+export async function changeApproval(workspaceId: string, id: string, next: 'pending_approval' | 'approved' | 'rejected', actorId: string): Promise<{ previous: RiskTreatmentPlan; current: RiskTreatmentPlan }> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const locked = await client.query('SELECT * FROM risk_treatment_plans WHERE id=$1 AND workspace_id=$2 FOR UPDATE', [id, workspaceId]);
+    if (!locked.rows[0]) throw Object.assign(new Error('Treatment plan not found'), { code:'NOT_FOUND' });
+    const previous = map(locked.rows[0] as Row);
+    if (next === 'pending_approval') {
+      if (!['not_required','rejected'].includes(previous.approvalStatus)) throw Object.assign(new Error('Only an unsubmitted or rejected treatment can be submitted for approval.'), { code:'INVALID_TRANSITION' });
+      if (previous.status !== 'under_review') throw Object.assign(new Error('Move the treatment to Under Review before submitting it for approval.'), { code:'INVALID_TRANSITION' });
+    } else {
+      if (previous.approvalStatus !== 'pending_approval') throw Object.assign(new Error('Only a pending treatment approval can be decided.'), { code:'INVALID_TRANSITION' });
+      if (previous.createdBy && previous.createdBy === actorId) throw Object.assign(new Error('The treatment creator cannot approve or reject their own plan.'), { code:'INDEPENDENT_REVIEW_REQUIRED' });
+    }
+    await client.query('UPDATE risk_treatment_plans SET approval_status=$3,updated_at=NOW() WHERE id=$1 AND workspace_id=$2', [id, workspaceId, next]);
+    await client.query('COMMIT');
+    const current = await get(workspaceId, id);
+    if (!current) throw new Error('Treatment plan disappeared after approval transition');
+    return { previous, current };
+  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+}
 export async function summary(workspaceId: string): Promise<RiskTreatmentSummary> {
   const plans = await list(workspaceId); const byStatus: Record<string, number> = {}; const byStrategy: Record<string, number> = {};
   plans.forEach((p) => { byStatus[p.status] = (byStatus[p.status] || 0) + 1; byStrategy[p.strategy] = (byStrategy[p.strategy] || 0) + 1; });
