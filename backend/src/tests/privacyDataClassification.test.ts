@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { assertDataClassificationTransition } from '../services/privacyClassificationRules.js';
+import { assertDataClassificationTransition, normalizeDataClassificationRevision, PrivacyInventoryValidationError } from '../services/privacyClassificationRules.js';
 
 const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
 
@@ -59,4 +59,45 @@ test('classification lifecycle permits forward progress and rejects regression',
     () => assertDataClassificationTransition('complete', 'in_progress'),
     (error: any) => error?.code === 'INVALID_CLASSIFICATION_TRANSITION',
   );
+});
+
+const validRevision = {
+  businessOwner: '  Data Office  ',
+  sensitivityLevel: '  High  ',
+  classification: 'Confidential' as const,
+  status: 'in_progress' as const,
+  classificationScope: '  Customer account records  ',
+  classificationRationale: '  Reviewed against the current handling policy.  ',
+  linkedPolicyIds: ['POL-1'],
+  linkedControlIds: ['CTRL-1'],
+  linkedEvidenceIds: ['EVD-1'],
+};
+
+test('classification revision normalizes reviewed facts and canonical links', () => {
+  const normalized = normalizeDataClassificationRevision(validRevision);
+  assert.equal(normalized.businessOwner, 'Data Office');
+  assert.equal(normalized.sensitivityLevel, 'High');
+  assert.equal(normalized.classification, 'Confidential');
+  assert.equal(normalized.status, 'in_progress');
+  assert.deepEqual(normalized.linkedEvidenceIds, ['EVD-1']);
+});
+
+test('classification revision rejects caller scores, malformed lifecycle and unbounded facts', () => {
+  assert.throws(() => normalizeDataClassificationRevision({ ...validRevision, classificationRiskScore: 10 }), PrivacyInventoryValidationError);
+  assert.throws(() => normalizeDataClassificationRevision({ ...validRevision, status: 'approved' as never }), /planned, in progress, or complete/);
+  assert.throws(() => normalizeDataClassificationRevision({ ...validRevision, businessOwner: 'x' }), /between 2 and 200/);
+  assert.throws(() => normalizeDataClassificationRevision({ ...validRevision, linkedPolicyIds: ['POL-1', 'POL-1'] }), /must be unique/);
+});
+
+test('classification repository uses reviewed values and keeps locking and immutable history', () => {
+  const repository = read('src/repositories/privacyRepo.ts');
+  const routes = read('src/routes/privacy.ts');
+  const revise = repository.slice(repository.indexOf('export async function reviseDataClassification'), repository.indexOf('export async function createRopaRecord'));
+  assert.match(revise, /normalizeDataClassificationRevision\(input\)/);
+  assert.match(revise, /FOR UPDATE/);
+  assert.match(revise, /assertDataClassificationTransition/);
+  assert.match(revise, /calculateClassificationRiskScore\(reviewed\.classification\)/);
+  assert.match(revise, /privacy_data_classification_events/);
+  assert.doesNotMatch(revise, /input\.(businessOwner|classification|status|classificationRiskScore)/);
+  assert.match(routes, /validation \? 'VALIDATION_ERROR'/);
 });

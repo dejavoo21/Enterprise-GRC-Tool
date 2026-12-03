@@ -12,6 +12,11 @@ type InventoryIntake = Omit<
   never
 >;
 
+type ClassificationRevision = Pick<
+  DataInventoryRecord,
+  'businessOwner' | 'sensitivityLevel' | 'classification' | 'status' | 'classificationScope' | 'classificationRationale' | 'linkedPolicyIds' | 'linkedControlIds' | 'linkedEvidenceIds'
+>;
+
 const CLASSIFICATIONS: PrivacyClassification[] = [
   'Public', 'Internal', 'Confidential', 'Restricted', 'Highly Restricted', 'Personal Data',
   'Sensitive Personal Data', 'Special Category Data', 'Regulated Data',
@@ -68,6 +73,29 @@ export function normalizeDataInventoryIntake(input: Partial<DataInventoryRecord>
     retentionRequirement: boundedText(input.retentionRequirement, 'Retention requirement', 2, 500),
     legalBasis: boundedText(input.legalBasis, 'Legal basis', 2, 500),
     status: 'planned',
+    classificationScope: boundedText(input.classificationScope, 'Classification scope', 2, 2000),
+    classificationRationale: boundedText(input.classificationRationale, 'Classification rationale', 2, 2000),
+    linkedPolicyIds: identifierList(input.linkedPolicyIds, 'Policy links'),
+    linkedControlIds: identifierList(input.linkedControlIds, 'Control links'),
+    linkedEvidenceIds: identifierList(input.linkedEvidenceIds, 'Evidence links'),
+  };
+}
+
+export function normalizeDataClassificationRevision(input: Partial<DataInventoryRecord>): ClassificationRevision {
+  if (!CLASSIFICATIONS.includes(input.classification as PrivacyClassification)) {
+    throw new PrivacyInventoryValidationError('Use a supported privacy classification.');
+  }
+  if (!['planned', 'in_progress', 'complete'].includes(String(input.status))) {
+    throw new PrivacyInventoryValidationError('Classification lifecycle must be planned, in progress, or complete.');
+  }
+  if (input.classificationRiskScore !== undefined) {
+    throw new PrivacyInventoryValidationError('Classification risk score is derived by the server.');
+  }
+  return {
+    businessOwner: boundedText(input.businessOwner, 'Business owner', 2, 200),
+    sensitivityLevel: boundedText(input.sensitivityLevel, 'Sensitivity level', 2, 200),
+    classification: input.classification as PrivacyClassification,
+    status: input.status as DataClassificationLifecycleStatus,
     classificationScope: boundedText(input.classificationScope, 'Classification scope', 2, 2000),
     classificationRationale: boundedText(input.classificationRationale, 'Classification rationale', 2, 2000),
     linkedPolicyIds: identifierList(input.linkedPolicyIds, 'Policy links'),

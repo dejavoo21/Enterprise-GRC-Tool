@@ -1,5 +1,5 @@
 import { generateId, pool, query } from '../db.js';
-import { assertDataClassificationTransition, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
+import { assertDataClassificationTransition, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
 import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
@@ -445,7 +445,8 @@ export async function getDataClassificationHistory(workspaceId: string, inventor
 }
 
 export async function reviseDataClassification(workspaceId: string, id: string, input: Partial<DataInventoryRecord>, actorId: string): Promise<DataInventoryRecord | null> {
-  const score = calculateClassificationRiskScore(input.classification || 'Internal');
+  const reviewed = normalizeDataClassificationRevision(input);
+  const score = calculateClassificationRiskScore(reviewed.classification);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -459,7 +460,7 @@ export async function reviseDataClassification(workspaceId: string, id: string, 
     }
     assertDataClassificationTransition(
       previous.rows[0].status as DataClassificationLifecycleStatus,
-      input.status as DataClassificationLifecycleStatus,
+      reviewed.status as DataClassificationLifecycleStatus,
     );
     const updated = await client.query(
       `UPDATE privacy_data_inventory SET
@@ -467,9 +468,9 @@ export async function reviseDataClassification(workspaceId: string, id: string, 
          classification_scope=$8,classification_rationale=$9,linked_policy_ids=$10::jsonb,
          linked_control_ids=$11::jsonb,linked_evidence_ids=$12::jsonb,classification_updated_by=$13::uuid,updated_at=NOW()
        WHERE workspace_id=$1 AND id=$2 RETURNING *`,
-      [workspaceId, id, input.businessOwner, input.sensitivityLevel, input.classification, input.status, score,
-        input.classificationScope, input.classificationRationale, JSON.stringify(input.linkedPolicyIds || []),
-        JSON.stringify(input.linkedControlIds || []), JSON.stringify(input.linkedEvidenceIds || []), actorId],
+      [workspaceId, id, reviewed.businessOwner, reviewed.sensitivityLevel, reviewed.classification, reviewed.status, score,
+        reviewed.classificationScope, reviewed.classificationRationale, JSON.stringify(reviewed.linkedPolicyIds),
+        JSON.stringify(reviewed.linkedControlIds), JSON.stringify(reviewed.linkedEvidenceIds), actorId],
     );
     await client.query(
       `INSERT INTO privacy_data_classification_events(workspace_id,inventory_id,event_type,actor_id,previous_classification,new_classification,rationale,snapshot)

@@ -122,9 +122,10 @@ router.patch('/data-inventory/:id/classification', requirePermission('Reports', 
     res.json({ data: record, error: null });
   } catch (error) {
     const invalidLink = error instanceof WorkspaceLinkValidationError;
+    const validation = error instanceof PrivacyInventoryValidationError;
     const invalidTransition = (error as { code?: string })?.code === 'INVALID_CLASSIFICATION_TRANSITION';
-    const status = invalidLink ? 400 : invalidTransition ? 409 : 500;
-    const code = invalidLink ? 'INVALID_WORKSPACE_LINK' : invalidTransition ? 'INVALID_CLASSIFICATION_TRANSITION' : 'PRIVACY_CLASSIFICATION_UPDATE_FAILED';
+    const status = invalidLink || validation ? 400 : invalidTransition ? 409 : 500;
+    const code = invalidLink ? 'INVALID_WORKSPACE_LINK' : validation ? 'VALIDATION_ERROR' : invalidTransition ? 'INVALID_CLASSIFICATION_TRANSITION' : 'PRIVACY_CLASSIFICATION_UPDATE_FAILED';
     res.status(status).json({ data: null, error: { code, message: error instanceof Error ? error.message : 'Failed to revise classification' } });
   }
 });
