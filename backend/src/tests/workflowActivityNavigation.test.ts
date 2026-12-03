@@ -27,6 +27,13 @@ test('workflow notification activity resolves to the canonical exact-record inbo
   assert.match(resolver, /target\('workflow-management', 'Open Workflow Notification', id \? `notification=\$\{id\}`/);
 });
 
+test('workflow template activity resolves to the canonical exact-record register route', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+
+  assert.match(resolver, /targetType === 'workflow_template'/);
+  assert.match(resolver, /target\('workflow-management', 'Open Workflow Template', id \? `template=\$\{id\}`/);
+});
+
 test('workflow assignment deep links open only records returned by guarded workspace state', () => {
   const page = read('frontend/src/pages/WorkflowManagement.tsx');
 
@@ -43,8 +50,19 @@ test('manual workflow selection and detail close consume stale assignment intent
   assert.match(page, /next\.delete\('assignment'\)/);
   assert.match(page, /next\.delete\('workflow'\)/);
   assert.match(page, /next\.delete\('notification'\)/);
+  assert.match(page, /next\.delete\('template'\)/);
   assert.match(page, /AssignmentTable rows=\{assignments\} onSelect=\{selectWorkflow\}/);
   assert.match(page, /onClick=\{closeSelectedWorkflow\} aria-label="Close details"/);
+});
+
+test('workflow template deep links focus only guarded workspace register rows', () => {
+  const page = read('frontend/src/pages/WorkflowManagement.tsx');
+
+  assert.match(page, /const templateFilter = searchParams\.get\('template'\)/);
+  assert.match(page, /state\.templates\.some\(item=>item\.id===templateFilter\)/);
+  assert.match(page, /Workflow template unavailable in this workspace or outside your permitted scope/);
+  assert.match(page, /TemplateLibrary rows=\{state\.templates\} selectedId=\{templateFilter\}/);
+  assert.match(page, /template\.id===selectedId\?'targeted'/);
 });
 
 test('workflow notification deep links focus only guarded workspace inbox rows', () => {
