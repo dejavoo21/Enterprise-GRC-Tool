@@ -51,8 +51,17 @@ import { sendMfaOtpEmail } from '../services/emailService.js';
 import { StepUpPurpose } from '../types/accessGovernance.js';
 import * as governanceRepo from '../repositories/accessGovernanceRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
+import * as invitesRepo from '../repositories/workspaceInvitesRepo.js';
 
 const router = Router();
+
+function invitationError(res: Response, error: unknown) {
+  if (error instanceof invitesRepo.InvitationAcceptanceError) {
+    return res.status(error.status).json({ data: null, error: { code: error.code, message: error.message } });
+  }
+  console.error('Invitation acceptance error:', error);
+  return res.status(500).json({ data: null, error: { code: 'INTERNAL_ERROR', message: 'Unable to process invitation' } });
+}
 
 interface LoginRequest {
   email: string;
@@ -1569,6 +1578,47 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
       data: null,
       error: { code: 'INTERNAL_ERROR', message: 'An error occurred' },
     });
+  }
+});
+
+router.get('/invitations/preview', async (req: Request, res: Response) => {
+  try {
+    const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    if (!token) return res.status(400).json({ data: null, error: { code: 'INVALID_INPUT', message: 'Invitation token is required' } });
+    return res.json({ data: await invitesRepo.getInvitationPreview(token), error: null });
+  } catch (error) {
+    return invitationError(res, error);
+  }
+});
+
+router.post('/invitations/accept-new', async (req: Request, res: Response) => {
+  try {
+    const { token, password, fullName } = req.body as { token?: string; password?: string; fullName?: string };
+    if (!token || !password) return res.status(400).json({ data: null, error: { code: 'INVALID_INPUT', message: 'Invitation token and password are required' } });
+    if (password.length < 8) return res.status(400).json({ data: null, error: { code: 'WEAK_PASSWORD', message: 'Password must be at least 8 characters' } });
+    const accepted = await invitesRepo.acceptInvitation({ token, newUser: { passwordHash: await hashPassword(password), fullName } });
+    await recordActivity({
+      ...buildActivityFromRequest(req, { action: 'user.invitation_accepted', category: 'user', targetType: 'user', targetId: accepted.userId, targetName: accepted.email, newValue: { role: accepted.role }, outcome: 'success', severity: 'medium', source: 'backend', notes: 'New account accepted a workspace invitation.' }),
+      workspaceId: accepted.workspaceId, actorUserId: accepted.userId, actorName: accepted.email, actorRole: accepted.role,
+    });
+    return res.status(201).json({ data: { workspaceId: accepted.workspaceId }, error: null });
+  } catch (error) {
+    return invitationError(res, error);
+  }
+});
+
+router.post('/invitations/accept', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    if (!token) return res.status(400).json({ data: null, error: { code: 'INVALID_INPUT', message: 'Invitation token is required' } });
+    const accepted = await invitesRepo.acceptInvitation({ token, authenticatedUserId: req.authUser!.userId });
+    await recordActivity({
+      ...buildActivityFromRequest(req, { action: 'user.invitation_accepted', category: 'user', targetType: 'user', targetId: accepted.userId, targetName: accepted.email, newValue: { role: accepted.role, workspaceId: accepted.workspaceId }, outcome: 'success', severity: 'medium', source: 'backend', notes: 'Existing account accepted a workspace invitation.' }),
+      workspaceId: accepted.workspaceId,
+    });
+    return res.json({ data: { workspaceId: accepted.workspaceId }, error: null });
+  } catch (error) {
+    return invitationError(res, error);
   }
 });
 

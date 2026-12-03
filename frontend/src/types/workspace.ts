@@ -39,12 +39,19 @@ export interface WorkspaceInvitation {
   workspaceId: string;
   email: string;
   role: WorkspaceRole;
-  token: string;
   expiresAt: string;
   acceptedAt: string | null;
   createdBy: string;
   createdAt: string;
   inviteUrl?: string;
+}
+
+export interface WorkspaceInvitationPreview {
+  workspaceName: string;
+  email: string;
+  role: WorkspaceRole;
+  expiresAt: string;
+  existingAccount: boolean;
 }
 
 export interface SeedProfile {
