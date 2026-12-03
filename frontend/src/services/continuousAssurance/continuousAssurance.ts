@@ -986,7 +986,7 @@ export function getExecutiveContinuousAssuranceWidgets(workspaceId: string) {
   const overview = cache.get(workspaceId)?.overview;
   if (!overview) return [];
   return [
-    { label: 'Continuous Assurance Score', value: overview.score, detail: overview.status, tone: overview.status === 'critical' ? 'danger' : overview.status === 'degraded' ? 'warning' : 'success' as const },
+    { label: 'Continuous Assurance Score', value: overview.scoreAvailable ? overview.score : 'Not assessed', detail: overview.scoreAvailable ? overview.status : 'No active monitors', tone: overview.scoreAvailable ? (overview.status === 'critical' ? 'danger' : overview.status === 'degraded' ? 'warning' : 'success') : 'default' as const },
     { label: 'Controls Monitored', value: overview.controlsMonitored, detail: `${overview.controlsPassing} passing`, tone: 'primary' as const },
     { label: 'Failed Control Tests', value: overview.failedTests, detail: `${overview.controlsFailing} controls failing`, tone: overview.failedTests > 0 ? 'danger' as const : 'success' as const },
     { label: 'Auto Evidence', value: overview.evidenceCollectedAutomatically, detail: `${overview.evidenceMissing} gaps`, tone: overview.evidenceMissing > 0 ? 'warning' as const : 'success' as const },

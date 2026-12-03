@@ -21,7 +21,7 @@ async function logActivity(workspaceId: string, who: Actor, action: string, targ
     category: 'control', targetType, targetId, targetName, outcome: 'success', severity, source: 'backend', notes });
 }
 
-function buildAnalytics(monitors: ControlMonitor[], exceptions: AssuranceException[]): ContinuousAssuranceAnalytics {
+export function buildAnalytics(monitors: ControlMonitor[], exceptions: AssuranceException[]): ContinuousAssuranceAnalytics {
   const currentMonitors = monitors.filter(item => item.status !== 'archived');
   const frameworks = new Map<string, number>();
   const domains = new Map<string, { passed: number; failed: number }>();
@@ -43,15 +43,16 @@ function buildAnalytics(monitors: ControlMonitor[], exceptions: AssuranceExcepti
   };
 }
 
-function buildOverview(monitors: ControlMonitor[], tests: AutomatedTest[], exceptions: AssuranceException[], data: ContinuousAssuranceAnalytics): ContinuousAssuranceOverview {
+export function buildOverview(monitors: ControlMonitor[], tests: AutomatedTest[], exceptions: AssuranceException[], data: ContinuousAssuranceAnalytics): ContinuousAssuranceOverview {
   const active = monitors.filter(item => !['disabled', 'archived'].includes(item.status));
   const passing = active.filter(item => item.result === 'passed').length;
   const failing = active.filter(item => item.result === 'failed').length;
   const warning = active.filter(item => item.result === 'warning').length;
   const open = exceptions.filter(item => !['resolved','accepted'].includes(item.status)).length;
+  const scoreAvailable = active.length > 0;
   const score = active.length ? Math.max(0, Math.round((passing / active.length) * 100 - open * 3)) : 0;
   return {
-    score, status: score >= 85 ? 'strong' : score >= 65 ? 'stable' : score >= 40 ? 'degraded' : 'critical', trend: 'stable',
+    score, scoreAvailable, status: score >= 85 ? 'strong' : score >= 65 ? 'stable' : score >= 40 ? 'degraded' : 'critical', trend: 'stable',
     topDrivers: [
       { label: 'Passing monitored controls', value: passing, weight: 60, contribution: active.length ? Math.round((passing / active.length) * 60) : 0 },
       { label: 'Open assurance exceptions', value: open, weight: 40, contribution: Math.max(0, 40 - open * 5) },

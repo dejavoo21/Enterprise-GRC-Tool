@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
-import { updateContinuousAssuranceSettings } from '../services/continuousAssurance/continuousAssurance.js';
+import { buildAnalytics, buildOverview, updateContinuousAssuranceSettings } from '../services/continuousAssurance/continuousAssurance.js';
 import { createRemediationTask, updateRemediationTask } from '../services/continuousAssurance/continuousAssurance.js';
 
 const root = path.resolve(__dirname, '../../..');
@@ -19,6 +19,20 @@ test('continuous assurance lifecycle is persisted and workspace scoped', async (
   assert.match(repository, /workspace_id=\$1/);
   assert.match(repository, /BEGIN/);
   assert.match(repository, /ROLLBACK/);
+});
+
+test('empty assurance coverage is reported as not assessed rather than a critical score', async () => {
+  const overview = buildOverview([], [], [], buildAnalytics([], []));
+  assert.equal(overview.controlsMonitored, 0);
+  assert.equal(overview.scoreAvailable, false);
+
+  const [page, frontendService] = await Promise.all([
+    read('frontend/src/pages/ContinuousAssurancePages.tsx'),
+    read('frontend/src/services/continuousAssurance/continuousAssurance.ts'),
+  ]);
+  assert.match(page, /overview\.scoreAvailable \? overview\.score : 'Not assessed'/);
+  assert.match(page, /Assurance score not assessed/);
+  assert.match(frontendService, /overview\.scoreAvailable \? overview\.score : 'Not assessed'/);
 });
 
 test('remediation tasks enforce canonical sources and forward lifecycle rules', async () => {

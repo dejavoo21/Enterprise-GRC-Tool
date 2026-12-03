@@ -292,6 +292,7 @@ export interface ContinuousAssuranceAnalytics {
 
 export interface ContinuousAssuranceOverview {
   score: number;
+  scoreAvailable: boolean;
   status: AssuranceStatus;
   trend: AssuranceTrend;
   topDrivers: AssuranceDriver[];

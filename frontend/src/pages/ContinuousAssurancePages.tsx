@@ -329,7 +329,7 @@ export function ContinuousAssuranceWorkspace({ onNavigate }: { onNavigate?: (key
         <>
           <SummaryMetricStrip
             metrics={[
-              { label: 'Assurance Score', value: state!.overview.score, detail: state!.overview.status, tone: toneForStatus(state!.overview.status) as MetricTone },
+              { label: 'Assurance Score', value: state!.overview.scoreAvailable ? state!.overview.score : 'Not assessed', detail: state!.overview.scoreAvailable ? state!.overview.status : 'No active monitors', tone: state!.overview.scoreAvailable ? toneForStatus(state!.overview.status) as MetricTone : 'default' as const },
               { label: 'Monitors', value: state!.monitors.length, detail: 'Controls linked to automated checks', tone: 'primary' as const },
               { label: 'Evidence Jobs', value: state!.evidenceJobs.length, detail: 'Automated evidence collection workflows', tone: 'success' as const },
               { label: 'Open Exceptions', value: state!.overview.openExceptions, detail: 'Requires remediation or acceptance', tone: 'warning' as const },
@@ -416,7 +416,7 @@ export function ContinuousAssuranceOverview() {
           <>
             <SummaryMetricStrip
               metrics={[
-                { label: 'Continuous Assurance Score', value: overview.score, detail: `${overview.status} · ${overview.trend}`, tone: toneForStatus(overview.status) as MetricTone },
+                { label: 'Continuous Assurance Score', value: overview.scoreAvailable ? overview.score : 'Not assessed', detail: overview.scoreAvailable ? `${overview.status} · ${overview.trend}` : 'No active monitors', tone: overview.scoreAvailable ? toneForStatus(overview.status) as MetricTone : 'default' as const },
                 { label: 'Controls Monitored', value: overview.controlsMonitored, detail: `${overview.controlsPassing} passing`, tone: 'primary' as const },
                 { label: 'Controls Failing', value: overview.controlsFailing, detail: `${overview.controlsDegraded} degraded`, tone: 'danger' as const },
                 { label: 'Auto Evidence', value: overview.evidenceCollectedAutomatically, detail: `${overview.evidenceMissing} missing`, tone: 'success' as const },
@@ -432,7 +432,7 @@ export function ContinuousAssuranceOverview() {
 
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: theme.spacing[4] }}>
               <PageSectionCard title="Assurance Score Drivers" subtitle="Weighted contributors to the current continuous assurance score.">
-                <DistributionList items={overview.topDrivers.map((driver) => ({ label: driver.label, value: driver.value, tone: driver.value < 60 ? 'danger' : driver.value < 80 ? 'warning' : 'success' }))} formatter={(value) => `${value}%`} />
+                {overview.scoreAvailable ? <DistributionList items={overview.topDrivers.map((driver) => ({ label: driver.label, value: driver.value, tone: driver.value < 60 ? 'danger' : driver.value < 80 ? 'warning' : 'success' }))} formatter={(value) => `${value}%`} /> : <EmptyStatePanel title="Assurance score not assessed" description="Create and activate a control monitor before LAFLO calculates an assurance score or its contributing drivers." />}
               </PageSectionCard>
               <PageSectionCard title="Notifications" subtitle="Immediate alerts from tests, evidence, connectors, and drift.">
                 <div style={{ display: 'grid', gap: theme.spacing[2] }}>
