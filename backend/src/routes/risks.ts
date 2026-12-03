@@ -7,6 +7,7 @@ import * as risksRepo from '../repositories/risksRepo.js';
 import { getWorkspaceId } from '../workspace.js';
 import { logActivity, buildLogInputFromRequest } from '../services/activityLogService.js';
 import { recordActivity, buildActivityFromRequest as buildLedgerActivityFromRequest } from '../services/activityLedger/activityLedger.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 import { legacyMethodology, scoreRisk, MethodologyValidationError } from '../services/riskMethodologyRules.js';
 const router = Router();
@@ -66,7 +67,7 @@ function validateLifecycle(input: any, existing?: Risk): string | null {
 
 // GET /api/v1/risks
 // Returns all risks with optional filtering
-router.get('/', async (req, res) => {
+router.get('/', requirePermission('Risks', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { status, category, owner, ciaImpact } = req.query;
@@ -110,7 +111,7 @@ router.get('/', async (req, res) => {
 
 // GET /api/v1/risks/:id
 // Returns a single risk by ID
-router.get('/:id', async (req, res) => {
+router.get('/:id', requirePermission('Risks', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -147,7 +148,7 @@ router.get('/:id', async (req, res) => {
 
 // POST /api/v1/risks
 // Creates a new risk
-router.post('/', async (req, res) => {
+router.post('/', requirePermission('Risks', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const input = req.body;
@@ -176,6 +177,12 @@ router.post('/', async (req, res) => {
     if (!VALID_RISK_CATEGORIES.has(input.category) || (input.status !== undefined && !VALID_RISK_STATUSES.has(input.status))) {
       return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Invalid risk category or status' } });
     }
+    if (input.status !== undefined && input.status !== 'identified') {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'New risks must begin as identified' } });
+    }
+    if (input.treatmentStatus === 'accepted') {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Risk acceptance requires an independent approval decision' } });
+    }
     const lifecycleError = validateLifecycle(input);
     if (lifecycleError) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: lifecycleError } });
 
@@ -184,7 +191,7 @@ router.post('/', async (req, res) => {
     if (!hasMatrixScores && !hasWeightedScores) {
       return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Inherent and current residual likelihood/impact must be valid integers on the methodology scale' } });
     }
-    const newRisk = await risksRepo.createRisk(workspaceId, { ...input, ciaImpacts: [...new Set(input.ciaImpacts)] as Risk['ciaImpacts'] });
+    const newRisk = await risksRepo.createRisk(workspaceId, { ...input, status: 'identified', ciaImpacts: [...new Set(input.ciaImpacts)] as Risk['ciaImpacts'] });
 
     // Log activity
     if (req.authUser) {
@@ -229,7 +236,7 @@ router.post('/', async (req, res) => {
 
 // PATCH /api/v1/risks/:id
 // Updates an existing risk
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', requirePermission('Risks', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -282,6 +289,11 @@ router.patch('/:id', async (req, res) => {
 
     if (!existingRisk) {
       return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: `Risk with ID ${id} not found` } });
+    }
+
+    if ((updates.status === 'accepted' && existingRisk.status !== 'accepted')
+      || (updates.treatmentStatus === 'accepted' && existingRisk.treatmentStatus !== 'accepted')) {
+      return res.status(409).json({ data: null, error: { code: 'APPROVAL_REQUIRED', message: 'Risk acceptance requires the governed acceptance decision' } });
     }
 
     if (updates.status !== undefined && updates.status !== existingRisk.status && !RISK_TRANSITIONS[existingRisk.status]?.has(updates.status)) {
@@ -357,6 +369,34 @@ router.patch('/:id', async (req, res) => {
       },
     };
     res.status(validationMessage(error) ? 400 : 500).json(response);
+  }
+});
+
+router.post('/:id/accept', requirePermission('Risks', 'approve'), async (req, res) => {
+  try {
+    const workspaceId = getWorkspaceId(req);
+    const rationale = typeof req.body?.rationale === 'string' ? req.body.rationale.trim() : '';
+    if (rationale.length < 10 || rationale.length > 1000) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Acceptance rationale must be between 10 and 1000 characters' } });
+    }
+    const existingRisk = await risksRepo.getRiskById(workspaceId, req.params.id);
+    const acceptedRisk = await risksRepo.acceptRisk(workspaceId, req.params.id, req.authUser!.userId, rationale);
+    if (!acceptedRisk || !existingRisk) {
+      return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: `Risk with ID ${req.params.id} not found` } });
+    }
+    await logActivity(buildLogInputFromRequest(req, {
+      entityType: 'risk', entityId: acceptedRisk.id, action: 'status_change',
+      summary: `Risk "${acceptedRisk.title}" accepted`, details: { before: enrichRisk(existingRisk), after: enrichRisk(acceptedRisk), rationale },
+    }));
+    await recordActivity(buildLedgerActivityFromRequest(req, {
+      action: 'risk_accepted', category: 'risk', targetType: 'risk', targetId: acceptedRisk.id,
+      targetName: acceptedRisk.title, previousValue: enrichRisk(existingRisk), newValue: enrichRisk(acceptedRisk),
+      outcome: 'success', severity: 'medium', notes: rationale, source: 'backend',
+    }));
+    res.json({ data: enrichRisk(acceptedRisk), error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to accept risk';
+    res.status(message.startsWith('Risk cannot be accepted') ? 409 : 500).json({ data: null, error: { code: 'RISK_ACCEPTANCE_FAILED', message } });
   }
 });
 

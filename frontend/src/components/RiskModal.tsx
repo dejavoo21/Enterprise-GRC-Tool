@@ -451,7 +451,7 @@ export function RiskModal({ isOpen, onClose, onSubmit, initialRisk = null }: Ris
           <div style={formGroupStyle}>
             <label style={labelStyle}>Status</label>
             <select value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value as RiskStatus })} style={inputStyle}>
-              {(Object.entries(RISK_STATUS_LABELS) as Array<[RiskStatus, string]>).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              {(Object.entries(RISK_STATUS_LABELS) as Array<[RiskStatus, string]>).filter(([value]) => value !== 'accepted' || initialRisk?.status === 'accepted').map(([value, text]) => <option key={value} value={value}>{text}</option>)}
             </select>
           </div>
           <div style={formGroupStyle}>
@@ -467,7 +467,7 @@ export function RiskModal({ isOpen, onClose, onSubmit, initialRisk = null }: Ris
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: theme.spacing[4] }}>
           <div style={formGroupStyle}><label style={labelStyle}>Treatment strategy</label><select value={formData.treatmentStrategy || ''} onChange={(e) => setFormData({ ...formData, treatmentStrategy: e.target.value ? e.target.value as RiskTreatmentStrategy : undefined })} style={inputStyle}><option value="">Not selected</option>{['mitigate','accept','transfer','avoid','monitor'].map((value) => <option key={value} value={value}>{value.replace('_',' ')}</option>)}</select></div>
-          <div style={formGroupStyle}><label style={labelStyle}>Treatment status</label><select value={formData.treatmentStatus} onChange={(e) => setFormData({ ...formData, treatmentStatus: e.target.value as RiskTreatmentStatus })} style={inputStyle}>{['not_started','planned','in_progress','awaiting_evidence','under_review','completed','overdue','accepted','deferred','cancelled'].map((value) => <option key={value} value={value}>{value.replace(/_/g,' ')}</option>)}</select></div>
+          <div style={formGroupStyle}><label style={labelStyle}>Treatment status</label><select value={formData.treatmentStatus} onChange={(e) => setFormData({ ...formData, treatmentStatus: e.target.value as RiskTreatmentStatus })} style={inputStyle}>{['not_started','planned','in_progress','awaiting_evidence','under_review','completed','overdue','deferred','cancelled',...(initialRisk?.treatmentStatus === 'accepted' ? ['accepted'] : [])].map((value) => <option key={value} value={value}>{value.replace(/_/g,' ')}</option>)}</select></div>
           <div style={formGroupStyle}><label style={labelStyle}>Treatment owner</label><input value={formData.treatmentOwner || ''} onChange={(e) => setFormData({ ...formData, treatmentOwner: e.target.value })} style={inputStyle}/></div>
           <div style={formGroupStyle}><label style={labelStyle}>Treatment due date</label><input type="date" value={formData.treatmentDueDate || ''} onChange={(e) => setFormData({ ...formData, treatmentDueDate: e.target.value })} style={inputStyle}/></div>
           <div style={formGroupStyle}><label style={labelStyle}>Treatment progress (%)</label><input type="number" min="0" max="100" value={formData.treatmentProgress ?? 0} onChange={(e) => setFormData({ ...formData, treatmentProgress: Number(e.target.value) })} style={inputStyle}/></div>

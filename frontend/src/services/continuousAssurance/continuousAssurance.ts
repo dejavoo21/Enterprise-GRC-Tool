@@ -823,11 +823,18 @@ export async function recordRiskAssuranceAction(
   const rationale = input.rationale.trim();
   if (!rationale) throw new Error('A rationale is required for this risk decision.');
 
+  if (action === 'accepted') {
+    const result = await apiCall<{ data: Risk; error: null }>(`/api/v1/risks/${encodeURIComponent(riskId)}/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rationale }),
+    });
+    return result.data;
+  }
+
   const patch = action === 'escalated'
     ? { status: 'under_review', reviewStatus: 'in_review', reviewNotes: rationale }
-    : action === 'accepted'
-      ? { status: 'accepted', treatmentStrategy: 'accept', treatmentStatus: 'accepted', acceptanceRationale: rationale }
-      : {
+    : {
           status: 'treatment_planned',
           treatmentStrategy: 'transfer',
           treatmentStatus: 'planned',

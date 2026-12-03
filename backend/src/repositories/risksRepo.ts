@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Risk } from '../types/models';
-import { query } from '../db';
+import { pool, query } from '../db';
 import { MethodologyValidationError } from '../services/riskMethodologyRules.js';
 
 export interface RiskFilter {
@@ -268,6 +268,38 @@ export async function updateRisk(workspaceId: string, id: string, input: UpdateR
   } catch (error) {
     console.error('Error updating risk:', error);
     throw error;
+  }
+}
+
+export async function acceptRisk(workspaceId: string, id: string, actorId: string, rationale: string): Promise<Risk | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<{ status: Risk['status'] }>(
+      'SELECT status FROM risks WHERE id = $1 AND workspace_id = $2 FOR UPDATE',
+      [id, workspaceId],
+    );
+    if (current.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    if (!['assessed', 'open', 'under_review'].includes(current.rows[0].status)) {
+      throw new Error(`Risk cannot be accepted from ${current.rows[0].status}`);
+    }
+    await client.query(
+      `UPDATE risks
+       SET status = 'accepted', treatment_strategy = 'accept', treatment_status = 'accepted',
+           acceptance_rationale = $3, accepted_by = $4, accepted_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2`,
+      [id, workspaceId, rationale, actorId],
+    );
+    await client.query('COMMIT');
+    return getRiskById(workspaceId, id);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
 }
 
