@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { theme } from '../theme';
 import { PageHeader, Card, Badge, Button, Modal } from '../components';
 import { DataTable } from '../components/DataTable';
@@ -760,6 +761,8 @@ function EngagementDetailPanel({
 export function TrainingEngagements() {
   const { currentWorkspace } = useWorkspace();
   const { getFrameworkName, getFrameworkColor } = useFrameworks();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedEngagementId = searchParams.get('record') || '';
   const [engagements, setEngagements] = useState<TrainingEngagement[]>([]);
   const [pricingModels, setPricingModels] = useState<PricingModel[]>([]);
   const [summary, setSummary] = useState<TrainingEngagementSummary | null>(null);
@@ -827,6 +830,24 @@ export function TrainingEngagements() {
     void fetchData();
     return () => { sequenceRef.current++; };
   }, [currentWorkspace.id, fetchData]);
+
+  useEffect(() => {
+    if (!requestedEngagementId || loading || stateWorkspaceId !== currentWorkspace.id) return;
+    setSelectedEngagement(engagements.find((item) => item.id === requestedEngagementId) || null);
+  }, [currentWorkspace.id, engagements, loading, requestedEngagementId, stateWorkspaceId]);
+
+  const clearRequestedEngagement = () => {
+    if (!requestedEngagementId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    setSearchParams(next);
+  };
+
+  const selectEngagement = (engagement: TrainingEngagement) => {
+    clearRequestedEngagement();
+    setSelectedEngagement(engagement);
+    setTransitionError(null);
+  };
 
   const handleCreateEngagement = async (input: CreateTrainingEngagementInput) => {
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
@@ -899,7 +920,7 @@ export function TrainingEngagements() {
       render: (item: TrainingEngagement) => (
         <div>
           <button
-            onClick={() => setSelectedEngagement(item)}
+            onClick={() => selectEngagement(item)}
             style={{
               background: 'none',
               border: 'none',
@@ -1094,6 +1115,18 @@ export function TrainingEngagements() {
         }}
       />
 
+      {requestedEngagementId && stateWorkspaceId === currentWorkspace.id && !loading && !selectedEngagement ? (
+        <Card role="status" style={{ marginTop: theme.spacing[4], borderLeft: `3px solid ${theme.colors.semantic.warning}` }}>
+          <strong>Training engagement unavailable</strong>
+          <div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary }}>
+            The requested engagement is not available in this workspace. No record from another workspace was opened.
+          </div>
+          <Button variant="outline" onClick={clearRequestedEngagement} style={{ marginTop: theme.spacing[3] }}>
+            Return to engagement register
+          </Button>
+        </Card>
+      ) : null}
+
       <EngagementModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
@@ -1107,6 +1140,7 @@ export function TrainingEngagements() {
           pricingModels={pricingModels}
           onClose={() => {
             if (transitionLock.current) return;
+            clearRequestedEngagement();
             setSelectedEngagement(null);
             setTransitionError(null);
           }}
