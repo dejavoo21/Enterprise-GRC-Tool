@@ -258,3 +258,11 @@ For each completed task, append or update its row with:
 - Security and integrity: relationship lookup remains workspace-scoped and requires view permission for both source and target modules; stale workspace requests are ignored; missing, foreign or unreadable targets are reported without exposing metadata; no relationship lifecycle or provenance behavior changed.
 - Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 11/11 focused Relationship tests PASS; whitespace and added-line credential checks PASS.
 - Remaining: authenticated navigation and denied-module acceptance, PostgreSQL context/history retrieval, focus behavior and responsive visual verification. No source push, deployment, migration or production operation performed.
+
+### Completed Offline: Passkey Activity Navigation
+
+- Status: implemented and offline validated in `38bacff` (`Deep link passkey activity`).
+- Scope: canonical `passkey` activity opens Authentication settings and focuses the exact credential when it belongs to the authenticated account. Removed and other-user targets are reported unavailable without exposing metadata; manual add/remove actions clear stale route intent.
+- Truthfulness: aggregate `session` activity remains read-only ledger history because its recorded target does not identify a stable individual session record.
+- Validation: backend TypeScript PASS; frontend production build PASS (247 modules); scoped frontend ESLint PASS; 6/6 focused Administration/passkey tests PASS; whitespace and added-line credential checks PASS.
+- Remaining: authenticated browser/WebAuthn and focus acceptance, other-user target rejection, remove-flow behavior and responsive visual verification. No source push, deployment, migration or production operation performed.
