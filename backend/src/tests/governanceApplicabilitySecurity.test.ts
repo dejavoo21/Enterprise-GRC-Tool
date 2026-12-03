@@ -28,6 +28,8 @@ test('SoA lifecycle changes commit atomically with immutable history', async () 
   const source = await readFile(repositoryUrl, 'utf8');
   assert.match(source, /export async function createSoa[\s\S]+?BEGIN[\s\S]+?'created'[\s\S]+?COMMIT/);
   assert.match(source, /export async function saveSoaControl[\s\S]+?BEGIN[\s\S]+?FOR UPDATE[\s\S]+?'control_updated'[\s\S]+?COMMIT/);
+  assert.match(source, /existing&&existing\.status!=='draft'[\s\S]+?Only draft RACI assignments can be edited/);
+  assert.match(source, /document\.status!=='draft'[\s\S]+?Only draft SoA versions can be edited/);
   assert.match(source, /export async function newSoaVersion[\s\S]+?FOR UPDATE[\s\S]+?'superseded'[\s\S]+?'version_created'[\s\S]+?COMMIT/);
   assert.doesNotMatch(source, /newSoaVersion[\s\S]+?const base=await getSoa/);
 });
@@ -38,6 +40,9 @@ test('governance mutations and approvals require explicit module permissions', a
   assert.match(source, /router\.get\('\/controls\/:controlId\/context',requirePermission\('Controls','view'\)/);
   assert.match(source, /requirePermission\('Controls','edit'\)/);
   assert.match(source, /requirePermission\('Controls','approve'\)/);
+  assert.match(source, /router\.post\('\/raci\/:id\/return',requirePermission\('Controls','approve'\)/);
+  assert.match(source, /router\.post\('\/soa\/:id\/return',requirePermission\('Controls','approve'\)/);
+  assert.equal((source.match(/RETURN_ROUTE_REQUIRED/g) || []).length, 2);
   assert.match(source, /requirePermission\('Reports','approve'\)/);
   assert.match(source, /requirePermission\('Reports','export'\)/);
 });

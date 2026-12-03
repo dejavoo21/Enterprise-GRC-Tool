@@ -72,7 +72,10 @@ describe('governance applicability rules', () => {
     assert.match(page, /governanceAcknowledged/);
     assert.match(page, /governanceReason\.trim\(\)/);
     assert.match(page, /governanceReason\.trim\(\)\.length<10/);
+    assert.match(page, /action==='submit'\?'transition':action/);
     assert.match(page, /body:JSON\.stringify\(action==='submit'\?\{status:'under_review',reason\}:\{reason\}\)/);
+    assert.match(page, /action:'return'/);
+    assert.equal((page.match(/>Return to draft<\/Button>/g) || []).length, 2);
     assert.doesNotMatch(page, /Submitted for governed review\./);
     assert.doesNotMatch(page, /Approved after independent review\./);
   });
