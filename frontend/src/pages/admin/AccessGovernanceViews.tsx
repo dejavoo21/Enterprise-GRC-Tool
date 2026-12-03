@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { filterAdminRequests, filterAdminUsers } from '../../lib/adminWorkspace';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useAuth } from '../../context/AuthContext';
+import { createWorkspaceInvitation, deleteWorkspaceInvitation, fetchWorkspaceInvitations } from '../../lib/api';
+import type { WorkspaceInvitation, WorkspaceRole } from '../../types/workspace';
 import { AdminCard, AdminHero, AdminMetrics, AdminNotice, AdminOverlay } from './AdminPrimitives';
 import {
   Modal,
@@ -884,9 +887,19 @@ export function TeamAccessGovernancePage() {
 }
 function TeamAccessContent() {
   const { state, actions, loading, error } = useAccessGovernanceStore();
+  const { workspaceId } = useWorkspace();
+  const { role } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedAccessRequestId = searchParams.get('request') || '';
   const requestedUserId = searchParams.get('user') || '';
+  const requestedInvitationId = searchParams.get('invitation') || '';
+  const [invitations, setInvitations] = useState<WorkspaceInvitation[]>([]);
+  const [invitationLoading, setInvitationLoading] = useState(false);
+  const [invitationError, setInvitationError] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<WorkspaceRole>('viewer');
+  const [inviteDays, setInviteDays] = useState(7);
+  const [createdInviteUrl, setCreatedInviteUrl] = useState('');
   const [requestFilter, setRequestFilter] = useState('');
   const [requestStatus, setRequestStatus] = useState('');
   const [requestRole, setRequestRole] = useState('');
@@ -903,6 +916,42 @@ function TeamAccessContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const actionLock = useRef(false);
+  const canManageInvitations = role === 'owner' || role === 'admin';
+  const loadInvitations = useCallback(async () => {
+    if (!workspaceId || !canManageInvitations) { setInvitations([]); return; }
+    setInvitationLoading(true); setInvitationError('');
+    try { setInvitations(await fetchWorkspaceInvitations(workspaceId)); }
+    catch (caught) { setInvitationError(caught instanceof Error ? caught.message : 'Invitations are unavailable.'); }
+    finally { setInvitationLoading(false); }
+  }, [workspaceId, canManageInvitations]);
+  useEffect(() => { void loadInvitations(); }, [loadInvitations]);
+  useEffect(() => {
+    if (!requestedInvitationId || invitationLoading) return;
+    const frame = requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-admin-invitation="${requestedInvitationId}"]`)?.focus({ preventScroll: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [invitationLoading, requestedInvitationId, invitations]);
+  const clearRequestedInvitation = () => {
+    if (!requestedInvitationId) return;
+    const next = new URLSearchParams(searchParams); next.delete('invitation'); setSearchParams(next, { replace: true });
+  };
+  const submitInvitation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await runAction(async () => {
+      if (!workspaceId) throw new Error('Select a workspace before inviting a user.');
+      const invitation = await createWorkspaceInvitation(workspaceId, { email: inviteEmail.trim(), role: inviteRole, expiresInDays: inviteDays });
+      setInvitations(current => [invitation, ...current.filter(item => item.id !== invitation.id)]);
+      setCreatedInviteUrl(invitation.inviteUrl ? `${window.location.origin}${invitation.inviteUrl}` : '');
+      setInviteEmail(''); clearRequestedInvitation();
+    });
+  };
+  const revokeInvitation = async (invitationId: string) => {
+    await runAction(async () => {
+      if (!workspaceId) throw new Error('Select a workspace before revoking an invitation.');
+      await deleteWorkspaceInvitation(workspaceId, invitationId);
+      setInvitations(current => current.filter(item => item.id !== invitationId));
+      if (requestedInvitationId === invitationId) clearRequestedInvitation();
+    });
+  };
   const [pendingSensitiveAction, setPendingSensitiveAction] = useState<{
     kind: 'request' | 'access_status' | 'revoke' | 'admin_role';
     run: (stepUpToken?: string) => Promise<void> | void;
@@ -958,9 +1007,17 @@ function TeamAccessContent() {
   return <div className="adminPage">
     <AdminHero title="Team Access" description="Manage user access, review requests, enforce MFA, and maintain an audit-ready governance trail." chips={['User Management','Access Requests','MFA Enforcement','Audit Ready']} action={<Button variant="outline" disabled={loading} onClick={() => void actions.resetAll()}>Refresh</Button>} />
     <AdminMetrics metrics={requestMetrics} />
-    {(error || actionError) && <AdminNotice error>{error || actionError}</AdminNotice>}
+    {(error || actionError || invitationError) && <AdminNotice error>{error || actionError || invitationError}</AdminNotice>}
     {requestedAccessRequestId && !loading && !state.accessRequests.some((request) => request.id === requestedAccessRequestId) ? <AdminNotice error>The requested access request is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
     {requestedUserId && !loading && !state.users.some((user) => user.id === requestedUserId) ? <AdminNotice error>The requested user is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
+    {requestedInvitationId && !invitationLoading && !invitations.some((invitation) => invitation.id === requestedInvitationId) ? <AdminNotice error>The requested invitation is unavailable in this workspace, already revoked, or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
+    <AdminCard title="Workspace Invitations" description="Invite new or existing identities into this workspace using a time-limited, governed acceptance link." action={<Badge size="sm" variant="warning">{invitationLoading ? 'Loading' : `${invitations.filter(item => !item.acceptedAt && new Date(item.expiresAt).getTime() > Date.now()).length} pending`}</Badge>}>
+      {!canManageInvitations ? <p className="adminEmpty">Invitation management is available only to workspace owners and administrators.</p> : <div className="adminStack">
+        <form className="adminToolbar" onSubmit={submitInvitation}><label>Email address<input type="email" required value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} placeholder="colleague@example.com" /></label><label>Workspace role<select value={inviteRole} onChange={event => setInviteRole(event.target.value as WorkspaceRole)}>{(['admin','grc','auditor','viewer'] as WorkspaceRole[]).map(item => <option key={item} value={item}>{item}</option>)}</select></label><label>Expires in days<input type="number" min={1} max={30} step={1} value={inviteDays} onChange={event => setInviteDays(Number(event.target.value))} /></label><Button type="submit" disabled={busy || invitationLoading}>Create invitation</Button></form>
+        {createdInviteUrl ? <AdminNotice>Invitation created. Send this link through an approved private channel. It is shown only for this creation response. <button type="button" className="adminRowAction" onClick={() => void navigator.clipboard.writeText(createdInviteUrl)}>Copy acceptance link</button></AdminNotice> : null}
+        <div className="adminTableScroll" role="region" aria-label="Workspace invitations" tabIndex={0}><table className="adminTable"><thead><tr>{['Invitee','Role','Status','Expires','Action'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{invitations.map(invitation => { const expired = new Date(invitation.expiresAt).getTime() <= Date.now(); const status = invitation.acceptedAt ? 'accepted' : expired ? 'expired' : 'pending'; return <tr key={invitation.id} data-admin-invitation={invitation.id} tabIndex={requestedInvitationId === invitation.id ? 0 : -1} data-selected={requestedInvitationId === invitation.id}><td><strong>{invitation.email}</strong><div className="adminHelp">Created {formatDateTime(invitation.createdAt)}</div></td><td>{invitation.role}</td><td><Badge size="sm" variant={statusBadgeVariant(status)}>{status}</Badge></td><td>{formatDateTime(invitation.expiresAt)}</td><td><Button size="sm" variant="danger" disabled={busy || Boolean(invitation.acceptedAt)} onClick={() => void revokeInvitation(invitation.id)}>{invitation.acceptedAt ? 'Accepted' : 'Revoke'}</Button></td></tr>; })}{!invitations.length ? <tr><td colSpan={5} className="adminEmpty">{invitationLoading ? 'Loading invitations...' : 'No invitations are recorded for this workspace.'}</td></tr> : null}</tbody></table></div>
+      </div>}
+    </AdminCard>
     <div className="adminSplit">
       <div className="adminStack">
         <AdminCard title="Access Requests Queue" description="Review the business reason, role and scope before making a decision." action={<Badge size="sm" variant="warning">{filteredRequests.length} requests</Badge>}>

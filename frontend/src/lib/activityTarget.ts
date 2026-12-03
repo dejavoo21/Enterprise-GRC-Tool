@@ -125,6 +125,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'risk_report' && id) return target('risks', 'Open Risk Report', `tab=reports&report=${id}`);
   if (entry.targetType === 'access_review') return target('access-review', 'Open Access Review', id ? `record=${id}` : undefined);
   if (entry.targetType === 'access_request') return target('admin-users', 'Open Access Request', id ? `request=${id}` : undefined);
+  if (entry.targetType === 'invitation') return target('admin-users', 'Open Workspace Invitation', id ? `invitation=${id}` : undefined);
   if (entry.targetType === 'user') return target('admin-users', 'Open User Access', id ? `user=${id}` : undefined);
   if (entry.targetType === 'role') return target('admin-roles', 'Open Role', id ? `record=${id}` : undefined);
   if (entry.targetType === 'permission_matrix') return target('admin-permissions', 'Open Permission Matrix', id ? `workspace=${id}` : undefined);
