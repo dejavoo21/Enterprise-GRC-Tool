@@ -1,4 +1,4 @@
-import { KpiDefinition, CreateKpiDefinitionInput, KpiSnapshot, CreateKpiSnapshotInput } from '../types/models';
+import { KpiDefinition, KpiSnapshot, CreateKpiSnapshotInput } from '../types/models';
 import { query } from '../db';
 
 // ============================================
@@ -52,83 +52,6 @@ export async function getKpiDefinitionByCode(code: string): Promise<KpiDefinitio
     return result.rows.length > 0 ? rowToKpiDefinition(result.rows[0]) : null;
   } catch (error) {
     console.error('Error fetching KPI definition by code:', error);
-    throw error;
-  }
-}
-
-export async function createKpiDefinition(input: CreateKpiDefinitionInput): Promise<KpiDefinition> {
-  try {
-    const id = `KPI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
-
-    const result = await query<any>(
-      `INSERT INTO kpi_definitions (
-        id, code, name, description, category, target_direction
-      ) VALUES ($1, $2, $3, $4, $5, $6)
-      RETURNING *`,
-      [
-        id,
-        input.code,
-        input.name,
-        input.description || null,
-        input.category,
-        input.targetDirection,
-      ]
-    );
-
-    return rowToKpiDefinition(result.rows[0]);
-  } catch (error) {
-    console.error('Error creating KPI definition:', error);
-    throw error;
-  }
-}
-
-export async function updateKpiDefinition(
-  id: string,
-  input: Partial<CreateKpiDefinitionInput>
-): Promise<KpiDefinition | null> {
-  try {
-    const updates: string[] = [];
-    const params: any[] = [id];
-    let paramIndex = 2;
-
-    if (input.code !== undefined) {
-      updates.push(`code = $${paramIndex}`);
-      params.push(input.code);
-      paramIndex++;
-    }
-    if (input.name !== undefined) {
-      updates.push(`name = $${paramIndex}`);
-      params.push(input.name);
-      paramIndex++;
-    }
-    if (input.description !== undefined) {
-      updates.push(`description = $${paramIndex}`);
-      params.push(input.description || null);
-      paramIndex++;
-    }
-    if (input.category !== undefined) {
-      updates.push(`category = $${paramIndex}`);
-      params.push(input.category);
-      paramIndex++;
-    }
-    if (input.targetDirection !== undefined) {
-      updates.push(`target_direction = $${paramIndex}`);
-      params.push(input.targetDirection);
-      paramIndex++;
-    }
-
-    if (updates.length === 0) return getKpiDefinitionById(id);
-
-    updates.push(`updated_at = NOW()`);
-
-    const result = await query<any>(
-      `UPDATE kpi_definitions SET ${updates.join(', ')} WHERE id = $1 RETURNING *`,
-      params
-    );
-
-    return result.rows.length > 0 ? rowToKpiDefinition(result.rows[0]) : null;
-  } catch (error) {
-    console.error('Error updating KPI definition:', error);
     throw error;
   }
 }

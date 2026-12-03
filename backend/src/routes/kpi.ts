@@ -68,73 +68,13 @@ router.get('/definitions/:id', async (req, res) => {
   }
 });
 
-// POST /api/v1/kpi-definitions
-router.post('/definitions', async (req, res) => {
-  try {
-    const input = req.body;
-
-    // Basic validation
-    if (!input.code || !input.name || !input.category || !input.targetDirection) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Code, name, category, and targetDirection are required',
-        },
-      };
-      return res.status(400).json(response);
-    }
-
-    // Validate category
-    const validCategories = ['training', 'phishing', 'behavior', 'audit'];
-    if (!validCategories.includes(input.category)) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: `Invalid category. Must be one of: ${validCategories.join(', ')}`,
-        },
-      };
-      return res.status(400).json(response);
-    }
-
-    // Validate target direction
-    if (!['up', 'down'].includes(input.targetDirection)) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'targetDirection must be "up" or "down"',
-        },
-      };
-      return res.status(400).json(response);
-    }
-
-    const newDefinition = await kpiRepo.createKpiDefinition({
-      code: input.code,
-      name: input.name,
-      description: input.description,
-      category: input.category,
-      targetDirection: input.targetDirection,
-    });
-
-    const response: ApiResponse<KpiDefinition> = {
-      data: newDefinition,
-      error: null,
-    };
-
-    res.status(201).json(response);
-  } catch (error) {
-    const response: ApiResponse<null> = {
-      data: null,
-      error: {
-        code: 'CREATE_KPI_DEFINITION_ERROR',
-        message: error instanceof Error ? error.message : 'Failed to create KPI definition',
-      },
-    };
-    res.status(500).json(response);
-  }
-});
+router.post('/definitions', (_req, res) => res.status(405).json({
+  data: null,
+  error: {
+    code: 'GLOBAL_CATALOG_READ_ONLY',
+    message: 'KPI definitions are platform-managed reference data and cannot be changed from a workspace.',
+  },
+}));
 
 // ============================================
 // KPI Snapshots Routes
