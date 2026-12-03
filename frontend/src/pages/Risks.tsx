@@ -522,7 +522,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
 
   const submitRiskAction = async () => {
     if (!riskActionTarget || !riskAction || riskActionLock.current) return;
-    if (!riskActionRationale.trim()) { setRiskActionError('A rationale is required for this governed decision.'); return; }
+    if (riskActionRationale.trim().length < 10 || riskActionRationale.trim().length > 1000) { setRiskActionError('Decision rationale must be between 10 and 1000 characters.'); return; }
     if (riskAction === 'transferred' && (!riskActionOwner.trim() || !riskActionDueDate)) { setRiskActionError('Transfer owner and due date are required.'); return; }
     if (!workspaceId) { setRiskActionError('Select a workspace before updating this risk.'); return; }
     riskActionLock.current = true;
@@ -557,7 +557,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       }
     }
   };
-  const riskActionIncomplete = !riskActionRationale.trim()
+  const riskActionIncomplete = riskActionRationale.trim().length < 10 || riskActionRationale.trim().length > 1000
     || (riskAction === 'transferred' && (!riskActionOwner.trim() || !riskActionDueDate));
 
   if (loading) {
@@ -872,7 +872,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       <Modal accessibleDialog isOpen={riskAction !== null} onClose={closeRiskAction} title={`${riskAction === 'accepted' ? 'Accept' : riskAction === 'transferred' ? 'Transfer' : 'Escalate'} risk`} width="620px" footer={<><Button variant="secondary" onClick={closeRiskAction} disabled={riskActionSaving}>Cancel</Button><Button variant="primary" onClick={() => void submitRiskAction()} disabled={riskActionSaving || riskActionIncomplete} title={riskActionIncomplete ? 'Complete all required decision fields before confirming.' : undefined}>{riskActionSaving ? 'Saving...' : 'Confirm decision'}</Button></>}>
         <div className="rdWorkspace">
           <p>Review and record the decision for <strong>{riskActionTarget?.riskRef || 'Reference not assigned'} | {riskActionTarget?.title}</strong>.</p>
-          <label className="treatmentField"><span>Decision rationale</span><textarea rows={4} value={riskActionRationale} onChange={event => setRiskActionRationale(event.target.value)} required /></label>
+          <label className="treatmentField"><span>Decision rationale</span><textarea rows={4} minLength={10} maxLength={1000} value={riskActionRationale} onChange={event => setRiskActionRationale(event.target.value)} required /><small>10-1000 characters. This rationale is retained in Risk activity history.</small></label>
           {riskAction === 'transferred' ? <><label className="treatmentField"><span>Transfer treatment owner</span><input value={riskActionOwner} onChange={event => setRiskActionOwner(event.target.value)} required /></label><label className="treatmentField"><span>Transfer due date</span><input type="date" value={riskActionDueDate} onChange={event => setRiskActionDueDate(event.target.value)} required /></label></> : null}
           {riskActionError ? <div className="riskActionFeedback riskActionFeedback-error" role="alert">{riskActionError}</div> : null}
         </div>

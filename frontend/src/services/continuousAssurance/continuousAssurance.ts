@@ -832,25 +832,15 @@ export async function recordRiskAssuranceAction(
     return result.data;
   }
 
-  const patch = action === 'escalated'
-    ? { status: 'under_review', reviewStatus: 'in_review', reviewNotes: rationale }
-    : {
-          status: 'treatment_planned',
-          treatmentStrategy: 'transfer',
-          treatmentStatus: 'planned',
-          treatmentOwner: input.treatmentOwner?.trim(),
-          treatmentDueDate: input.treatmentDueDate,
-          treatmentPlan: rationale,
-        };
-
-  if (action === 'transferred' && (!patch.treatmentOwner || !patch.treatmentDueDate)) {
+  const treatmentOwner = input.treatmentOwner?.trim();
+  if (action === 'transferred' && (!treatmentOwner || !input.treatmentDueDate)) {
     throw new Error('Transfer owner and due date are required.');
   }
-
-  const result = await apiCall<{ data: Risk; error: null }>(`/api/v1/risks/${encodeURIComponent(riskId)}`, {
-    method: 'PATCH',
+  const endpoint = action === 'escalated' ? 'escalate' : 'transfer';
+  const result = await apiCall<{ data: Risk; error: null }>(`/api/v1/risks/${encodeURIComponent(riskId)}/${endpoint}`, {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
+    body: JSON.stringify({ rationale, treatmentOwner, treatmentDueDate: input.treatmentDueDate }),
   });
   return result.data;
 }

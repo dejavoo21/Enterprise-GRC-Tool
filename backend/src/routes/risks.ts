@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type {
   ApiResponse,
   Risk,
@@ -47,6 +47,23 @@ function enrichRisk(risk: Risk) {
   return { ...risk, inherentRiskScore: risk.inherentScore ?? inherent?.score ?? null,
     residualRiskScore: risk.residualScore ?? residual?.score ?? null,
     severity: (risk.residualRating ?? residual?.rating)?.toLowerCase() ?? null };
+}
+
+async function recordRiskDecision(req: Request, before: Risk, after: Risk, action: string, rationale: string) {
+  await logActivity(buildLogInputFromRequest(req, {
+    entityType: 'risk', entityId: after.id, action: 'status_change',
+    summary: `Risk "${after.title}" ${action.replace('risk_', '')}`, details: { before: enrichRisk(before), after: enrichRisk(after), rationale },
+  }));
+  await recordActivity(buildLedgerActivityFromRequest(req, {
+    action, category: 'risk', targetType: 'risk', targetId: after.id, targetName: after.title,
+    previousValue: enrichRisk(before), newValue: enrichRisk(after), outcome: 'success', severity: 'medium', notes: rationale, source: 'backend',
+  }));
+}
+
+function respondToDecisionError(res: Response, error: unknown, action: string) {
+  const message = error instanceof Error ? error.message : `Unable to ${action} risk`;
+  const conflict = message.startsWith('Risk cannot be');
+  return res.status(conflict ? 409 : 500).json({ data: null, error: { code: conflict ? 'INVALID_TRANSITION' : 'RISK_DECISION_FAILED', message } });
 }
 
 function isValidRiskScoreValue(value: unknown) {
@@ -292,8 +309,10 @@ router.patch('/:id', requirePermission('Risks', 'edit'), async (req, res) => {
     }
 
     if ((updates.status === 'accepted' && existingRisk.status !== 'accepted')
-      || (updates.treatmentStatus === 'accepted' && existingRisk.treatmentStatus !== 'accepted')) {
-      return res.status(409).json({ data: null, error: { code: 'APPROVAL_REQUIRED', message: 'Risk acceptance requires the governed acceptance decision' } });
+      || (updates.treatmentStatus === 'accepted' && existingRisk.treatmentStatus !== 'accepted')
+      || (updates.status === 'under_review' && existingRisk.status !== 'under_review')
+      || (updates.status === 'treatment_planned' && existingRisk.status !== 'treatment_planned')) {
+      return res.status(409).json({ data: null, error: { code: 'GOVERNED_DECISION_REQUIRED', message: 'Use the reviewed Risk decision action for acceptance, escalation or transfer' } });
     }
 
     if (updates.status !== undefined && updates.status !== existingRisk.status && !RISK_TRANSITIONS[existingRisk.status]?.has(updates.status)) {
@@ -397,6 +416,41 @@ router.post('/:id/accept', requirePermission('Risks', 'approve'), async (req, re
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to accept risk';
     res.status(message.startsWith('Risk cannot be accepted') ? 409 : 500).json({ data: null, error: { code: 'RISK_ACCEPTANCE_FAILED', message } });
+  }
+});
+
+router.post('/:id/escalate', requirePermission('Risks', 'edit'), async (req, res) => {
+  try {
+    const workspaceId = getWorkspaceId(req);
+    const rationale = typeof req.body?.rationale === 'string' ? req.body.rationale.trim() : '';
+    if (rationale.length < 10 || rationale.length > 1000) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Escalation rationale must be between 10 and 1000 characters' } });
+    }
+    const existingRisk = await risksRepo.getRiskById(workspaceId, req.params.id);
+    const updatedRisk = await risksRepo.escalateRisk(workspaceId, req.params.id, rationale);
+    if (!updatedRisk || !existingRisk) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: `Risk with ID ${req.params.id} not found` } });
+    await recordRiskDecision(req, existingRisk, updatedRisk, 'risk_escalated', rationale);
+    res.json({ data: enrichRisk(updatedRisk), error: null });
+  } catch (error) {
+    respondToDecisionError(res, error, 'escalate');
+  }
+});
+
+router.post('/:id/transfer', requirePermission('Risks', 'edit'), async (req, res) => {
+  try {
+    const workspaceId = getWorkspaceId(req);
+    const rationale = typeof req.body?.rationale === 'string' ? req.body.rationale.trim() : '';
+    const owner = typeof req.body?.treatmentOwner === 'string' ? req.body.treatmentOwner.trim() : '';
+    const dueDate = typeof req.body?.treatmentDueDate === 'string' ? req.body.treatmentDueDate : '';
+    if (rationale.length < 10 || rationale.length > 1000) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Transfer rationale must be between 10 and 1000 characters' } });
+    if (!owner || !dueDate || Number.isNaN(Date.parse(dueDate))) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid transfer owner and due date are required' } });
+    const existingRisk = await risksRepo.getRiskById(workspaceId, req.params.id);
+    const updatedRisk = await risksRepo.transferRisk(workspaceId, req.params.id, rationale, owner, dueDate);
+    if (!updatedRisk || !existingRisk) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: `Risk with ID ${req.params.id} not found` } });
+    await recordRiskDecision(req, existingRisk, updatedRisk, 'risk_transferred', rationale);
+    res.json({ data: enrichRisk(updatedRisk), error: null });
+  } catch (error) {
+    respondToDecisionError(res, error, 'transfer');
   }
 });
 

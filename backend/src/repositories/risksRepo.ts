@@ -303,6 +303,67 @@ export async function acceptRisk(workspaceId: string, id: string, actorId: strin
   }
 }
 
+export async function escalateRisk(workspaceId: string, id: string, rationale: string): Promise<Risk | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<{ status: Risk['status'] }>(
+      'SELECT status FROM risks WHERE id = $1 AND workspace_id = $2 FOR UPDATE',
+      [id, workspaceId],
+    );
+    if (current.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    if (!['identified', 'assessed', 'open'].includes(current.rows[0].status)) {
+      throw new Error(`Risk cannot be escalated from ${current.rows[0].status}`);
+    }
+    await client.query(
+      `UPDATE risks SET status = 'under_review', review_status = 'in_review', review_notes = $3, updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2`,
+      [id, workspaceId, rationale],
+    );
+    await client.query('COMMIT');
+    return getRiskById(workspaceId, id);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function transferRisk(workspaceId: string, id: string, rationale: string, owner: string, dueDate: string): Promise<Risk | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<{ status: Risk['status'] }>(
+      'SELECT status FROM risks WHERE id = $1 AND workspace_id = $2 FOR UPDATE',
+      [id, workspaceId],
+    );
+    if (current.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    if (!['assessed', 'under_review'].includes(current.rows[0].status)) {
+      throw new Error(`Risk cannot be transferred from ${current.rows[0].status}`);
+    }
+    await client.query(
+      `UPDATE risks SET status = 'treatment_planned', treatment_strategy = 'transfer', treatment_status = 'planned',
+         treatment_owner = $3, treatment_due_date = $4, treatment_plan = $5, updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2`,
+      [id, workspaceId, owner, dueDate, rationale],
+    );
+    await client.query('COMMIT');
+    return getRiskById(workspaceId, id);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function deleteRisk(workspaceId: string, id: string): Promise<boolean> {
   try {
     const result = await query('DELETE FROM risks WHERE id = $1 AND workspace_id = $2', [id, workspaceId]);

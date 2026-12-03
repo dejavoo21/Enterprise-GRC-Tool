@@ -451,7 +451,7 @@ export function RiskModal({ isOpen, onClose, onSubmit, initialRisk = null }: Ris
           <div style={formGroupStyle}>
             <label style={labelStyle}>Status</label>
             <select value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value as RiskStatus })} style={inputStyle}>
-              {(Object.entries(RISK_STATUS_LABELS) as Array<[RiskStatus, string]>).filter(([value]) => value !== 'accepted' || initialRisk?.status === 'accepted').map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              {(Object.entries(RISK_STATUS_LABELS) as Array<[RiskStatus, string]>).filter(([value]) => initialRisk ? (!['accepted', 'under_review', 'treatment_planned'].includes(value) || initialRisk.status === value) : value === 'identified').map(([value, text]) => <option key={value} value={value}>{text}</option>)}
             </select>
           </div>
           <div style={formGroupStyle}>

@@ -32,7 +32,7 @@ test('risk entry locks the complete captured payload while saving', async () => 
   assert.match(modal, /CIA Impact/);
   assert.match(modal, /Acceptance rationale/);
   assert.match(modal, /Review notes/);
-  assert.match(modal, /value !== 'accepted' \|\| initialRisk\?\.status === 'accepted'/);
+  assert.match(modal, /initialRisk \? \(!\['accepted', 'under_review', 'treatment_planned'\]\.includes\(value\) \|\| initialRisk\.status === value\) : value === 'identified'/);
   assert.match(modal, /initialRisk\?\.treatmentStatus === 'accepted'/);
 });
 
@@ -42,8 +42,13 @@ test('risk acceptance uses a dedicated approval route and preserves provenance',
   const assurance = await readFile(path.join(root, 'frontend/src/services/continuousAssurance/continuousAssurance.ts'), 'utf8');
   assert.match(routes, /router\.post\('\/:id\/accept', requirePermission\('Risks', 'approve'\)/);
   assert.match(routes, /New risks must begin as identified/);
-  assert.match(routes, /APPROVAL_REQUIRED/);
+  assert.match(routes, /GOVERNED_DECISION_REQUIRED/);
   assert.match(repository, /SELECT status FROM risks WHERE id = \$1 AND workspace_id = \$2 FOR UPDATE/);
   assert.match(repository, /accepted_by = \$4, accepted_at = NOW\(\)/);
   assert.match(assurance, /risks\/\$\{encodeURIComponent\(riskId\)\}\/accept/);
+  assert.match(routes, /router\.post\('\/:id\/escalate', requirePermission\('Risks', 'edit'\)/);
+  assert.match(routes, /router\.post\('\/:id\/transfer', requirePermission\('Risks', 'edit'\)/);
+  assert.match(repository, /export async function escalateRisk[\s\S]*FOR UPDATE/);
+  assert.match(repository, /export async function transferRisk[\s\S]*FOR UPDATE/);
+  assert.match(assurance, /action === 'escalated' \? 'escalate' : 'transfer'/);
 });
