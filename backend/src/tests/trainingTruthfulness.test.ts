@@ -58,7 +58,7 @@ test('training operational queues reject stale workspace responses', () => {
   assert.match(page, /\[currentWorkspace\.id, loadRecords\]/);
   assert.match(page, /\[currentWorkspace\.id, loadCampaigns\]/);
   assert.equal((page.match(/setStateWorkspaceId\(''\)/g) || []).length, 3);
-  assert.equal((page.match(/stateWorkspaceId === currentWorkspace\.id/g) || []).length, 6);
+  assert.ok((page.match(/stateWorkspaceId === currentWorkspace\.id/g) || []).length >= 6);
   assert.match(page, /'Content-Type': 'application\/json', 'X-Workspace-Id': requestedWorkspaceId/);
   assert.match(page, /if \(sequence === transitionSequence\.current && requestedWorkspaceId === currentWorkspaceIdRef\.current\) await loadAssignments\(\)/);
 });

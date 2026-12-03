@@ -32,3 +32,23 @@ test('manual selection and detail close consume stale route intent', () => {
   assert.match(page, /onClick=\{\(\) => selectEngagement\(item\)\}/);
   assert.match(page, /onClose=\{\(\) => \{[\s\S]*clearRequestedEngagement\(\);[\s\S]*setSelectedEngagement\(null\)/);
 });
+
+test('training assignment activity opens a guarded selection-led assignment review', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+  const page = read('frontend/src/pages/TrainingOperationsPages.tsx');
+  const frontendTypes = read('frontend/src/types/activity.ts');
+  const backendTypes = read('backend/src/types/models.ts');
+
+  assert.match(resolver, /targetType === 'training_assignment'/);
+  assert.match(resolver, /target\('training-assignments', 'Open Training Assignment', id \? `record=\$\{id\}`/);
+  assert.match(page, /const requestedAssignmentId = searchParams\.get\('record'\) \|\| ''/);
+  assert.match(page, /stateWorkspaceId !== currentWorkspace\.id/);
+  assert.match(page, /assignments\.some\(\(item\) => item\.id === requestedAssignmentId\)/);
+  assert.match(page, /No record from another workspace was opened/);
+  assert.match(page, /const selectAssignment = \(assignment: TrainingAssignment\)/);
+  assert.match(page, /next\.delete\('record'\)/);
+  assert.match(frontendTypes, /'training_assignment'/);
+  assert.match(frontendTypes, /'awareness_campaign'/);
+  assert.match(backendTypes, /'training_assignment'/);
+  assert.match(backendTypes, /'awareness_campaign'/);
+});

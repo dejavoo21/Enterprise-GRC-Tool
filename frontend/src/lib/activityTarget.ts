@@ -92,5 +92,6 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'vendor_questionnaire') return target('tprm-questionnaires', 'Open Supplier Questionnaire', id ? `record=${id}` : undefined);
   if (entry.targetType === 'vendor_incident') return target('tprm-incidents', 'Open Supplier Incident', id ? `incident=${id}` : undefined);
   if (entry.targetType === 'training_engagement') return target('training-engagements', 'Open Training Engagement', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'training_assignment') return target('training-assignments', 'Open Training Assignment', id ? `record=${id}` : undefined);
   return null;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -79,12 +80,14 @@ function TrainingAssignmentsTable({
   assignments,
   onTransition,
   transitioningAssignmentId,
+  onSelect,
 }: {
   title: string;
   subtitle: string;
   assignments: TrainingAssignment[];
   onTransition?: (assignment: TrainingAssignment, status: TrainingAssignment['status']) => Promise<void>;
   transitioningAssignmentId?: string | null;
+  onSelect?: (assignment: TrainingAssignment) => void;
 }) {
   return (
     <PageSectionCard title={title} subtitle={subtitle} action={<Badge variant="default" size="sm">{assignments.length} records</Badge>}>
@@ -114,7 +117,11 @@ function TrainingAssignmentsTable({
             {assignments.map((assignment) => (
               <tr key={assignment.id} style={{ borderTop: `1px solid ${theme.colors.border}` }}>
                 <td style={{ padding: `${theme.spacing[3]} 0`, fontSize: theme.typography.sizes.sm, color: theme.colors.text.main }}>
-                  {assignment.courseTitle || 'Training module'}
+                  {onSelect ? (
+                    <button type="button" onClick={() => onSelect(assignment)} style={{ padding: 0, border: 0, background: 'transparent', color: theme.colors.primary, font: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+                      {assignment.courseTitle || 'Training module'}
+                    </button>
+                  ) : assignment.courseTitle || 'Training module'}
                 </td>
                 <td style={{ padding: `${theme.spacing[3]} ${theme.spacing[2]} ${theme.spacing[3]} 0`, fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
                   {assignment.userName}
@@ -154,6 +161,8 @@ function TrainingAssignmentsTable({
 
 export function TrainingAssignmentsPage() {
   const { currentWorkspace } = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedAssignmentId = searchParams.get('record') || '';
   const [assignments, setAssignments] = useState<TrainingAssignment[]>([]);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -164,6 +173,7 @@ export function TrainingAssignmentsPage() {
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   currentWorkspaceIdRef.current = currentWorkspace.id;
   const [transitioningAssignmentId, setTransitioningAssignmentId] = useState<string | null>(null);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState('');
 
   const loadAssignments = useCallback(async () => {
     const sequence = ++requestSequence.current;
@@ -194,11 +204,38 @@ export function TrainingAssignmentsPage() {
     transitionSequence.current += 1;
     transitionLock.current = false;
     setTransitioningAssignmentId(null);
+    setSelectedAssignmentId('');
     setAssignments([]);
     setStateWorkspaceId('');
     void loadAssignments();
     return () => { sequenceRef.current++; };
   }, [currentWorkspace.id, loadAssignments]);
+
+  useEffect(() => {
+    if (!requestedAssignmentId || loading || stateWorkspaceId !== currentWorkspace.id) return;
+    setSelectedAssignmentId(assignments.some((item) => item.id === requestedAssignmentId) ? requestedAssignmentId : '');
+  }, [assignments, currentWorkspace.id, loading, requestedAssignmentId, stateWorkspaceId]);
+
+  const selectedAssignment = stateWorkspaceId === currentWorkspace.id
+    ? assignments.find((item) => item.id === selectedAssignmentId) || null
+    : null;
+
+  const clearRequestedAssignment = () => {
+    if (!requestedAssignmentId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    setSearchParams(next);
+  };
+
+  const selectAssignment = (assignment: TrainingAssignment) => {
+    clearRequestedAssignment();
+    setSelectedAssignmentId(assignment.id);
+  };
+
+  const closeAssignment = () => {
+    clearRequestedAssignment();
+    setSelectedAssignmentId('');
+  };
 
   const transitionAssignment = async (assignment: TrainingAssignment, status: TrainingAssignment['status']) => {
     if (transitionLock.current) return;
@@ -269,13 +306,38 @@ export function TrainingAssignmentsPage() {
         />
       ) : null}
       {!error && !loading && stateWorkspaceId === currentWorkspace.id && assignments.length > 0 ? (
-        <TrainingAssignmentsTable
-          title="Assignment Queue"
-          subtitle="Compact operational view of mandatory learning, due dates, and completion ownership."
-          assignments={assignments}
-          onTransition={transitionAssignment}
-          transitioningAssignmentId={transitioningAssignmentId}
-        />
+        <>
+          {selectedAssignment ? (
+            <PageSectionCard
+              title={selectedAssignment.courseTitle || 'Training assignment'}
+              subtitle={`Assigned to ${selectedAssignment.userName}`}
+              action={<Button variant="outline" onClick={closeAssignment}>Close</Button>}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: theme.spacing[4] }}>
+                <div><strong>Status</strong><div><Badge variant={statusVariant(selectedAssignment.status)} size="sm">{formatTrainingStatus(selectedAssignment.status)}</Badge></div></div>
+                <div><strong>Assigned</strong><div>{formatDate(selectedAssignment.assignedAt)}</div></div>
+                <div><strong>Due</strong><div>{formatDate(selectedAssignment.dueAt)}</div></div>
+                <div><strong>Completed</strong><div>{formatDate(selectedAssignment.completedAt)}</div></div>
+              </div>
+            </PageSectionCard>
+          ) : null}
+          {requestedAssignmentId && !selectedAssignment ? (
+            <EmptyStatePanel
+              eyebrow="Assignment Unavailable"
+              title="Training assignment not available"
+              description="The requested assignment is not available in this workspace. No record from another workspace was opened."
+              actions={<Button variant="outline" onClick={clearRequestedAssignment}>Return to assignment queue</Button>}
+            />
+          ) : null}
+          <TrainingAssignmentsTable
+            title="Assignment Queue"
+            subtitle="Compact operational view of mandatory learning, due dates, and completion ownership."
+            assignments={assignments}
+            onTransition={transitionAssignment}
+            transitioningAssignmentId={transitioningAssignmentId}
+            onSelect={selectAssignment}
+          />
+        </>
       ) : null}
     </div>
   );

@@ -1121,6 +1121,8 @@ export type ActivityEntityType =
   | 'soa_document'
   | 'training_course'
   | 'training_engagement'
+  | 'training_assignment'
+  | 'awareness_campaign'
   | 'evidence'
   | 'link'
   | 'asset'
