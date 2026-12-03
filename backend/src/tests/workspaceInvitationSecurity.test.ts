@@ -47,4 +47,6 @@ test('workspace invitation route applies summaries, bounded expiry and scoped re
   assert.match(source, /getInvitationsForWorkspace\(workspaceId\)\)\.map\(invitesRepo\.toInvitationSummary\)/);
   assert.match(source, /Number\.isInteger\(days\)[\s\S]*days < 1[\s\S]*days > 30/);
   assert.match(source, /deleteInvitation\(workspaceId, invitationId\)/);
+  assert.match(source, /role === 'owner' && membership\.role !== 'owner'/);
+  assert.match(source, /Only the current workspace owner can invite another owner/);
 });

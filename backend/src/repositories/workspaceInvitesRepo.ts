@@ -148,7 +148,7 @@ export async function acceptInvitation(input: AcceptInvitationInput): Promise<{ 
   try {
     await client.query('BEGIN');
     const invitationResult = await client.query(
-      `SELECT wi.id, wi.workspace_id, wi.email, wi.role, wi.expires_at, wi.accepted_at,
+      `SELECT wi.id, wi.workspace_id, wi.email, wi.role, wi.expires_at, wi.accepted_at, wi.created_by,
               COALESCE(w.status, 'active') AS workspace_status
          FROM workspace_invitations wi
          INNER JOIN workspaces w ON w.id = wi.workspace_id
@@ -161,6 +161,15 @@ export async function acceptInvitation(input: AcceptInvitationInput): Promise<{ 
     if (invitation.accepted_at) throw new InvitationAcceptanceError('INVITATION_ACCEPTED', 409, 'Invitation has already been accepted.');
     if (new Date(invitation.expires_at).getTime() <= Date.now()) throw new InvitationAcceptanceError('INVITATION_EXPIRED', 410, 'Invitation has expired.');
     if (invitation.workspace_status === 'archived') throw new InvitationAcceptanceError('WORKSPACE_UNAVAILABLE', 410, 'The invited workspace is unavailable.');
+    if (invitation.role === 'owner') {
+      const ownerAuthorisation = await client.query(
+        `SELECT 1 FROM workspace_user_memberships
+          WHERE workspace_id = $1 AND user_id = $2 AND role = 'owner'
+          FOR SHARE`,
+        [invitation.workspace_id, invitation.created_by],
+      );
+      if (!ownerAuthorisation.rowCount) throw new InvitationAcceptanceError('OWNER_AUTHORISATION_REQUIRED', 403, 'Owner access can no longer be granted from this invitation. Request a new invitation from the current workspace owner.');
+    }
 
     const existingUser = await client.query(
       `SELECT id, email, is_active FROM users WHERE LOWER(email) = LOWER($1) FOR UPDATE`,

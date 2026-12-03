@@ -447,6 +447,12 @@ router.post('/:workspaceId/invitations', requireAuth, async (req: Request, res: 
       };
       return res.status(403).json(response);
     }
+    if (role === 'owner' && membership.role !== 'owner') {
+      return res.status(403).json({
+        data: null,
+        error: { code: 'FORBIDDEN', message: 'Only the current workspace owner can invite another owner' },
+      });
+    }
 
     // Calculate expiry date
     const days = expiresInDays === undefined ? 7 : expiresInDays;

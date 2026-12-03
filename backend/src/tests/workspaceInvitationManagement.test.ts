@@ -13,8 +13,17 @@ test('Team Access provides governed invitation management without exposing store
   assert.match(page, /createWorkspaceInvitation\(workspaceId/);
   assert.match(page, /deleteWorkspaceInvitation\(workspaceId, invitationId\)/);
   assert.match(page, /Send this link through an approved private channel/);
+  assert.match(page, /copy it manually/);
+  assert.match(page, /role === 'owner' \? \['owner'/);
   assert.match(page, /outside your permitted scope/);
   assert.doesNotMatch(types, /WorkspaceInvitation \{[\s\S]*?token:/);
+});
+
+test('owner invitations require current owner authorisation at acceptance time', () => {
+  const repository = read('src/repositories/workspaceInvitesRepo.ts');
+  assert.match(repository, /invitation\.role === 'owner'/);
+  assert.match(repository, /role = 'owner'[\s\S]*FOR SHARE/);
+  assert.match(repository, /OWNER_AUTHORISATION_REQUIRED/);
 });
 
 test('invitation activity resolves to the exact canonical Team Access row', () => {
