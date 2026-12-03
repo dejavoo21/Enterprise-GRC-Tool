@@ -75,7 +75,7 @@ export const workspaceDefinitions: WorkspaceDefinition[] = [
     accent: 'var(--color-primary)',
     allowedRoles: ['owner', 'admin', 'grc', 'auditor', 'viewer'],
     items: [
-      { key: 'executive-overview', label: 'Overview', description: 'Real-time enterprise posture and operational overview.', icon: <DashboardIcon size={18} /> },
+      { key: 'executive-overview', label: 'Overview', description: 'Current recorded enterprise posture and operational overview.', icon: <DashboardIcon size={18} /> },
       { key: 'dashboard', label: 'Executive Dashboard', description: 'Balanced executive command view.', icon: <DashboardIcon size={18} /> },
       { key: 'executive-workspace', label: 'Board Intelligence', description: 'Executive center and board signals.', icon: <ReportsIcon size={18} /> },
       { key: 'risks', label: 'Strategic Risks', description: 'Board-level risk concentration and treatment posture.', icon: <RiskIcon size={18} /> },

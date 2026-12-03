@@ -7,11 +7,13 @@ const root = path.resolve(__dirname, '../../..');
 const read = (file: string) => readFile(path.join(root, file), 'utf8');
 
 test('review register routes do not fabricate operational records', async () => {
-  const [accessReview, applicationReview, workspaces, shell] = await Promise.all([
+  const [accessReview, applicationReview, workspaces, shell, dashboard, assurance] = await Promise.all([
     read('frontend/src/pages/AccessReviewRegister.tsx'),
     read('frontend/src/pages/AppReviewRegister.tsx'),
     read('frontend/src/pages/WorkspacePages.tsx'),
     read('frontend/src/lib/platformShell.tsx'),
+    read('frontend/src/pages/Dashboard.tsx'),
+    read('frontend/src/pages/ContinuousAssurancePages.tsx'),
   ]);
   assert.match(accessReview, /<AccessReviewsPage/);
   assert.doesNotMatch(accessReview, /ACR-\d|console\.log/);
@@ -36,4 +38,12 @@ test('review register routes do not fabricate operational records', async () => 
   assert.doesNotMatch(workspaces, /Evidence and control monitoring workflows are automated/);
   assert.doesNotMatch(workspaces, /Third-party posture is actively monitored/);
   assert.match(shell, /Periodic reviews for persisted application assets/);
+  assert.match(shell, /Current recorded enterprise posture and operational overview/);
+  assert.doesNotMatch(shell, /Real-time enterprise posture and operational overview/);
+  assert.match(dashboard, /Current recorded enterprise posture and operational overview/);
+  assert.doesNotMatch(dashboard, /Real-time enterprise posture and operational overview/);
+  assert.match(assurance, /Recorded evidence freshness and collection posture/);
+  assert.match(assurance, /Recorded assurance coverage by framework/);
+  assert.doesNotMatch(assurance, /Evidence freshness and automated collection posture/);
+  assert.doesNotMatch(assurance, /Continuous monitoring coverage by framework/);
 });

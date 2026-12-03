@@ -461,22 +461,22 @@ export function ContinuousAssuranceOverview() {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: theme.spacing[4] }}>
-              <PageSectionCard title="Control Health Trend" subtitle="Assurance score and control health over time.">
+              <PageSectionCard title="Control Health Trend" subtitle="Recorded assurance scores and control health over time.">
                 <MiniTrend points={overview.controlHealthTrend} color={theme.colors.primary} />
               </PageSectionCard>
               <PageSectionCard title="Test Pass/Fail Trend" subtitle="Run success versus failure pressure.">
                 <MiniTrend points={overview.testPassFailTrend} color={theme.colors.semantic.warning} />
               </PageSectionCard>
-              <PageSectionCard title="Evidence Collection Trend" subtitle="Evidence freshness and automated collection posture.">
+              <PageSectionCard title="Evidence Collection Trend" subtitle="Recorded evidence freshness and collection posture.">
                 <MiniTrend points={overview.evidenceCollectionTrend} color={theme.colors.semantic.success} />
               </PageSectionCard>
-              <PageSectionCard title="Compliance Drift Trend" subtitle="Drift events detected across the current period.">
+              <PageSectionCard title="Compliance Drift Trend" subtitle="Recorded drift events for the current period.">
                 <MiniTrend points={overview.complianceDriftTrend} color={theme.colors.semantic.danger} />
               </PageSectionCard>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: theme.spacing[4] }}>
-              <PageSectionCard title="Framework Assurance Coverage" subtitle="Continuous monitoring coverage by framework.">
+              <PageSectionCard title="Framework Assurance Coverage" subtitle="Recorded assurance coverage by framework.">
                 <DistributionList items={overview.frameworkAssuranceCoverage.map((item) => ({ label: item.framework, value: item.coverage, tone: item.coverage < 70 ? 'warning' : 'success' }))} formatter={(value) => `${value}%`} />
               </PageSectionCard>
               <PageSectionCard title="Connector Status Distribution" subtitle="Status of assurance connectors and adapters.">

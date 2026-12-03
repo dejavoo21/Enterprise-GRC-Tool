@@ -2621,7 +2621,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     <div className="executiveDashboardRoot" style={{ width: '100%', display: 'grid' }}>
       <ExecutiveStatusBanner
         title={isExecutiveDashboard ? 'Executive Command Dashboard' : 'Executive Overview Dashboard'}
-        subtitle={isExecutiveDashboard ? 'Focused command views for executive oversight and board decisions' : 'Real-time enterprise posture and operational overview'}
+        subtitle={isExecutiveDashboard ? 'Focused command views for executive oversight and board decisions' : 'Current recorded enterprise posture and operational overview'}
         selectedFramework={selectedFramework}
         frameworkOptions={mergedFrameworkOptions}
         onFrameworkChange={setSelectedFramework}
