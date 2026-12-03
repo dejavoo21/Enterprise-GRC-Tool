@@ -767,7 +767,17 @@ export async function getBcmSummary(workspaceId: string): Promise<BusinessContin
     listDependencies(workspaceId),
     listCriticalServices(workspaceId),
     listResilienceScenarios(workspaceId),
-    query<{ count: string }>(`SELECT COUNT(*)::text AS count FROM risks WHERE workspace_id = $1 AND status <> 'closed'`, [workspaceId]),
+    query<{ count: string }>(
+      `SELECT COUNT(DISTINCT risk.id)::text AS count
+       FROM bcm_bia_processes process
+       CROSS JOIN LATERAL jsonb_array_elements_text(process.linked_risk_ids) AS link(risk_id)
+       JOIN risks risk
+         ON risk.workspace_id = process.workspace_id
+        AND risk.id::text = link.risk_id
+       WHERE process.workspace_id = $1
+         AND risk.status NOT IN ('closed', 'cancelled')`,
+      [workspaceId],
+    ),
   ]);
 
   const recoveryReadiness = plans.length ? Math.round(plans.reduce((sum, plan) => sum + plan.recoveryReadinessPercent, 0) / plans.length) : null;

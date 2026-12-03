@@ -99,6 +99,18 @@ test('BCM scores remain unavailable without recorded source evidence', () => {
   assert.match(dashboard, /No recorded resilience assessment/);
 });
 
+test('BCM open-risk summary counts only canonical workspace links', () => {
+  const repository = read('src/repositories/bcmRepo.ts');
+  const summary = repository.slice(repository.indexOf('export async function getBcmSummary'));
+
+  assert.match(summary, /COUNT\(DISTINCT risk\.id\)/);
+  assert.match(summary, /jsonb_array_elements_text\(process\.linked_risk_ids\)/);
+  assert.match(summary, /risk\.workspace_id = process\.workspace_id/);
+  assert.match(summary, /process\.workspace_id = \$1/);
+  assert.match(summary, /risk\.status NOT IN \('closed', 'cancelled'\)/);
+  assert.doesNotMatch(summary, /FROM risks WHERE workspace_id = \$1 AND status <> 'closed'/);
+});
+
 test('completed recovery exercises require explicit dated performance evidence', () => {
   const routes = read('src/routes/businessContinuity.ts');
   const service = read('src/services/bcmService.ts');
