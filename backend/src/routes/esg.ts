@@ -4,6 +4,8 @@ import {
   createCarbonRecord,
   createEnvironmentalMetric,
   createEsgIncident,
+  listEsgIncidentHistory,
+  transitionEsgIncident,
   createEsgKpi,
   createEsgReport,
   createEsgRisk,
@@ -243,6 +245,37 @@ router.post('/incidents', requirePermission('Audits', 'create'), validateEntry('
   } catch (error) {
     const validation = error instanceof EsgIncidentValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'ESG_INPUT_INVALID' : 'ESG_INCIDENT_CREATE_FAILED', message: validation ? error.message : 'Failed to create ESG incident' } });
+  }
+});
+
+router.get('/incidents/:id/history', requirePermission('Audits', 'view'), async (req, res) => {
+  try {
+    const events = await listEsgIncidentHistory(getWorkspaceId(req), req.params.id);
+    res.json({ data: events, error: null });
+  } catch {
+    res.status(500).json({ data: null, error: { code: 'ESG_INCIDENT_HISTORY_FAILED', message: 'Failed to load ESG incident history' } });
+  }
+});
+
+router.post('/incidents/:id/transition', requirePermission('Audits', 'edit'), async (req, res) => {
+  try {
+    const record = await transitionEsgIncident(getWorkspaceId(req), req.params.id, req.body || {}, req.authUser!.userId);
+    if (!record) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'ESG incident not found in this workspace.' } });
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'ESG incident status changed',
+      category: 'issue',
+      targetType: 'esg_incident',
+      targetId: record.id,
+      targetName: record.title,
+      newValue: { status: record.status },
+      outcome: record.status === 'closed' ? 'success' : 'pending',
+      severity: record.severity === 'critical' ? 'critical' : record.severity === 'high' ? 'high' : 'medium',
+      notes: String(req.body?.rationale || ''),
+    }));
+    return res.json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof EsgIncidentValidationError;
+    return res.status(validation ? 409 : 500).json({ data: null, error: { code: validation ? 'ESG_INCIDENT_TRANSITION_INVALID' : 'ESG_INCIDENT_TRANSITION_FAILED', message: validation ? error.message : 'Failed to transition ESG incident' } });
   }
 });
 

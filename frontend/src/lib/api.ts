@@ -558,6 +558,7 @@ import type {
   CarbonRecord,
   EnvironmentalMetricRecord,
   EsgIncidentRecord,
+  EsgIncidentTransitionEvent,
   EsgKpiRecord,
   EsgReportRecord,
   EsgReportType,
@@ -1205,6 +1206,25 @@ export async function createEsgIncidentRecord(payload: Partial<EsgIncidentRecord
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }
+  );
+  return result.data;
+}
+
+export async function transitionEsgIncidentRecord(id: string, status: EsgIncidentRecord['status'], rationale: string): Promise<EsgIncidentRecord> {
+  const result = await apiCall<{ data: EsgIncidentRecord; error: null }>(
+    `${API_BASE}/esg/incidents/${encodeURIComponent(id)}/transition`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, rationale }),
+    }
+  );
+  return result.data;
+}
+
+export async function fetchEsgIncidentHistory(id: string): Promise<EsgIncidentTransitionEvent[]> {
+  const result = await apiCall<{ data: EsgIncidentTransitionEvent[]; error: null }>(
+    `${API_BASE}/esg/incidents/${encodeURIComponent(id)}/history`
   );
   return result.data;
 }

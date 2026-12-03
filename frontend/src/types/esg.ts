@@ -164,6 +164,16 @@ export interface EsgIncidentRecord {
   updatedAt: string;
 }
 
+export interface EsgIncidentTransitionEvent {
+  id: string;
+  incidentId: string;
+  previousStatus: EsgIncidentRecord['status'];
+  newStatus: EsgIncidentRecord['status'];
+  rationale: string;
+  actorUserId: string;
+  createdAt: string;
+}
+
 export interface EsgAuditRecord {
   id: string;
   workspaceId: string;

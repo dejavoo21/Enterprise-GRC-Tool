@@ -50,8 +50,81 @@
   line-height: 1.25;
 }
 
+.esgIncidentActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.75rem;
+}
+
+.esgIncidentReview {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.esgIncidentReview p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.esgIncidentReview dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.6fr) minmax(0, 1.4fr);
+  gap: 0.55rem 1rem;
+  margin: 0;
+}
+
+.esgIncidentReview dt {
+  color: var(--color-text-muted);
+}
+
+.esgIncidentReview dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.esgIncidentReview textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.esgIncidentAcknowledge {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.esgIncidentHistory {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.esgIncidentHistory h3,
+.esgIncidentHistory p {
+  margin: 0;
+}
+
+.esgIncidentHistory article {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--color-surface-hover);
+}
+
+.esgIncidentHistory article span {
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+}
+
 @media (max-width: 520px) {
   .esgCanonicalActions > * {
     flex: 1 1 100%;
+  }
+
+  .esgIncidentReview dl {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
   }
 }

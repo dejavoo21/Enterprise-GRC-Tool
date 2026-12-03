@@ -8,6 +8,7 @@ import type {
   EsgEvidenceRecord,
   EsgFrameworkRecord,
   EsgIncidentRecord,
+  EsgIncidentTransitionEvent,
   EsgKpiRecord,
   EsgMaturityModel,
   EsgReportRecord,
@@ -27,7 +28,8 @@ import { normalizeEsgRiskIntake } from '../services/esgRiskRules.js';
 import { WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 import { normalizeEsgKpiIntake, normalizeEsgTargetIntake } from '../services/esgPerformanceRules.js';
 import { normalizeSupplierEsgIntake } from '../services/esgSupplierRules.js';
-import { normalizeEsgIncidentIntake } from '../services/esgIncidentRules.js';
+import { normalizeEsgIncidentIntake, normalizeEsgIncidentTransition } from '../services/esgIncidentRules.js';
+import { pool } from '../db.js';
 import { normalizeEsgReportSnapshot } from '../services/esgReportRules.js';
 
 type Row = Record<string, unknown>;
@@ -555,6 +557,57 @@ export async function createEsgIncident(workspaceId: string, input: Partial<EsgI
     ],
   );
   return mapIncident(result.rows[0] as Row);
+}
+
+export async function listEsgIncidentHistory(workspaceId: string, incidentId: string): Promise<EsgIncidentTransitionEvent[]> {
+  const result = await query(
+    `SELECT id,incident_id,previous_status,new_status,rationale,actor_user_id,created_at
+     FROM esg_incident_events WHERE workspace_id=$1 AND incident_id=$2 ORDER BY created_at DESC,id DESC`,
+    [workspaceId, incidentId],
+  );
+  return result.rows.map((row) => ({
+    id: String(row.id),
+    incidentId: String(row.incident_id),
+    previousStatus: row.previous_status as EsgIncidentRecord['status'],
+    newStatus: row.new_status as EsgIncidentRecord['status'],
+    rationale: String(row.rationale),
+    actorUserId: String(row.actor_user_id),
+    createdAt: toIso(row.created_at),
+  }));
+}
+
+export async function transitionEsgIncident(workspaceId: string, incidentId: string, input: {status?: unknown;rationale?: unknown}, actorUserId: string) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query(
+      'SELECT * FROM esg_incidents WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, incidentId],
+    );
+    const current = currentResult.rows[0] as Row | undefined;
+    if (!current) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const reviewed = normalizeEsgIncidentTransition(current.status as EsgIncidentRecord['status'], input.status, input.rationale);
+    const updated = await client.query(
+      'UPDATE esg_incidents SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *',
+      [workspaceId, incidentId, reviewed.status],
+    );
+    await client.query(
+      `INSERT INTO esg_incident_events
+       (id,workspace_id,incident_id,previous_status,new_status,rationale,actor_user_id)
+       VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [generateId('esgie'), workspaceId, incidentId, current.status, reviewed.status, reviewed.rationale, actorUserId],
+    );
+    await client.query('COMMIT');
+    return mapIncident(updated.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function listEsgAudits(workspaceId: string) {

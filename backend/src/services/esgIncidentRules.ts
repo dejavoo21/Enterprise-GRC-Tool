@@ -7,6 +7,12 @@ type IncidentIntake = Pick<EsgIncidentRecord, 'title' | 'incidentType' | 'severi
 const TYPES: EsgIncidentRecord['incidentType'][] = ['environmental', 'health_safety', 'human_rights', 'ethics', 'supplier', 'community', 'whistleblower'];
 const SEVERITIES: EsgIncidentRecord['severity'][] = ['low', 'medium', 'high', 'critical'];
 const DOMAINS: EsgIncidentRecord['linkedDomain'][] = ['risk', 'audit', 'compliance', 'activity_ledger'];
+const TRANSITIONS: Record<EsgIncidentRecord['status'], readonly EsgIncidentRecord['status'][]> = {
+  open: ['investigating'],
+  investigating: ['remediating'],
+  remediating: ['closed'],
+  closed: [],
+};
 
 function boundedText(value: unknown, label: string, min: number, max: number): string {
   if (typeof value !== 'string') throw new EsgIncidentValidationError(`${label} must be between ${min} and ${max} characters.`);
@@ -44,5 +50,16 @@ export function normalizeEsgIncidentIntake(input: Partial<EsgIncidentRecord>, no
     linkedDomain: input.linkedDomain as EsgIncidentRecord['linkedDomain'],
     summary: boundedText(input.summary, 'Summary', 10, 4000),
     occurredAt: occurredAt(input.occurredAt, now),
+  };
+}
+
+export function normalizeEsgIncidentTransition(current: EsgIncidentRecord['status'], next: unknown, rationale: unknown) {
+  if (!TRANSITIONS[current]) throw new EsgIncidentValidationError('The current ESG incident state is invalid.');
+  if (typeof next !== 'string' || !TRANSITIONS[current].includes(next as EsgIncidentRecord['status'])) {
+    throw new EsgIncidentValidationError(`ESG incident cannot move from ${current} to ${String(next || 'an empty state')}.`);
+  }
+  return {
+    status: next as EsgIncidentRecord['status'],
+    rationale: boundedText(rationale, 'Decision rationale', 10, 2000),
   };
 }

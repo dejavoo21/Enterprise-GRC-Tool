@@ -13,14 +13,19 @@ import {
   SummaryMetricStrip,
 } from '../components';
 import { EsgEntryModal, type EsgEntryKind } from '../components/EsgEntryModal';
+import { Modal } from '../components/Modal';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
+  fetchEsgIncidentHistory,
   fetchEsgState,
   generateEsgReport,
+  transitionEsgIncidentRecord,
 } from '../lib/api';
 import { theme } from '../theme';
 import type {
   EsgReportType,
+  EsgIncidentRecord,
+  EsgIncidentTransitionEvent,
   EsgState,
   EsgStatus,
   EsgTrend,
@@ -62,6 +67,12 @@ function percent(value: number) {
   return `${Math.round(value)}%`;
 }
 
+const nextIncidentStatus: Partial<Record<EsgIncidentRecord['status'], EsgIncidentRecord['status']>> = {
+  open: 'investigating',
+  investigating: 'remediating',
+  remediating: 'closed',
+};
+
 export function EsgManagement() {
   const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
@@ -76,9 +87,15 @@ export function EsgManagement() {
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [entryKind, setEntryKind] = useState<EsgEntryKind | null>(null);
+  const [incidentReview, setIncidentReview] = useState<EsgIncidentRecord | null>(null);
+  const [incidentRationale, setIncidentRationale] = useState('');
+  const [incidentAcknowledged, setIncidentAcknowledged] = useState(false);
+  const [incidentHistory, setIncidentHistory] = useState<EsgIncidentTransitionEvent[]>([]);
+  const [incidentHistoryState, setIncidentHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [feedback, setFeedback] = useState('');
   const stateRequestSequence = useRef(0);
   const actionSequence = useRef(0);
+  const incidentHistorySequence = useRef(0);
   const actionLock = useRef(false);
   const currentWorkspaceIdRef = useRef(activeWorkspaceId);
   const pageRef = useRef<HTMLDivElement|null>(null);
@@ -111,6 +128,12 @@ export function EsgManagement() {
     setError(null);
     setFeedback('');
     setEntryKind(null);
+    setIncidentReview(null);
+    setIncidentRationale('');
+    setIncidentAcknowledged(false);
+    setIncidentHistory([]);
+    setIncidentHistoryState('idle');
+    incidentHistorySequence.current++;
     setWorking(null);
     setLoading(true);
     actionSequence.current++;
@@ -165,6 +188,46 @@ export function EsgManagement() {
 
   const generateReport = async (reportType: EsgReportType) => {
     await generateEsgReport(reportType);
+  };
+
+  const closeIncidentReview = () => {
+    if (working) return;
+    setIncidentReview(null);
+    setIncidentRationale('');
+    setIncidentAcknowledged(false);
+    setIncidentHistory([]);
+    setIncidentHistoryState('idle');
+    incidentHistorySequence.current++;
+  };
+
+  const openIncidentReview = (incident: EsgIncidentRecord) => {
+    const sequence = ++incidentHistorySequence.current;
+    const requestedWorkspaceId = currentWorkspaceIdRef.current;
+    setIncidentReview(incident);
+    setIncidentRationale('');
+    setIncidentAcknowledged(false);
+    setIncidentHistory([]);
+    setIncidentHistoryState('loading');
+    void fetchEsgIncidentHistory(incident.id).then((events) => {
+      if (sequence !== incidentHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setIncidentHistory(events);
+      setIncidentHistoryState('ready');
+    }).catch(() => {
+      if (sequence !== incidentHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setIncidentHistoryState('error');
+    });
+  };
+
+  const submitIncidentTransition = async () => {
+    const incident = incidentReview;
+    const next = incident ? nextIncidentStatus[incident.status] : undefined;
+    const rationale = incidentRationale.trim();
+    if (!incident || !next || !incidentAcknowledged || rationale.length < 10) return;
+    await handleAction(`incident-${incident.id}`, async () => {
+      await transitionEsgIncidentRecord(incident.id, next, rationale);
+      if (incident.id === incidentReview?.id) closeIncidentReview();
+      setFeedback(`Incident moved to ${next.replace(/_/g, ' ')}.`);
+    });
   };
 
   const requestedCollections: Record<string, Array<{id:string}>> = {
@@ -597,6 +660,18 @@ export function EsgManagement() {
                     </div>
                   </div>
                   <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{incident.summary}</div>
+                  {nextIncidentStatus[incident.status] ? (
+                    <div className="esgIncidentActions">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={Boolean(working)}
+                        onClick={() => openIncidentReview(incident)}
+                      >
+                        Review {nextIncidentStatus[incident.status]!.replace(/_/g, ' ')}
+                      </Button>
+                    </div>
+                  ) : null}
                 </Card>
               ))}
               {stateData.audits.map((audit) => (
@@ -685,6 +760,61 @@ export function EsgManagement() {
         />
       )}
       <EsgEntryModal key={`${activeWorkspaceId}-${entryKind || 'closed'}`} kind={entryKind} onClose={() => setEntryKind(null)} onSaved={handleEntrySaved} />
+      <Modal
+        isOpen={Boolean(incidentReview)}
+        onClose={closeIncidentReview}
+        title="Review ESG incident lifecycle change"
+        footer={(
+          <>
+            <Button variant="outline" disabled={Boolean(working)} onClick={closeIncidentReview}>Cancel</Button>
+            <Button
+              disabled={Boolean(working) || !incidentAcknowledged || incidentRationale.trim().length < 10}
+              onClick={() => void submitIncidentTransition()}
+            >
+              {working ? 'Saving...' : `Confirm ${incidentReview ? nextIncidentStatus[incidentReview.status]?.replace(/_/g, ' ') : ''}`}
+            </Button>
+          </>
+        )}
+      >
+        {incidentReview ? (
+          <div className="esgIncidentReview">
+            <p>Confirm the exact incident and forward-only lifecycle change before saving.</p>
+            <dl>
+              <dt>Incident</dt><dd>{incidentReview.title}</dd>
+              <dt>Current status</dt><dd>{incidentReview.status}</dd>
+              <dt>Proposed status</dt><dd>{nextIncidentStatus[incidentReview.status]?.replace(/_/g, ' ')}</dd>
+            </dl>
+            <label htmlFor="esg-incident-rationale">Decision rationale</label>
+            <textarea
+              id="esg-incident-rationale"
+              value={incidentRationale}
+              minLength={10}
+              maxLength={2000}
+              required
+              disabled={Boolean(working)}
+              onChange={(event) => setIncidentRationale(event.target.value)}
+              placeholder="Describe the reviewed investigation or remediation outcome."
+            />
+            <label className="esgIncidentAcknowledge">
+              <input type="checkbox" checked={incidentAcknowledged} disabled={Boolean(working)} onChange={(event) => setIncidentAcknowledged(event.target.checked)} />
+              I reviewed the incident, current state and proposed lifecycle change.
+            </label>
+            <section className="esgIncidentHistory" aria-live="polite">
+              <h3>Lifecycle history</h3>
+              {incidentHistoryState === 'loading' ? <p>Loading recorded transitions...</p> : null}
+              {incidentHistoryState === 'error' ? <p>Lifecycle history is temporarily unavailable. No transition history is inferred.</p> : null}
+              {incidentHistoryState === 'ready' && incidentHistory.length === 0 ? <p>No lifecycle transition has been recorded yet.</p> : null}
+              {incidentHistory.map((event) => (
+                <article key={event.id}>
+                  <strong>{event.previousStatus} to {event.newStatus}</strong>
+                  <span>{formatDate(event.createdAt)}</span>
+                  <p>{event.rationale}</p>
+                </article>
+              ))}
+            </section>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }
