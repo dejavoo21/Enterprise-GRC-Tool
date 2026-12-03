@@ -39,6 +39,10 @@ test('classification migration is additive and the UI rejects discovery claims',
   assert.match(selector, /Evidence metadata does not prove that a binary attachment is stored/);
   assert.match(selector, /type="checkbox" checked=\{value\[field\]\.includes\(item\.id\)\}/);
   assert.match(selector, /sequence !== requestSequence\.current \|\| workspaceId !== currentWorkspace\.id/);
+  assert.match(selector, /const resultLimit = 20/);
+  assert.match(selector, /Search privacy relationships/);
+  assert.match(selector, /Search to find \$\{options\[field\]\.length\} available records/);
+  assert.match(selector, /matches\.slice\(0, Math\.max\(resultLimit - selected\.length, 0\)\)/);
   assert.doesNotMatch(modal, /Existing IDs, comma-separated/);
   assert.doesNotMatch(intake, /Linked (policy|control|evidence) IDs/);
   assert.match(intake, /linkedPolicyIds: \[\] as string\[\]/);
