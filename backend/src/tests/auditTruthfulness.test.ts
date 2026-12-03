@@ -186,3 +186,16 @@ test('legacy readiness endpoints use canonical workspace readiness records', () 
   assert.match(service, /auditRepo\.listReadinessItems\(workspaceId/);
   assert.doesNotMatch(service, /findings\.slice|index % Math\.max|area\?\.id \|\| 'general'/);
 });
+
+test('audit reporting advertises only implemented views without inferred approval', () => {
+  const repository = read('src/repositories/auditManagementRepo.ts');
+  const routes = read('src/routes/audit-readiness.ts');
+  const page = read('../frontend/src/pages/AuditReadiness.tsx');
+
+  assert.match(routes, /executive-summary.*findings.*corrective-actions.*framework-readiness/s);
+  assert.match(repository, /availableReports: \['Executive Summary', 'Finding Register', 'Corrective Action Report', 'Framework Readiness'\]/);
+  assert.match(repository, /boardPackStatus: 'Not assessed'/);
+  assert.match(repository, /certificationStatus: 'Not assessed'/);
+  assert.doesNotMatch(repository, /'Board Audit Pack'|'Certification Report'|'Supplier Audit Report'/);
+  assert.match(page, /do not prove board approval, certification, distribution, or a saved report snapshot/);
+});

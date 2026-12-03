@@ -857,9 +857,9 @@ export async function getAuditManagementState(workspaceId: string): Promise<Audi
     findingsInDraft: findings.filter((item) => item.status === 'open' || item.status === 'in_progress').length,
   };
   const reporting: AuditReportingSummary = {
-    availableReports: ['Audit Report', 'Executive Summary', 'Board Audit Pack', 'Finding Register', 'Remediation Report', 'Audit Readiness Report', 'Certification Report', 'Supplier Audit Report'],
-    boardPackStatus: summary.overdueFindings > 0 ? 'Attention required' : 'Board pack ready',
-    certificationStatus: summary.auditReadiness >= 75 ? 'On track' : 'Remediation in progress',
+    availableReports: ['Executive Summary', 'Finding Register', 'Corrective Action Report', 'Framework Readiness'],
+    boardPackStatus: 'Not assessed',
+    certificationStatus: 'Not assessed',
   };
 
   return {

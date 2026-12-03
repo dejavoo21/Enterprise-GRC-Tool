@@ -550,9 +550,10 @@ export function AuditReadiness() {
             <Card style={{ padding: theme.spacing[4] }}>
               <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Audit Reporting</div>
               <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[2], fontSize: theme.typography.sizes.sm }}>
-                <div>{state.reporting.availableReports.slice(0, 4).join(' · ')}</div>
+                <div>Available views: {state.reporting.availableReports.join(' · ')}</div>
                 <div>Board pack: {state.reporting.boardPackStatus}</div>
                 <div>Certification: {state.reporting.certificationStatus}</div>
+                <div style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>These views do not prove board approval, certification, distribution, or a saved report snapshot.</div>
               </div>
             </Card>
           </div>
