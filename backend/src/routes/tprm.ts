@@ -538,10 +538,14 @@ router.post('/questions/:questionId/response', requirePermission('Vendors', 'edi
     }));
     res.json({ data: response, error: null });
   } catch (error) {
-    res.status(500).json({
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const validationError = code === 'VALIDATION_ERROR';
+    const invalidRelationship = code === 'INVALID_RELATIONSHIP';
+    const conflict = ['QUESTIONNAIRE_NOT_OPEN', 'TEMPLATE_RESPONSE_PROHIBITED', 'STALE_STATE'].includes(code);
+    res.status(validationError || invalidRelationship ? 400 : conflict ? 409 : 500).json({
       data: null,
       error: {
-        code: 'SAVE_RESPONSE_ERROR',
+        code: validationError ? 'VALIDATION_ERROR' : invalidRelationship ? 'INVALID_RELATIONSHIP' : conflict ? code : 'SAVE_RESPONSE_ERROR',
         message: error instanceof Error ? error.message : 'Failed to save response',
       },
     });

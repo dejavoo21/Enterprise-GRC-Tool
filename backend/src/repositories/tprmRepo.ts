@@ -18,7 +18,7 @@ import {
 } from '../types/models';
 import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateSubprocessorRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
+import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateQuestionnaireResponseInput, validateSubprocessorRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -602,6 +602,14 @@ export async function upsertResponse(
   workspaceId: string,
   input: CreateVendorQuestionnaireResponseInput
 ): Promise<VendorQuestionnaireResponse> {
+  const validation = validateQuestionnaireResponseInput(input as unknown as Record<string, unknown>);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  input = {
+    ...input,
+    questionId: input.questionId.trim(),
+    responseText: input.responseText?.trim(),
+    fileUrl: input.fileUrl?.trim(),
+  };
   const target = await query<Record<string, unknown>>(
     `SELECT questionnaire.status, questionnaire.is_template
      FROM vendor_questionnaire_questions question
@@ -609,7 +617,7 @@ export async function upsertResponse(
      WHERE question.id = $1 AND questionnaire.workspace_id = $2`,
     [input.questionId, workspaceId],
   );
-  if (!target.rows[0]) throw new Error('Question is unavailable in this workspace');
+  if (!target.rows[0]) throw Object.assign(new Error('Question is unavailable in this workspace'), { code: 'INVALID_RELATIONSHIP' });
   assertQuestionnaireResponseAllowed(target.rows[0].status as SupplierQuestionnaireStatus, Boolean(target.rows[0].is_template));
   const id = uuidv4();
   const result = await query<Record<string, unknown>>(
@@ -638,7 +646,7 @@ export async function upsertResponse(
       workspaceId,
     ]
   );
-  if (!result.rows[0]) throw new Error('Question is unavailable in this workspace');
+  if (!result.rows[0]) throw Object.assign(new Error('Questionnaire state changed before the response was saved.'), { code: 'STALE_STATE' });
   await query(
     `UPDATE vendor_questionnaires questionnaire SET
        completion_percentage = CASE WHEN totals.total = 0 THEN 0 ELSE ROUND(totals.responded * 100.0 / totals.total)::int END,

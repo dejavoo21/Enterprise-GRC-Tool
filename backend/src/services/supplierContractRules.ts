@@ -268,6 +268,33 @@ export function validateQuestionnaireQuestionInput(input: Record<string, unknown
   return null;
 }
 
+export function validateQuestionnaireResponseInput(input: Record<string, unknown>) {
+  if (typeof input.questionId !== 'string' || !input.questionId.trim() || input.questionId.trim().length > 200) return 'Question reference is required.';
+  if (input.responseText !== undefined && input.responseText !== null && typeof input.responseText !== 'string') return 'Response text must be text.';
+  if (typeof input.responseText === 'string' && input.responseText.trim().length > 10_000) return 'Questionnaire responses must be 10000 characters or fewer.';
+  if (input.responseValue !== undefined && input.responseValue !== null) {
+    const value = input.responseValue;
+    if (typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return 'Structured response must be an object.';
+    try {
+      if (JSON.stringify(value).length > 50_000) return 'Structured response must be 50000 characters or fewer.';
+    } catch {
+      return 'Structured response must be valid JSON.';
+    }
+  }
+  if (input.fileUrl !== undefined && input.fileUrl !== null && input.fileUrl !== '') {
+    if (typeof input.fileUrl !== 'string' || input.fileUrl.trim().length > 2000) return 'Attachment reference must be a valid HTTP(S) location.';
+    try {
+      const url = new URL(input.fileUrl.trim());
+      if (!['http:', 'https:'].includes(url.protocol)) return 'Attachment reference must be a valid HTTP(S) location.';
+    } catch {
+      return 'Attachment reference must be a valid HTTP(S) location.';
+    }
+  }
+  const hasText = typeof input.responseText === 'string' && Boolean(input.responseText.trim());
+  if (!hasText && input.responseValue == null && !input.fileUrl) return 'A questionnaire response is required.';
+  return null;
+}
+
 function assertTransition<T extends string>(current: T, next: T, transitions: Record<T, readonly T[]>, label: string) {
   if (current === next) return;
   if (!transitions[current]?.includes(next)) {

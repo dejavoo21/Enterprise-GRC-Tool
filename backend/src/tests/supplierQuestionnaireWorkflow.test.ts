@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput } from '../services/supplierContractRules.js';
+import { assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateQuestionnaireResponseInput } from '../services/supplierContractRules.js';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -44,6 +44,16 @@ test('question authoring requires typed bounded scoring input', () => {
   assert.match(validateQuestionnaireQuestionInput({ ...valid, questionType: 'multiple_choice', options: ['Yes', ' Yes '] }) || '', /at least two distinct/);
 });
 
+test('questionnaire responses are validated at the persistence boundary', () => {
+  const valid = { questionId: 'question-a', responseText: ' Implemented ', responseValue: { maturity: 3 }, fileUrl: 'https://example.test/evidence' };
+  assert.equal(validateQuestionnaireResponseInput(valid), null);
+  assert.equal(validateQuestionnaireResponseInput({ questionId: 'question-a', responseValue: {} }), null);
+  assert.match(validateQuestionnaireResponseInput({ questionId: 'question-a' }) || '', /response is required/);
+  assert.match(validateQuestionnaireResponseInput({ ...valid, responseText: 'x'.repeat(10_001) }) || '', /10000 characters/);
+  assert.match(validateQuestionnaireResponseInput({ ...valid, responseValue: [] }) || '', /must be an object/);
+  assert.match(validateQuestionnaireResponseInput({ ...valid, fileUrl: 'file:///evidence.pdf' }) || '', /HTTP\(S\)/);
+});
+
 test('questionnaire routes enforce permissions, workspace scope and audited lifecycle', () => {
   const routes = read('src/routes/tprm.ts');
   const repo = read('src/repositories/tprmRepo.ts');
@@ -55,12 +65,19 @@ test('questionnaire routes enforce permissions, workspace scope and audited life
   assert.match(repo, /vendors WHERE id = \$3 AND workspace_id = \$2 AND archived_at IS NULL/);
   assert.match(repo, /validateQuestionnaireRecordInput/);
   assert.match(repo, /validateQuestionnaireQuestionInput/);
+  assert.match(repo, /validateQuestionnaireResponseInput/);
   assert.match(repo, /status = 'draft'/);
   assert.doesNotMatch(repo.slice(repo.indexOf('const fieldMap', repo.indexOf('export async function updateQuestionnaire')), repo.indexOf('if (fields.length', repo.indexOf('export async function updateQuestionnaire'))), /status:|completionPercentage|reviewedBy/);
   assert.match(repo, /questionnaire\.workspace_id = \$1 AND questionnaire\.id = \$2/);
   assert.match(routes, /CREATE_QUESTIONNAIRE_ERROR/);
   assert.match(routes, /CREATE_QUESTION_ERROR/);
   assert.match(routes, /invalidRelationship \|\| validationError \? 400 : 500/);
+  const responseRepository = repo.slice(repo.indexOf('export async function upsertResponse'), repo.indexOf('function rowToSubprocessor'));
+  assert.ok(responseRepository.indexOf('validateQuestionnaireResponseInput') < responseRepository.indexOf('const target = await query'));
+  assert.match(responseRepository, /code: 'INVALID_RELATIONSHIP'/);
+  assert.match(responseRepository, /code: 'STALE_STATE'/);
+  const responseRoute = routes.slice(routes.indexOf("router.post('/questions/:questionId/response'"), routes.indexOf("router.get('/subprocessors'"));
+  assert.match(responseRoute, /conflict \? 409 : 500/);
 });
 
 test('questionnaire destination renders a real selection-led workflow', () => {
