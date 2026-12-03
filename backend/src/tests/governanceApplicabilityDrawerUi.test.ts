@@ -46,7 +46,7 @@ test('governance entry and import workflows lock reviewed payloads during persis
   const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceApplicability.tsx'), 'utf8');
 
   assert.match(page, /const entryActionLock=useRef\(false\)/);
-  assert.equal((page.match(/if\(entryActionLock\.current\)return/g) ?? []).length, 2);
+  assert.equal((page.match(/if\(entryActionLock\.current\)return/g) ?? []).length, 3);
   assert.equal((page.match(/entryActionLock\.current=true/g) ?? []).length, 2);
   assert.equal((page.match(/entryActionLock\.current=false/g) ?? []).length, 3);
   assert.match(page, /const controlId=raciControlId;const payload=\{controlId,/);

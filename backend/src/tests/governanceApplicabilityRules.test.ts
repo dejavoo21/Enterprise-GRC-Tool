@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateGovernanceScope, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft } from '../services/governanceApplicabilityRules.js';
+import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateGovernanceScope, validateImportRows, validateRaciAssignment, validateSoaControl, validateSoaDraft, validateSoaVersionJustification } from '../services/governanceApplicabilityRules.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -43,6 +43,11 @@ describe('governance applicability rules', () => {
     assert.match(validateGovernanceLifecycleReason('short') || '', /at least 10/);
     assert.match(validateGovernanceLifecycleReason('x'.repeat(1001)) || '', /1000/);
     assert.equal(validateGovernanceLifecycleReason('Reviewed against the current control ownership record.'), null);
+  });
+  it('requires a bounded substantive SoA version justification', () => {
+    assert.match(validateSoaVersionJustification('short') || '', /at least 10/);
+    assert.match(validateSoaVersionJustification('x'.repeat(2001)) || '', /2000/);
+    assert.equal(validateSoaVersionJustification(' Updated after the annual applicability review. '), null);
   });
   it('redacts confidential internal SoA fields from public exports', () => {
     assert.deepEqual(redactSoaControl({ control_id: 'A.5.1', implementation_description: 'secret', evidence_ids: ['E-1'], risk_ids: ['R-1'], justification: 'Included' }), { control_id: 'A.5.1', justification: 'Included' });

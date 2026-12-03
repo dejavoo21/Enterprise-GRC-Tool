@@ -70,6 +70,13 @@ export function validateGovernanceLifecycleReason(reason: unknown) {
   return null;
 }
 
+export function validateSoaVersionJustification(reason: unknown) {
+  const value = typeof reason === 'string' ? reason.trim() : '';
+  if (value.length < 10) return 'A substantive version justification of at least 10 characters is required.';
+  if (value.length > 2000) return 'Version justification must be 2000 characters or fewer.';
+  return null;
+}
+
 export function assertIndependentApproval(createdBy: string, actor: string) {
   if (createdBy.trim().toLowerCase() === actor.trim().toLowerCase()) throw new Error('Independent approval is required; the author cannot approve this record.');
 }
