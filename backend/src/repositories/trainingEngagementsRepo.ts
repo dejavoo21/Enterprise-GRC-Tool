@@ -1,6 +1,7 @@
 import { TrainingEngagement, CreateTrainingEngagementInput, EngagementStatus } from '../types/models';
 import { pool, query } from '../db';
 import { canTransitionTrainingEngagement, type TrainingEngagementStatus } from '../lib/trainingAssignmentLifecycle';
+import type { PoolClient } from 'pg';
 
 export interface EngagementFilter {
   status?: EngagementStatus;
@@ -75,10 +76,12 @@ export async function getTrainingEngagementById(workspaceId: string, id: string)
 }
 
 export async function createTrainingEngagement(workspaceId: string, input: CreateTrainingEngagementInput): Promise<TrainingEngagement> {
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
     const id = `ENG-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
 
-    const result = await query<any>(
+    const result = await client.query<any>(
       `INSERT INTO training_engagements (
         id, workspace_id, title, client_name, engagement_type, status,
         pricing_model_id, estimated_users, start_date, end_date, primary_contact, proposal_url, sow_url
@@ -101,17 +104,19 @@ export async function createTrainingEngagement(workspaceId: string, input: Creat
       ]
     );
 
-    // Set frameworks if provided
-    if (input.frameworkCodes && input.frameworkCodes.length > 0) {
-      await setEngagementFrameworks(id, input.frameworkCodes);
-    }
+    const frameworkCodes = normalizeFrameworkCodes(input.frameworkCodes ?? []);
+    await replaceEngagementFrameworks(client, workspaceId, id, frameworkCodes);
+    await client.query('COMMIT');
 
     const engagement = rowToEngagement(result.rows[0]);
-    engagement.frameworkCodes = input.frameworkCodes || [];
+    engagement.frameworkCodes = frameworkCodes;
     return engagement;
   } catch (error) {
+    await client.query('ROLLBACK');
     console.error('Error creating training engagement:', error);
     throw error;
+  } finally {
+    client.release();
   }
 }
 
@@ -251,11 +256,58 @@ export async function deleteTrainingEngagement(workspaceId: string, id: string):
 // Engagement-Framework Relationship Functions
 // ============================================
 
-export async function getEngagementFrameworks(engagementId: string): Promise<string[]> {
+function normalizeFrameworkCodes(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new Error('Framework codes must be an array.');
+  if (value.length > 50) throw new Error('No more than 50 frameworks may be linked.');
+  const codes = value.map((item) => {
+    if (typeof item !== 'string') throw new Error('Every framework code must be text.');
+    const code = item.trim();
+    if (!code || code.length > 100) throw new Error('Framework codes must contain 1 to 100 characters.');
+    return code;
+  });
+  if (new Set(codes).size !== codes.length) throw new Error('Framework codes must be unique.');
+  return codes;
+}
+
+async function replaceEngagementFrameworks(
+  client: PoolClient,
+  workspaceId: string,
+  engagementId: string,
+  frameworkCodes: string[],
+): Promise<void> {
+  const engagement = await client.query(
+    'SELECT id FROM training_engagements WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+    [workspaceId, engagementId],
+  );
+  if (!engagement.rowCount) throw new Error('Training engagement is unavailable in this workspace.');
+
+  if (frameworkCodes.length) {
+    const frameworks = await client.query<{ code: string }>(
+      'SELECT code FROM frameworks WHERE code=ANY($1::text[])',
+      [frameworkCodes],
+    );
+    if (frameworks.rows.length !== frameworkCodes.length) {
+      throw new Error('One or more frameworks are unavailable.');
+    }
+  }
+
+  await client.query('DELETE FROM training_engagement_frameworks WHERE engagement_id=$1', [engagementId]);
+  if (!frameworkCodes.length) return;
+  const ids = frameworkCodes.map(() => `TEF-${Math.random().toString(36).slice(2, 11).toUpperCase()}`);
+  await client.query(
+    `INSERT INTO training_engagement_frameworks (id,engagement_id,framework_code)
+     SELECT link_id,$2,framework_code FROM UNNEST($1::text[],$3::text[]) AS links(link_id,framework_code)`,
+    [ids, engagementId, frameworkCodes],
+  );
+}
+
+export async function getEngagementFrameworks(workspaceId: string, engagementId: string): Promise<string[]> {
   try {
     const result = await query<{ framework_code: string }>(
-      'SELECT framework_code FROM training_engagement_frameworks WHERE engagement_id = $1 ORDER BY framework_code',
-      [engagementId]
+      `SELECT tef.framework_code FROM training_engagement_frameworks tef
+       JOIN training_engagements te ON te.id=tef.engagement_id AND te.workspace_id=$1
+       WHERE tef.engagement_id=$2 ORDER BY tef.framework_code`,
+      [workspaceId, engagementId]
     );
     return result.rows.map(row => row.framework_code);
   } catch (error) {
@@ -265,63 +317,71 @@ export async function getEngagementFrameworks(engagementId: string): Promise<str
 }
 
 export async function setEngagementFrameworks(
+  workspaceId: string,
   engagementId: string,
-  frameworkCodes: string[]
+  frameworkCodes: unknown
 ): Promise<void> {
+  const codes = normalizeFrameworkCodes(frameworkCodes);
+  const client = await pool.connect();
   try {
-    // First, delete existing mappings
-    await query(
-      'DELETE FROM training_engagement_frameworks WHERE engagement_id = $1',
-      [engagementId]
-    );
-
-    // Insert new mappings
-    if (frameworkCodes.length > 0) {
-      const values = frameworkCodes.map((code, idx) => {
-        const id = `TEF-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
-        return `('${id}', $1, $${idx + 2})`;
-      }).join(', ');
-
-      await query(
-        `INSERT INTO training_engagement_frameworks (id, engagement_id, framework_code) VALUES ${values}`,
-        [engagementId, ...frameworkCodes]
-      );
-    }
+    await client.query('BEGIN');
+    await replaceEngagementFrameworks(client, workspaceId, engagementId, codes);
+    await client.query('COMMIT');
   } catch (error) {
+    await client.query('ROLLBACK');
     console.error('Error setting engagement frameworks:', error);
     throw error;
+  } finally {
+    client.release();
   }
 }
 
 export async function addFrameworkToEngagement(
+  workspaceId: string,
   engagementId: string,
   frameworkCode: string
 ): Promise<void> {
-  try {
-    const id = `TEF-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
-    await query(
-      `INSERT INTO training_engagement_frameworks (id, engagement_id, framework_code)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (engagement_id, framework_code) DO NOTHING`,
-      [id, engagementId, frameworkCode]
-    );
-  } catch (error) {
-    console.error('Error adding framework to engagement:', error);
-    throw error;
-  }
+  const code = normalizeFrameworkCodes([frameworkCode])[0];
+  await mutateEngagementFramework(workspaceId, engagementId, code, true);
 }
 
 export async function removeFrameworkFromEngagement(
+  workspaceId: string,
   engagementId: string,
   frameworkCode: string
 ): Promise<void> {
+  const code = normalizeFrameworkCodes([frameworkCode])[0];
+  await mutateEngagementFramework(workspaceId, engagementId, code, false);
+}
+
+async function mutateEngagementFramework(
+  workspaceId: string,
+  engagementId: string,
+  frameworkCode: string,
+  add: boolean,
+): Promise<void> {
+  const client = await pool.connect();
   try {
-    await query(
-      'DELETE FROM training_engagement_frameworks WHERE engagement_id = $1 AND framework_code = $2',
-      [engagementId, frameworkCode]
+    await client.query('BEGIN');
+    const parent = await client.query(
+      'SELECT id FROM training_engagements WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, engagementId],
     );
+    if (!parent.rowCount) throw new Error('Training engagement is unavailable in this workspace.');
+    const current = await client.query<{ framework_code: string }>(
+      'SELECT framework_code FROM training_engagement_frameworks WHERE engagement_id=$1 ORDER BY framework_code',
+      [engagementId],
+    );
+    const existing = current.rows.map((row) => row.framework_code);
+    const next = add
+      ? [...new Set([...existing, frameworkCode])]
+      : existing.filter((item) => item !== frameworkCode);
+    await replaceEngagementFrameworks(client, workspaceId, engagementId, next);
+    await client.query('COMMIT');
   } catch (error) {
-    console.error('Error removing framework from engagement:', error);
+    await client.query('ROLLBACK');
     throw error;
+  } finally {
+    client.release();
   }
 }

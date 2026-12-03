@@ -336,7 +336,7 @@ router.get('/:id/frameworks', requirePermission('Training', 'view'), async (req,
       return res.status(404).json(response);
     }
 
-    const frameworks = await trainingEngagementsRepo.getEngagementFrameworks(id);
+    const frameworks = await trainingEngagementsRepo.getEngagementFrameworks(workspaceId, id);
 
     const response: ApiResponse<string[]> = {
       data: frameworks,
@@ -387,8 +387,8 @@ router.put('/:id/frameworks', requirePermission('Training', 'edit'), async (req,
       return res.status(400).json(response);
     }
 
-    await trainingEngagementsRepo.setEngagementFrameworks(id, frameworkCodes);
-    const updatedFrameworks = await trainingEngagementsRepo.getEngagementFrameworks(id);
+    await trainingEngagementsRepo.setEngagementFrameworks(workspaceId, id, frameworkCodes);
+    const updatedFrameworks = await trainingEngagementsRepo.getEngagementFrameworks(workspaceId, id);
 
     const response: ApiResponse<string[]> = {
       data: updatedFrameworks,
