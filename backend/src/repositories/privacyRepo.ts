@@ -1,5 +1,6 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
+import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
 import { validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
@@ -780,11 +781,12 @@ export async function upsertPrivacyComplianceProgram(workspaceId: string, input:
   return mapCompliance(result.rows[0] as Row);
 }
 export async function createPrivacyAuditRecord(workspaceId: string, input: Partial<PrivacyAuditRecord>) {
+  const reviewed = normalizePrivacyAuditIntake(input);
   const result = await query(
     `INSERT INTO privacy_audits
      (id, workspace_id, audit_name, audit_type, status, findings_count, recommendations_count, owner, due_date)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-    [generateId('paudit'), workspaceId, input.auditName, input.auditType || 'privacy', input.status || 'planned', input.findingsCount || 0, input.recommendationsCount || 0, input.owner || '', input.dueDate || new Date().toISOString()],
+    [generateId('paudit'), workspaceId, reviewed.auditName, reviewed.auditType, reviewed.status, reviewed.findingsCount, reviewed.recommendationsCount, reviewed.owner, reviewed.dueDate],
   );
   return mapAudit(result.rows[0] as Row);
 }

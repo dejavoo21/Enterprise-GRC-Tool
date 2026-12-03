@@ -272,11 +272,13 @@ test('data protection report and assistant reject stale workspace responses', ()
 });
 
 test('privacy audit intake creates a plan without fabricated results', () => {
+  const repository = read('src/repositories/privacyRepo.ts');
   const routes = read('src/routes/privacy.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   const modal = read('../frontend/src/components/PrivacyRegisterModal.tsx');
   assert.match(routes, /router\.post\('\/audits', requirePermission\('Audits', 'create'\)/);
   assert.match(routes, /New privacy audits must begin planned without findings or recommendations/);
+  assert.match(repository, /normalizePrivacyAuditIntake\(input\)/);
   assert.match(page, /createPrivacyAuditEntry\(draft\)/);
   assert.match(page, /setRegisterEntry\('audit'\)/);
   assert.match(modal, /status: 'planned', findingsCount: 0, recommendationsCount: 0/);

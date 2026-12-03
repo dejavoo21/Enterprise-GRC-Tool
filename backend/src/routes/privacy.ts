@@ -29,6 +29,7 @@ import {
   withdrawConsentRecord,
 } from '../repositories/privacyRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
+import { PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
@@ -561,7 +562,8 @@ router.post('/audits', requirePermission('Audits', 'create'), async (req, res) =
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_AUDIT_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create privacy audit' } });
+    const validation = error instanceof PrivacyAuditValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_AUDIT_CREATE_FAILED', message: validation ? error.message : 'Failed to create privacy audit' } });
   }
 });
 
