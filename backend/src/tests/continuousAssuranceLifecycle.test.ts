@@ -272,8 +272,12 @@ test('risk assurance decisions persist through the governed risk lifecycle', asy
     read('backend/src/routes/risks.ts'),
     read('backend/src/index.ts'),
   ]);
-  assert.match(frontendService, /`\/api\/v1\/risks\/\$\{encodeURIComponent\(riskId\)\}`/);
-  assert.match(frontendService, /acceptanceRationale: rationale/);
+  assert.match(frontendService, /`\/api\/v1\/risks\/\$\{encodeURIComponent\(riskId\)\}\/accept`/);
+  assert.match(frontendService, /const endpoint = action === 'escalated' \? 'escalate' : 'transfer'/);
+  assert.match(frontendService, /`\/api\/v1\/risks\/\$\{encodeURIComponent\(riskId\)\}\/\$\{endpoint\}`/);
+  assert.match(frontendService, /body: JSON\.stringify\(\{ rationale \}\)/);
+  assert.match(frontendService, /body: JSON\.stringify\(\{ rationale, treatmentOwner, treatmentDueDate: input\.treatmentDueDate \}\)/);
+  assert.match(frontendService, /A rationale is required for this risk decision/);
   assert.match(frontendService, /Transfer owner and due date are required/);
   assert.doesNotMatch(frontendService, /Risk Treated' : action === 'escalated'/);
   const riskPage = await read('frontend/src/pages/Risks.tsx');
@@ -281,12 +285,16 @@ test('risk assurance decisions persist through the governed risk lifecycle', asy
   assert.match(riskPage, /const canAcceptRisk = \['assessed', 'open', 'under_review'\]\.includes\(selectedRisk\.status\)/);
   assert.match(riskPage, /const canTransferRisk = \['assessed', 'under_review'\]\.includes\(selectedRisk\.status\)/);
   assert.doesNotMatch(riskPage, /window\.(prompt|alert|confirm)/);
-  assert.match(riskPage, /A rationale is required for this governed decision/);
+  assert.match(riskPage, /minLength=\{10\} maxLength=\{1000\}/);
+  assert.match(riskPage, /This rationale is retained in Risk activity history/);
   assert.match(riskPage, /Transfer owner and due date are required/);
   assert.match(riskPage, /type="date"/);
   assert.match(riskPage, /role="alert"/);
   assert.match(riskRoute, /Invalid lifecycle transition from \$\{existingRisk\.status\} to \$\{updates\.status\}/);
-  assert.match(server, /app\.use\('\/api\/v1\/risks', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions\('Risks'\), risksRouter\)/);
+  assert.match(server, /app\.use\('\/api\/v1\/risks', requireAuth, requireAuthenticatedWorkspace, risksRouter\)/);
+  assert.match(riskRoute, /router\.post\('\/:id\/accept', requirePermission\('Risks', 'approve'\)/);
+  assert.match(riskRoute, /router\.post\('\/:id\/escalate', requirePermission\('Risks', 'edit'\)/);
+  assert.match(riskRoute, /router\.post\('\/:id\/transfer', requirePermission\('Risks', 'edit'\)/);
   assert.match(riskRoute, /action: isStatusChange \? 'status_change' : 'update'/);
 });
 
