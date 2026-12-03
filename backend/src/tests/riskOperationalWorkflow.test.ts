@@ -141,6 +141,9 @@ test('risk operations KPI navigation carries the reviewed scope into its destina
   assert.match(page, /statusGroup === 'active'/);
   assert.match(page, /Priority: Critical and High/);
   assert.match(page, /Status: Active actions/);
+  assert.match(page, /Historical periods are not connected/);
+  assert.doesNotMatch(page, /<option>Current quarter<\/option>/);
+  assert.doesNotMatch(page, /<option>Previous quarter<\/option>/);
   assert.match(page, /priority: intent\.priority \?\? null/);
   assert.match(page, /setSort\(intent\.sort \?\? 'source'\)/);
   assert.match(page, /setSelectedIssueId\(null\)/);
