@@ -1,0 +1,71 @@
+import type { ActivityLedgerEntry } from '../types/activityLedger';
+
+export interface ActivityTarget {
+  label: string;
+  path: string;
+  routeKey: string;
+  search?: string;
+}
+
+const aiLabels: Record<string, string> = {
+  ai_system: 'Open AI System',
+  ai_model: 'Open AI Model',
+  ai_assessment: 'Open AI Assessment',
+  ai_control: 'Open AI Control',
+  ai_incident: 'Open AI Incident',
+  ai_vendor: 'Open AI Provider',
+  ai_training_program: 'Open AI Training Program',
+  ai_framework_program: 'Open AI Compliance Program',
+  ai_report: 'Open AI Report',
+};
+
+const privacyLabels: Record<string, string> = {
+  privacy_data_inventory: 'Open Data Inventory Record',
+  privacy_ropa: 'Open Processing Activity',
+  privacy_dpia: 'Open DPIA',
+  privacy_risk: 'Open Privacy Risk',
+  privacy_consent: 'Open Consent Record',
+  privacy_dsar: 'Open DSAR',
+  privacy_breach: 'Open Privacy Breach',
+  privacy_retention: 'Open Retention Record',
+  privacy_transfer: 'Open Data Transfer',
+  privacy_third_party: 'Open Privacy Processor',
+  privacy_data_governance: 'Open Data Governance Record',
+  privacy_lineage: 'Open Data Lineage',
+  privacy_quality: 'Open Data Quality Record',
+  privacy_discovery: 'Open Discovery Record',
+  privacy_audit: 'Open Privacy Audit',
+  privacy_report: 'Open Privacy Report',
+};
+
+const target = (routeKey: string, label: string, search?: string): ActivityTarget => ({
+  routeKey,
+  label,
+  search,
+  path: `/${routeKey}${search ? `?${search}` : ''}`,
+});
+
+export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId' | 'targetType'>): ActivityTarget | null {
+  const id = entry.targetId ? encodeURIComponent(entry.targetId) : null;
+  if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') {
+    return target('incidents', entry.targetType === 'security_incident' ? 'Open Security Incident' : 'Open Security Vulnerability', id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
+  }
+  if (entry.targetType === 'soa_document') return target('soa', 'Open Statement of Applicability', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'control') return target('controls', 'Open Control', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'asset') return target('assets', 'Open Asset', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'evidence') return target('evidence', 'Open Evidence', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'risk') return target('risks', 'Open Risk', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'risk_library_template') return target('risk-library', 'Open Risk Library Template', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'risk_action') return target('issues', 'Open Risk Action', id ? `tab=tracker&record=${id}` : 'tab=tracker');
+  if (entry.targetType === 'risk_treatment_plan') return target('risks', 'Open Treatment Plan', id ? `tab=treatment-plans&plan=${id}` : 'tab=treatment-plans');
+  if (aiLabels[entry.targetType]) return target('ai-governance', aiLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
+  if (privacyLabels[entry.targetType]) return target('privacy-data-governance', privacyLabels[entry.targetType], id ? `recordType=${encodeURIComponent(entry.targetType)}&record=${id}` : undefined);
+  if (entry.targetType === 'governance_document') return target('governance-documents', 'Open Governance Document', id ? `source=${id}` : undefined);
+  if (entry.targetType === 'vendor') return target('vendors', 'Open Supplier', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'vendor_subprocessor') return target('tprm-subprocessors', 'Open Subprocessor', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'vendor_assessment') return target('tprm-assessments', 'Open Supplier Assessment', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'vendor_contract') return target('tprm-contracts', 'Open Supplier Contract', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'vendor_questionnaire') return target('tprm-questionnaires', 'Open Supplier Questionnaire', id ? `record=${id}` : undefined);
+  if (entry.targetType === 'vendor_incident') return target('tprm-incidents', 'Open Supplier Incident', id ? `incident=${id}` : undefined);
+  return null;
+}

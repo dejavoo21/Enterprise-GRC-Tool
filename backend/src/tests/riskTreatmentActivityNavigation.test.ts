@@ -8,10 +8,14 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8'
 test('activity surfaces preserve exact Treatment Plan targets', () => {
   const layout = read('../frontend/src/layouts/MainLayout.tsx');
   const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
-  assert.match(layout, /entry\.targetType === 'risk_treatment_plan'\) return 'risks'/);
-  assert.match(layout, /tab=treatment-plans&plan=/);
-  assert.match(ledger, /entry\.targetType === 'risk_treatment_plan' \? `\/risks/);
-  assert.match(ledger, /entry\.targetType === 'risk_treatment_plan' \? 'Open Treatment Plan'/);
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
+  const operations = read('../frontend/src/pages/RiskOperationalActivity.tsx');
+  assert.match(layout, /resolveActivityTarget\(entry\)/);
+  assert.match(ledger, /resolveActivityTarget\(selected\)/);
+  assert.match(resolver, /entry\.targetType === 'risk_treatment_plan'[\s\S]*tab=treatment-plans&plan=/);
+  assert.match(resolver, /'Open Treatment Plan'/);
+  assert.match(operations, /activityTarget\?<button/);
+  assert.match(resolver, /entry\.targetType === 'risk_treatment_plan'[\s\S]*target\('risks', 'Open Treatment Plan', id \? `tab=treatment-plans&plan=\$\{id\}`/);
 });
 
 test('Treatment Plan direct intent resolves only from loaded workspace plans', () => {

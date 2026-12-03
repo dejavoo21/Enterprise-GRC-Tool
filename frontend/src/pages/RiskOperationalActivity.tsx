@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { fetchActivityLedger } from '../lib/api';
+import { resolveActivityTarget } from '../lib/activityTarget';
 import type { ActivityLedgerEntry } from '../types/activityLedger';
 
 export function RiskOperationalActivity() {
@@ -22,5 +23,5 @@ function WorkspaceActivity({workspaceId}: {workspaceId:string}) {
     }).catch(()=>{if(current){setEntries([]);setLoading(false);}});
     return () => {current=false;};
   },[workspaceId]);
-  return <section className="roCard" aria-labelledby="ro-activity-title"><header className="roSplitHeader"><div><h2 id="ro-activity-title">Recent Operational Activity</h2><p>Recorded risk and issue activity in this workspace.</p></div><button type="button" className="roTextAction" onClick={()=>navigate('/activity-log')}>View activity ledger</button></header>{loading ? <p role="status">Loading activity...</p> : entries.length ? <div className="roActivityScroll" role="region" aria-label="Recent operational activity entries" tabIndex={0}><ul className="rdList">{entries.map(entry=><li key={entry.id}><strong>{entry.action.replaceAll('_',' ')}</strong><span>{entry.targetName || entry.targetId || 'Target not recorded'} · {entry.actorName}</span><small>{new Date(entry.timestamp).toLocaleString()} · {entry.outcome}</small></li>)}</ul></div> : <p>No recent operational activity is available from the ledger. No example events are shown.</p>}</section>;
+  return <section className="roCard" aria-labelledby="ro-activity-title"><header className="roSplitHeader"><div><h2 id="ro-activity-title">Recent Operational Activity</h2><p>Recorded risk and issue activity in this workspace.</p></div><button type="button" className="roTextAction" onClick={()=>navigate('/activity-log')}>View activity ledger</button></header>{loading ? <p role="status">Loading activity...</p> : entries.length ? <div className="roActivityScroll" role="region" aria-label="Recent operational activity entries" tabIndex={0}><ul className="rdList">{entries.map(entry=>{const activityTarget=resolveActivityTarget(entry);return <li key={entry.id}>{activityTarget?<button type="button" className="roActivityTarget" aria-label={`${activityTarget.label}: ${entry.targetName || entry.targetId || 'record'}`} onClick={()=>navigate(activityTarget.path)}><strong>{entry.action.replaceAll('_',' ')}</strong><span>{entry.targetName || entry.targetId || 'Target not recorded'} · {entry.actorName}</span></button>:<><strong>{entry.action.replaceAll('_',' ')}</strong><span>{entry.targetName || entry.targetId || 'Target not recorded'} · {entry.actorName}</span></>}<small>{new Date(entry.timestamp).toLocaleString()} · {entry.outcome}</small></li>;})}</ul></div> : <p>No recent operational activity is available from the ledger. No example events are shown.</p>}</section>;
 }

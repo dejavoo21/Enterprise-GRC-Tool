@@ -8,6 +8,7 @@ import {
   formatActivityAction,
   formatActivityTimestamp,
 } from '../lib/activityLedgerUtils';
+import { resolveActivityTarget } from '../lib/activityTarget';
 import { getWorkspaceOrganizationName } from '../lib/workspaceDisplay';
 import {
   getWorkspaceDefinitionForKey,
@@ -111,20 +112,8 @@ function isBusinessActivity(entry: ActivityLedgerEntry) {
 }
 
 function getActivityRouteKey(entry: ActivityLedgerEntry) {
-  if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') return 'incidents';
-  if (entry.targetType === 'soa_document') return 'soa';
-  if (entry.targetType === 'risk_library_template') return 'risk-library';
-  if (entry.targetType === 'risk_action') return 'issues';
-  if (entry.targetType === 'risk_treatment_plan') return 'risks';
-  if (entry.targetType === 'asset') return 'assets';
-  if (['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report'].includes(entry.targetType)) return 'ai-governance';
-  if (['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_report'].includes(entry.targetType)) return 'privacy-data-governance';
-  if (entry.targetType === 'vendor') return 'vendors';
-  if (entry.targetType === 'vendor_subprocessor') return 'tprm-subprocessors';
-  if (entry.targetType === 'vendor_assessment') return 'tprm-assessments';
-  if (entry.targetType === 'vendor_contract') return 'tprm-contracts';
-  if (entry.targetType === 'vendor_questionnaire') return 'tprm-questionnaires';
-  if (entry.targetType === 'vendor_incident') return 'tprm-incidents';
+  const exactTarget = resolveActivityTarget(entry);
+  if (exactTarget) return exactTarget.routeKey;
   switch (entry.category) {
     case 'risk':
       return 'risks';
@@ -157,16 +146,7 @@ function getActivityRouteKey(entry: ActivityLedgerEntry) {
 }
 
 function getActivitySearch(entry: ActivityLedgerEntry) {
-  if (!entry.targetId) return undefined;
-  if (entry.targetType === 'security_incident' || entry.targetType === 'security_vulnerability') return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
-  if (entry.targetType === 'risk_treatment_plan') return `tab=treatment-plans&plan=${encodeURIComponent(entry.targetId)}`;
-  if (entry.targetType === 'soa_document' || entry.targetType === 'control' || entry.targetType === 'asset' || entry.targetType === 'evidence' || entry.targetType === 'risk' || entry.targetType === 'risk_library_template' || entry.targetType === 'risk_action') return `record=${encodeURIComponent(entry.targetId)}`;
-  if (['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report'].includes(entry.targetType)) return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
-  if (['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_report'].includes(entry.targetType)) return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
-  if (entry.targetType === 'governance_document') return `source=${encodeURIComponent(entry.targetId)}`;
-  if (['vendor', 'vendor_subprocessor', 'vendor_assessment', 'vendor_contract', 'vendor_questionnaire'].includes(entry.targetType)) return `record=${encodeURIComponent(entry.targetId)}`;
-  if (entry.targetType === 'vendor_incident') return `incident=${encodeURIComponent(entry.targetId)}`;
-  return undefined;
+  return resolveActivityTarget(entry)?.search;
 }
 
 function getActivityFeedIcon(entry: ActivityLedgerEntry) {

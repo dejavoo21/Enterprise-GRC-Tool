@@ -8,10 +8,16 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8'
 test('activity surfaces preserve exact Risk Action targets', () => {
   const layout = read('../frontend/src/layouts/MainLayout.tsx');
   const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
-  assert.match(layout, /entry\.targetType === 'risk_action'\) return 'issues'/);
-  assert.match(layout, /entry\.targetType === 'risk_action'[\s\S]*record=/);
-  assert.match(ledger, /entry\.targetType === 'risk_action' \? `\/issues/);
-  assert.match(ledger, /entry\.targetType === 'risk_action' \? 'Open Risk Action'/);
+  const resolver = read('../frontend/src/lib/activityTarget.ts');
+  const operations = read('../frontend/src/pages/RiskOperationalActivity.tsx');
+  assert.match(layout, /resolveActivityTarget\(entry\)/);
+  assert.match(ledger, /resolveActivityTarget\(selected\)/);
+  assert.match(resolver, /entry\.targetType === 'risk_action'[\s\S]*tab=tracker&record=/);
+  assert.match(resolver, /'Open Risk Action'/);
+  assert.match(operations, /resolveActivityTarget\(entry\)/);
+  assert.match(operations, /navigate\(activityTarget\.path\)/);
+  assert.match(resolver, /entry\.targetType === 'risk_action'[\s\S]*target\('issues', 'Open Risk Action', id \? `tab=tracker&record=\$\{id\}`/);
+  assert.doesNotMatch(resolver, /entry\.targetType === 'risk_treatment'/);
 });
 
 test('Risk Operations resolves exact actions from guarded workspace state', () => {
