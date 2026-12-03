@@ -1320,6 +1320,14 @@ export async function createConsentEntry(payload: Partial<ConsentRecord>): Promi
   return result.data;
 }
 
+export async function withdrawConsentEntry(id: string, rationale: string): Promise<ConsentRecord> {
+  const result = await apiCall<{ data: ConsentRecord; error: null }>(
+    `${API_BASE}/privacy/consents/${encodeURIComponent(id)}/withdraw`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rationale }) },
+  );
+  return result.data;
+}
+
 export async function createDsarEntry(payload: Partial<DsarRecord>): Promise<DsarRecord> {
   const result = await apiCall<{ data: DsarRecord; error: null }>(
     `${API_BASE}/privacy/dsars`,

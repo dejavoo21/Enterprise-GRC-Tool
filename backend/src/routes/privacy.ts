@@ -26,6 +26,7 @@ import {
   getPrivacyState,
   submitDpia,
   transitionDsarRecord,
+  withdrawConsentRecord,
 } from '../repositories/privacyRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { getWorkspaceId } from '../workspace.js';
@@ -257,6 +258,31 @@ router.post('/consents', requirePermission('Users', 'edit'), async (req, res) =>
     res.status(201).json({ data: record, error: null });
   } catch (error) {
     res.status(500).json({ data: null, error: { code: 'PRIVACY_CONSENT_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create consent record' } });
+  }
+});
+
+router.post('/consents/:id/withdraw', requirePermission('Users', 'edit'), async (req, res) => {
+  try {
+    if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid consent identifier is required.' } });
+    const rationale = typeof req.body?.rationale === 'string' ? req.body.rationale.trim() : '';
+    const record = await withdrawConsentRecord(getWorkspaceId(req), req.params.id, rationale);
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'Consent withdrawn',
+      category: 'auth',
+      targetType: 'privacy_consent',
+      targetId: record.id,
+      targetName: `${record.dataSubject} ${record.purpose}`,
+      newValue: record,
+      outcome: 'success',
+      severity: 'medium',
+      notes: rationale,
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to withdraw consent';
+    const unavailable = message === 'Consent record is unavailable in this workspace.';
+    const validation = message.includes('consent can be withdrawn') || message.includes('withdrawal rationale');
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'CONSENT_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_CONSENT_WITHDRAW_FAILED', message: unavailable || validation ? message : 'Failed to withdraw consent' } });
   }
 });
 

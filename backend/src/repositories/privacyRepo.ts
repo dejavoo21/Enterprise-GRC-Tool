@@ -1,5 +1,6 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
+import { validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
@@ -597,6 +598,36 @@ export async function createConsentRecord(workspaceId: string, input: Partial<Co
     [generateId('consent'), workspaceId, input.consentType, input.purpose, input.dataSubject, input.collectionMethod, input.dateCollected || new Date().toISOString(), input.expirationDate || null, input.withdrawalDate || null, input.status || 'granted', input.evidence || '', JSON.stringify(input.consentHistory || [])],
   );
   return mapConsent(result.rows[0] as Row);
+}
+export async function withdrawConsentRecord(workspaceId: string, id: string, rationale: unknown) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query(
+      'SELECT * FROM privacy_consents WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+      [workspaceId, id],
+    );
+    if (!currentResult.rowCount) throw new Error('Consent record is unavailable in this workspace.');
+    const current = currentResult.rows[0] as Row;
+    const reviewedRationale = validateConsentWithdrawal(String(current.status), rationale);
+    const withdrawalDate = new Date().toISOString();
+    const historyEntry = `Withdrawn ${withdrawalDate}: ${reviewedRationale}`;
+    const result = await client.query(
+      `UPDATE privacy_consents
+       SET status='withdrawn', withdrawal_date=$3,
+           consent_history=consent_history || $4::jsonb, updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2
+       RETURNING *`,
+      [workspaceId, id, withdrawalDate, JSON.stringify([historyEntry])],
+    );
+    await client.query('COMMIT');
+    return mapConsent(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 export async function createDsarRecord(workspaceId: string, input: Partial<DsarRecord>) {
   const dueDate = input.dueDate || new Date().toISOString();

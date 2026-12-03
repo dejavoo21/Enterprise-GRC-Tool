@@ -27,6 +27,7 @@ import {
   createRetentionEntry,
   createTransferEntry,
   createConsentEntry,
+  withdrawConsentEntry,
   createThirdPartyPrivacyEntry,
   createDataGovernanceEntry,
   createDataLineageEntry,
@@ -168,6 +169,9 @@ export function PrivacyDataGovernance() {
   const [dsarTransition, setDsarTransition] = useState<{ record: DsarRecord; action: 'start' | 'complete' } | null>(null);
   const [dsarEvidence, setDsarEvidence] = useState('');
   const [dsarAcknowledged, setDsarAcknowledged] = useState(false);
+  const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
+  const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
+  const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
   const routeRecordId = searchParams.get('record') || '';
   const requestedRecordType = searchParams.get('recordType');
   const routeRecordType = isPrivacyActivityTargetType(requestedRecordType) ? requestedRecordType : null;
@@ -218,6 +222,9 @@ export function PrivacyDataGovernance() {
     setDsarTransition(null);
     setDsarEvidence('');
     setDsarAcknowledged(false);
+    setWithdrawingConsent(null);
+    setConsentWithdrawalRationale('');
+    setConsentWithdrawalAcknowledged(false);
     setDpiaHistory({});
     void loadState();
     return () => { sequenceRef.current++; };
@@ -402,6 +409,37 @@ export function PrivacyDataGovernance() {
   const addConsent = async (draft: Partial<ConsentRecord>) => {
     await createConsentEntry(draft);
     await loadState();
+  };
+
+  const openConsentWithdrawal = (record: ConsentRecord) => {
+    if (working || actionLock.current) return;
+    clearRouteRecord();
+    setError(null);
+    setWithdrawingConsent(record);
+    setConsentWithdrawalRationale('');
+    setConsentWithdrawalAcknowledged(false);
+  };
+
+  const closeConsentWithdrawal = () => {
+    if (working || actionLock.current) return;
+    setWithdrawingConsent(null);
+    setConsentWithdrawalRationale('');
+    setConsentWithdrawalAcknowledged(false);
+  };
+
+  const confirmConsentWithdrawal = async () => {
+    if (!withdrawingConsent || !consentWithdrawalAcknowledged) return;
+    const rationale = consentWithdrawalRationale.trim();
+    if (rationale.length < 10 || rationale.length > 1000) {
+      setError('Consent withdrawal rationale must be between 10 and 1000 characters.');
+      return;
+    }
+    const consentId = withdrawingConsent.id;
+    await handleAction(`consent-${consentId}-withdraw`, () => withdrawConsentEntry(consentId, rationale), () => {
+      setWithdrawingConsent(null);
+      setConsentWithdrawalRationale('');
+      setConsentWithdrawalAcknowledged(false);
+    });
   };
 
   const addProcessor = async (draft: Partial<ThirdPartyPrivacyRecord>) => {
@@ -818,6 +856,7 @@ export function PrivacyDataGovernance() {
                     </div>
                     <Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge>
                   </div>
+                  {item.status === 'granted' || item.status === 'renewed' ? <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end' }}><Button variant="outline" onClick={() => openConsentWithdrawal(item)} disabled={Boolean(working)}>Withdraw Consent</Button></div> : null}
                 </Card></div>
               ))}
               {displayedDsars.map((item) => (
@@ -1013,6 +1052,14 @@ export function PrivacyDataGovernance() {
           {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
           {dsarTransition?.action === 'complete' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={4} value={dsarEvidence} onChange={(event) => setDsarEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; this does not upload or verify a binary attachment.</span></label> : null}
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={dsarAcknowledged} onChange={(event) => setDsarAcknowledged(event.target.checked)} /> <span>I confirm this lifecycle change reflects the reviewed request record.</span></label>
+        </fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(withdrawingConsent)} onClose={closeConsentWithdrawal} title="Withdraw consent" width="620px" footer={<><Button variant="secondary" onClick={closeConsentWithdrawal} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmConsentWithdrawal()} disabled={Boolean(working) || !consentWithdrawalAcknowledged || consentWithdrawalRationale.trim().length < 10}>{working ? 'Saving...' : 'Withdraw Consent'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Withdraw the recorded consent for <strong>{withdrawingConsent?.dataSubject}</strong>. This terminal change retains the supplied rationale and withdrawal time.</p>
+          {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Withdrawal rationale<textarea rows={4} minLength={10} maxLength={1000} value={consentWithdrawalRationale} onChange={(event) => setConsentWithdrawalRationale(event.target.value)} required style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={consentWithdrawalAcknowledged} onChange={(event) => setConsentWithdrawalAcknowledged(event.target.checked)} /> <span>I confirm the withdrawal reflects a reviewed consent instruction.</span></label>
         </fieldset>
       </Modal>
       <PrivacyRegisterModal key={`${currentWorkspace.id}-${registerEntry || 'closed'}`} kind={registerEntry} onClose={() => setRegisterEntry(null)} onInventory={addInventory} onRopa={addRopa} onDsar={addDsar} onBreach={addBreach} onRetention={addRetention} onTransfer={addTransfer} onConsent={addConsent} onProcessor={addProcessor} onGovernance={addGovernance} onLineage={addLineage} onQuality={addQuality} onAudit={addAudit} onRisk={addRisk} onDiscovery={addDiscovery} />

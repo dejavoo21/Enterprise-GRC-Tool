@@ -191,6 +191,22 @@ test('consent intake requires evidence without claiming independent verification
   assert.match(modal, /does not upload an attachment or independently verify that consent is valid/);
 });
 
+test('consent withdrawal uses a reviewed terminal lifecycle and canonical activity', () => {
+  const routes = read('src/routes/privacy.ts');
+  const api = read('../frontend/src/lib/api.ts');
+  const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
+  assert.match(routes, /router\.post\('\/consents\/:id\/withdraw', requirePermission\('Users', 'edit'\)/);
+  assert.match(routes, /withdrawConsentRecord\(getWorkspaceId\(req\), req\.params\.id, rationale\)/);
+  assert.match(routes, /action: 'Consent withdrawn'/);
+  assert.match(routes, /targetType: 'privacy_consent'/);
+  assert.match(api, /withdrawConsentEntry[\s\S]*\/privacy\/consents\/\$\{encodeURIComponent\(id\)\}\/withdraw/);
+  assert.match(page, /openConsentWithdrawal\(item\)/);
+  assert.match(page, /Withdrawal rationale/);
+  assert.match(page, /minLength=\{10\} maxLength=\{1000\}/);
+  assert.match(page, /I confirm the withdrawal reflects a reviewed consent instruction/);
+  assert.match(page, /terminal change retains the supplied rationale and withdrawal time/);
+});
+
 test('processor intake starts unassessed without inferred assurance', () => {
   const routes = read('src/routes/privacy.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
