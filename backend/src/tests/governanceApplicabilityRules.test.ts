@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateImportRows, validateRaciAssignment, validateSoaControl } from '../services/governanceApplicabilityRules.js';
+import { assertImportTransition, assertIndependentApproval, assertRaciTransition, assertSoaTransition, redactSoaControl, validateGovernanceLifecycleReason, validateImportRows, validateRaciAssignment, validateSoaControl } from '../services/governanceApplicabilityRules.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -25,6 +25,9 @@ describe('governance applicability rules', () => {
     assert.throws(() => assertRaciTransition('draft', 'approved'));
     assert.throws(() => assertSoaTransition('approved', 'draft'));
     assert.throws(() => assertIndependentApproval('author@example.com', 'AUTHOR@example.com'), /Independent/);
+    assert.match(validateGovernanceLifecycleReason('short') || '', /at least 10/);
+    assert.match(validateGovernanceLifecycleReason('x'.repeat(1001)) || '', /1000/);
+    assert.equal(validateGovernanceLifecycleReason('Reviewed against the current control ownership record.'), null);
   });
   it('redacts confidential internal SoA fields from public exports', () => {
     assert.deepEqual(redactSoaControl({ control_id: 'A.5.1', implementation_description: 'secret', evidence_ids: ['E-1'], risk_ids: ['R-1'], justification: 'Included' }), { control_id: 'A.5.1', justification: 'Included' });
@@ -60,6 +63,7 @@ describe('governance applicability rules', () => {
     assert.match(page, /requestTransition\(\{kind:'soa'/);
     assert.match(page, /governanceAcknowledged/);
     assert.match(page, /governanceReason\.trim\(\)/);
+    assert.match(page, /governanceReason\.trim\(\)\.length<10/);
     assert.match(page, /body:JSON\.stringify\(action==='submit'\?\{status:'under_review',reason\}:\{reason\}\)/);
     assert.doesNotMatch(page, /Submitted for governed review\./);
     assert.doesNotMatch(page, /Approved after independent review\./);

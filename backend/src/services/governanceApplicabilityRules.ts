@@ -31,6 +31,13 @@ export function assertSoaTransition(from: SoaStatus, to: SoaStatus) {
   if (!soaTransitions[from]?.includes(to)) throw new Error(`Invalid SoA transition from ${from} to ${to}.`);
 }
 
+export function validateGovernanceLifecycleReason(reason: unknown) {
+  const value = typeof reason === 'string' ? reason.trim() : '';
+  if (value.length < 10) return 'A substantive lifecycle rationale of at least 10 characters is required.';
+  if (value.length > 1000) return 'Lifecycle rationale must be 1000 characters or fewer.';
+  return null;
+}
+
 export function assertIndependentApproval(createdBy: string, actor: string) {
   if (createdBy.trim().toLowerCase() === actor.trim().toLowerCase()) throw new Error('Independent approval is required; the author cannot approve this record.');
 }
