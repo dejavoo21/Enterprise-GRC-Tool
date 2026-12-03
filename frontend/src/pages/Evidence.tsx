@@ -48,10 +48,14 @@ export function Evidence() {
   const [evidenceHistory,setEvidenceHistory]=useState<EvidenceLifecycleEvent[]>([]);
   const [usageLinks,setUsageLinks]=useState<EvidenceUsageLink[]>([]);
   const requestSequence = useRef(0);
+  const detailRequestSequence = useRef(0);
+  const workspaceIdRef = useRef(workspaceId);
+  workspaceIdRef.current = workspaceId;
   const evidenceTypes: EvidenceType[] = ['policy', 'configuration', 'log', 'screenshot', 'report', 'other'];
   const typeFilter: EvidenceType | '' = readAllowedFilter(searchParams, 'type', evidenceTypes) ?? '';
   const statusFilter = readAllowedFilter(searchParams, 'status', ['expired']);
   const linkedSearch = searchParams.get('search') || '';
+  const requestedEvidenceId = searchParams.get('record') || '';
   const setQueryFilter = (key: string, value: string | null) => setSearchParams(updateQueryFilters(searchParams, { [key]: value }));
   const setTypeFilter = (value: EvidenceType | '') => setQueryFilter('type', value || null);
 
@@ -92,10 +96,15 @@ export function Evidence() {
   }, [fetchEvidence, workspaceId]);
 
   const selectedEvidenceId = selectedEvidence?.id;
-  useEffect(()=>{setTransitionError(null);if(!selectedEvidenceId){setEvidenceHistory([]);setUsageLinks([]);return;}void Promise.all([
+  useEffect(()=>{const sequenceRef=detailRequestSequence;const sequence=++sequenceRef.current;const requestedWorkspaceId=workspaceIdRef.current;setTransitionError(null);if(!selectedEvidenceId){setEvidenceHistory([]);setUsageLinks([]);return;}void Promise.all([
     apiCall<ApiResponse<EvidenceLifecycleEvent[]>>(`${API_BASE}/evidence/${selectedEvidenceId}/history`),
     apiCall<ApiResponse<EvidenceUsageLink[]>>(`${API_BASE}/evidence/${selectedEvidenceId}/usage`),
-  ]).then(([history,usage])=>{setEvidenceHistory(history.data||[]);setUsageLinks(usage.data||[]);}).catch(()=>{setEvidenceHistory([]);setUsageLinks([]);});},[selectedEvidenceId]);
+  ]).then(([history,usage])=>{if(sequence===sequenceRef.current&&requestedWorkspaceId===workspaceIdRef.current){setEvidenceHistory(history.data||[]);setUsageLinks(usage.data||[]);}}).catch(()=>{if(sequence===sequenceRef.current&&requestedWorkspaceId===workspaceIdRef.current){setEvidenceHistory([]);setUsageLinks([]);}});return()=>{sequenceRef.current++;};},[selectedEvidenceId]);
+  useEffect(() => {
+    if (loading || !requestedEvidenceId || selectedEvidence?.id === requestedEvidenceId) return;
+    const requested = evidence.find(item => item.id === requestedEvidenceId);
+    if (requested) setSelectedEvidence(requested);
+  }, [evidence, loading, requestedEvidenceId, selectedEvidence?.id]);
   const handleCreateEvidence = async (input: CreateEvidenceInput) => {
     const result = await apiCall<ApiResponse<EvidenceItem>>(`${API_BASE}/evidence`, {
       method: 'POST',
@@ -135,11 +144,17 @@ export function Evidence() {
   };
 
   const selectEvidence = (item: EvidenceItem) => {
-    if (!transitionLock.current) setSelectedEvidence(item);
+    if (!transitionLock.current) {
+      if (requestedEvidenceId) setSearchParams(current => { const params = new URLSearchParams(current); params.delete('record'); return params; }, { replace: true });
+      setSelectedEvidence(item);
+    }
   };
 
   const closeSelectedEvidence = () => {
-    if (!transitionBusy && !transitionLock.current) setSelectedEvidence(null);
+    if (!transitionBusy && !transitionLock.current) {
+      if (requestedEvidenceId) setSearchParams(current => { const params = new URLSearchParams(current); params.delete('record'); return params; }, { replace: true });
+      setSelectedEvidence(null);
+    }
   };
 
   const columns = [
@@ -332,6 +347,8 @@ export function Evidence() {
         title="Evidence"
         description="Manage compliance evidence and artifacts. Link evidence to controls and risks for comprehensive audit trails."
       />
+
+      {!loading && requestedEvidenceId && !evidence.some(item => item.id === requestedEvidenceId) ? <Card style={{ padding: theme.spacing[3], marginBottom: theme.spacing[4], borderColor: theme.colors.semantic.danger }}><div role="alert" style={{ color: theme.colors.semantic.danger }}>The requested evidence record is unavailable in the current workspace. <Button variant="ghost" size="sm" onClick={() => setSearchParams(current => { const params = new URLSearchParams(current); params.delete('record'); return params; }, { replace: true })}>Return to the register</Button></div></Card> : null}
 
       {statusFilter ? <AppliedQueryFilter label="Expired evidence" description={workspaceId ? 'Outside the existing 120-day review tolerance, missing a valid review/collection date, or past a recorded expiry date.' : 'Workspace context is required before freshness can be filtered.'} onRemove={() => setQueryFilter('status', null)} /> : null}
 
