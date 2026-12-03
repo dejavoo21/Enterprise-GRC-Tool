@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+const root = path.resolve(__dirname, '../../..');
+const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
+
+test('access review activity resolves to the canonical exact-record route', () => {
+  const resolver = read('frontend/src/lib/activityTarget.ts');
+  assert.match(resolver, /targetType === 'access_review'[\s\S]*access-review[\s\S]*record=/);
+});
+
+test('access governance state rejects stale workspace responses', () => {
+  const store = read('frontend/src/lib/accessGovernanceStore.ts');
+  assert.match(store, /requestedWorkspaceId !== activeWorkspaceIdRef\.current/);
+  assert.match(store, /requestId !== requestSequence\.current/);
+  assert.match(store, /setState\(createEmptyState\(\)\)/);
+});
+
+test('access review route resolves only guarded loaded campaigns', () => {
+  const page = read('frontend/src/pages/admin/AccessGovernanceViews.tsx');
+  assert.match(page, /state\.accessReviews\.find\(\(review\) => review\.id === requestedReviewId\)/);
+  assert.match(page, /requested access review is unavailable in this workspace or outside your permitted scope/);
+  assert.match(page, /requestedReviewRef\.current\?\.scrollIntoView/);
+  assert.match(page, /clearRequestedReview\(\)/);
+});

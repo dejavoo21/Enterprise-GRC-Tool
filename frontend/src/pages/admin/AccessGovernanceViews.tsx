@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { filterAdminRequests, filterAdminUsers } from '../../lib/adminWorkspace';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { AdminCard, AdminHero, AdminMetrics, AdminNotice, AdminOverlay } from './AdminPrimitives';
@@ -547,7 +548,11 @@ export function RoleManagementPage() {
 }
 
 export function AccessReviewsPage() {
-  const { state, actions, constants } = useAccessGovernanceStore();
+  const { state, actions, constants, loading } = useAccessGovernanceStore();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedReviewId = searchParams.get('record') || '';
+  const requestedReview = state.accessReviews.find((review) => review.id === requestedReviewId) || null;
+  const requestedReviewRef = useRef<HTMLDivElement | null>(null);
   const [reviewName, setReviewName] = useState('');
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
   const [selectedRoles, setSelectedRoles] = useState<EnterpriseRoleKey[]>([]);
@@ -565,9 +570,23 @@ export function AccessReviewsPage() {
   const decisionLock = useRef(false);
   const [minimumDueDate] = useState(() => new Date(Date.now() + 86400000).toISOString().slice(0, 10));
 
+  const clearRequestedReview = () => {
+    if (!requestedReviewId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    setSearchParams(next, { replace: true });
+  };
+
+  useEffect(() => {
+    if (!requestedReview) return;
+    requestedReviewRef.current?.scrollIntoView({ block: 'center' });
+    requestedReviewRef.current?.focus({ preventScroll: true });
+  }, [requestedReview]);
+
   const launchReview = async () => {
     if (launchLock.current) return;
 
+    clearRequestedReview();
     launchLock.current = true;
     setLaunchBusy(true);
     setLaunchError('');
@@ -627,6 +646,10 @@ export function AccessReviewsPage() {
       <PageHeader title="Access Reviews" description="Launch, review, and evidence enterprise access certifications with reviewer assignments, SoD flags, and export-ready evidence." />
 
       <SummaryMetricStrip metrics={metrics} />
+
+      {requestedReviewId && !loading && !requestedReview ? (
+        <AdminNotice error>The requested access review is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</AdminNotice>
+      ) : null}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: theme.spacing[4] }}>
         <PageSectionCard title="Launch Access Review" subtitle="Select the roles, modules, and users in scope before sending the campaign to reviewers.">
@@ -727,7 +750,8 @@ export function AccessReviewsPage() {
       <PageSectionCard title="Access Review Campaigns" subtitle="Review completion, approve or revoke user access, and export evidence packs for audit." action={<Badge variant="default" size="sm">{state.accessReviews.length} campaigns</Badge>}>
         <div style={{ display: 'grid', gap: theme.spacing[4] }}>
           {state.accessReviews.map((review) => (
-            <Card key={review.id} style={{ padding: theme.spacing[4], minWidth: 0 }}>
+            <div key={review.id} ref={review.id === requestedReviewId ? requestedReviewRef : undefined} tabIndex={review.id === requestedReviewId ? -1 : undefined} style={review.id === requestedReviewId ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2, borderRadius: theme.borderRadius.lg } : undefined}>
+            <Card style={{ padding: theme.spacing[4], minWidth: 0 }}>
               <div style={{ display: 'grid', gap: theme.spacing[3] }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], flexWrap: 'wrap' }}>
                   <div>
@@ -741,7 +765,7 @@ export function AccessReviewsPage() {
                   </div>
                   <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                     <Badge variant={review.excessivePrivilegeFlags ? 'danger' : 'success'} size="sm">{review.excessivePrivilegeFlags} flags</Badge>
-                    <Button variant="outline" disabled={review.status !== 'completed'} title={review.status !== 'completed' ? 'Complete every review item before exporting audit evidence.' : undefined} onClick={() => setPendingExportReviewId(review.id)}>Export Evidence</Button>
+                    <Button variant="outline" disabled={review.status !== 'completed'} title={review.status !== 'completed' ? 'Complete every review item before exporting audit evidence.' : undefined} onClick={() => { clearRequestedReview(); setPendingExportReviewId(review.id); }}>Export Evidence</Button>
                   </div>
                 </div>
                 <div style={{ height: 10, borderRadius: theme.borderRadius.full, backgroundColor: theme.colors.borderLight }}>
@@ -757,15 +781,16 @@ export function AccessReviewsPage() {
                         {decision.notes ? <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{decision.notes}</div> : null}
                       </div>
                       <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                        <Button variant="outline" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'approved' }); setDecisionNotes(''); setDecisionError(''); }}>Approve</Button>
-                        <Button variant="secondary" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'flagged' }); setDecisionNotes(''); setDecisionError(''); }}>Flag</Button>
-                        <Button variant="danger" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'revoked' }); setDecisionNotes(''); setDecisionError(''); }}>Revoke</Button>
+                        <Button variant="outline" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'approved' }); setDecisionNotes(''); setDecisionError(''); }}>Approve</Button>
+                        <Button variant="secondary" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'flagged' }); setDecisionNotes(''); setDecisionError(''); }}>Flag</Button>
+                        <Button variant="danger" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'revoked' }); setDecisionNotes(''); setDecisionError(''); }}>Revoke</Button>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
             </Card>
+            </div>
           ))}
         </div>
       </PageSectionCard>

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiCall } from './api';
+import { useWorkspace } from '../context/WorkspaceContext';
 import type {
   AccessGovernanceAuditEntry,
   AccessGovernanceState,
@@ -171,16 +172,26 @@ function createEmptyState(): AccessGovernanceState {
 }
 
 export function useAccessGovernanceStore() {
+  const { workspaceId } = useWorkspace();
   const [state, setState] = useState<AccessGovernanceState>(createEmptyState);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [permissionDraft, setPermissionDraft] = useState<Record<EnterpriseRoleKey, RolePermissionMatrix>>({} as Record<EnterpriseRoleKey, RolePermissionMatrix>);
+  const requestSequence = useRef(0);
+  const activeWorkspaceId = workspaceId || '';
+  const activeWorkspaceIdRef = useRef(activeWorkspaceId);
+  activeWorkspaceIdRef.current = activeWorkspaceId;
 
   const refresh = useCallback(async () => {
+    const requestedWorkspaceId = activeWorkspaceId;
+    const requestId = ++requestSequence.current;
     setLoading(true);
     setError(null);
+    setState(createEmptyState());
+    setPermissionDraft({} as Record<EnterpriseRoleKey, RolePermissionMatrix>);
     try {
       const result = await apiCall<{ data: GovernanceApiState; error: null }>(`${API_BASE}/api/v1/admin/state`);
+      if (requestId !== requestSequence.current || requestedWorkspaceId !== activeWorkspaceIdRef.current) return;
       const nextState: AccessGovernanceState = {
         roles: result.data.roles,
         permissionMatrix: normalizePermissionMatrix(result.data.permissionMatrix as any),
@@ -193,14 +204,17 @@ export function useAccessGovernanceStore() {
       setState(nextState);
       setPermissionDraft(normalizePermissionMatrix(result.data.permissionMatrix as any));
     } catch (fetchError) {
-      setError(fetchError instanceof Error ? fetchError.message : 'Unable to load access governance data');
+      if (requestId === requestSequence.current && requestedWorkspaceId === activeWorkspaceIdRef.current) {
+        setError(fetchError instanceof Error ? fetchError.message : 'Unable to load access governance data');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current && requestedWorkspaceId === activeWorkspaceIdRef.current) setLoading(false);
     }
-  }, []);
+  }, [activeWorkspaceId]);
 
   useEffect(() => {
     void refresh();
+    return () => { requestSequence.current += 1; };
   }, [refresh]);
 
   const actions = useMemo(() => ({
