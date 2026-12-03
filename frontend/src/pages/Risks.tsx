@@ -182,7 +182,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       trend: null, riskRef: null, planStatus: null,
     });
     next.delete('tab');
-    setSearchParams(next,{replace:true});
+    setSearchParams(next);
   };
   const setActiveTab = useCallback((tab: RiskWorkspaceTab) => {
     setActiveTabState(tab);
@@ -658,14 +658,14 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
               trend: trend === 'all' ? null : trend, riskRef: null, planStatus: null,
             });
             next.delete('tab');
-            setSearchParams(next, { replace: true });
+            setSearchParams(next);
           }}
           onOpenRegisterMetric={openRegisterKpi}
           onOpenTreatmentQuery={(status) => {
             setActiveTabState('treatments');
             const next = updateQueryFilters(searchParams, { planStatus: status === 'open' ? 'open' : null });
             next.set('tab','treatment-plans');
-            setSearchParams(next,{replace:true});
+            setSearchParams(next);
           }}
           activeTab={activeTab}
           state={state}

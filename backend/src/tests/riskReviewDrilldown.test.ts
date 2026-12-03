@@ -22,3 +22,16 @@ test('landing count and matrix destination share the review-due predicate', () =
   assert.doesNotMatch(matrix, /Review context is retained/);
   assert.doesNotMatch(matrix, /routeReady/);
 });
+
+test('Risk dashboard KPI drilldowns preserve a browser-history return path', () => {
+  const risks = readFileSync('../frontend/src/pages/Risks.tsx', 'utf8');
+  const registerKpi = risks.match(/const openRegisterKpi[\s\S]*?\n  };/)?.[0] ?? '';
+  const intelligenceDrilldown = risks.match(/onOpenRegisterQuery={[\s\S]*?\n          }}/)?.[0] ?? '';
+  const treatmentDrilldown = risks.match(/onOpenTreatmentQuery={[\s\S]*?\n          }}/)?.[0] ?? '';
+
+  for (const drilldown of [registerKpi, intelligenceDrilldown, treatmentDrilldown]) {
+    assert.notEqual(drilldown, '');
+    assert.match(drilldown, /setSearchParams\(next\);/);
+    assert.doesNotMatch(drilldown, /replace:\s*true/);
+  }
+});
