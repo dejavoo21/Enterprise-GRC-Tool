@@ -53,6 +53,17 @@ describe('governance applicability rules', () => {
     assert.match(page, /reason:importReason\.trim\(\)/);
     assert.doesNotMatch(page, /reason:`Import \$\{action\} decision recorded\.`/);
   });
+  it('requires reviewed RACI and SoA lifecycle actions with recorded rationale', () => {
+    const page = fs.readFileSync(path.join(frontendRoot, 'pages/GovernanceApplicability.tsx'), 'utf8');
+    assert.match(page, /title="Review governance lifecycle action"/);
+    assert.match(page, /requestGovernanceAction\(\{kind:'raci'/);
+    assert.match(page, /requestTransition\(\{kind:'soa'/);
+    assert.match(page, /governanceAcknowledged/);
+    assert.match(page, /governanceReason\.trim\(\)/);
+    assert.match(page, /body:JSON\.stringify\(action==='submit'\?\{status:'under_review',reason\}:\{reason\}\)/);
+    assert.doesNotMatch(page, /Submitted for governed review\./);
+    assert.doesNotMatch(page, /Approved after independent review\./);
+  });
   it('uses canonical workspace selectors for SoA control relationships', () => {
     const page = fs.readFileSync(path.join(frontendRoot, 'pages/GovernanceApplicability.tsx'), 'utf8');
     const selector = fs.readFileSync(path.join(frontendRoot, 'components/SoaControlLinkSelector.tsx'), 'utf8');
