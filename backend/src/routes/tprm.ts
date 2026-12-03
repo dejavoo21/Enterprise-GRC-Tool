@@ -1034,10 +1034,12 @@ router.post('/incidents', requirePermission('Vendors', 'create'), async (req, re
 
     res.status(201).json({ data: incident, error: null });
   } catch (error) {
-    res.status(500).json({
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const clientError = code === 'VALIDATION_ERROR' || code === 'INVALID_RELATIONSHIP';
+    res.status(clientError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'CREATE_INCIDENT_ERROR',
+        code: clientError ? code : 'CREATE_INCIDENT_ERROR',
         message: error instanceof Error ? error.message : 'Failed to create incident',
       },
     });
@@ -1067,10 +1069,12 @@ router.patch('/incidents/:id', requirePermission('Vendors', 'edit'), async (req,
 
     res.json({ data: incident, error: null });
   } catch (error) {
-    res.status(500).json({
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const validationError = code === 'VALIDATION_ERROR';
+    res.status(validationError ? 400 : 500).json({
       data: null,
       error: {
-        code: 'UPDATE_INCIDENT_ERROR',
+        code: validationError ? code : 'UPDATE_INCIDENT_ERROR',
         message: error instanceof Error ? error.message : 'Failed to update incident',
       },
     });

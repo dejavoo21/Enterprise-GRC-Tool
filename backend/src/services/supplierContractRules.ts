@@ -295,6 +295,37 @@ export function validateQuestionnaireResponseInput(input: Record<string, unknown
   return null;
 }
 
+export function validateSupplierIncidentInput(input: Record<string, unknown>, partial = false) {
+  for (const [label, key] of [['Supplier', 'vendorId'], ['Incident title', 'title']] as const) {
+    const raw = input[key];
+    if (raw === undefined && partial) continue;
+    if (typeof raw !== 'string' || !raw.trim()) return `${label} is required.`;
+    if (raw.trim().length > 200) return `${label} must be 200 characters or fewer.`;
+  }
+  if (!(partial && input.incidentType === undefined) && !['security_breach', 'service_outage', 'compliance_violation', 'data_loss'].includes(String(input.incidentType))) return 'Incident type is invalid.';
+  if (input.severity !== undefined && !['critical', 'high', 'medium', 'low'].includes(String(input.severity))) return 'Incident severity is invalid.';
+  if (input.dataAffected !== undefined && typeof input.dataAffected !== 'boolean') return 'Data affected must be true or false.';
+  if (input.recordsAffected !== undefined && input.recordsAffected !== null) {
+    const count = input.recordsAffected;
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return 'Records affected must be a non-negative integer.';
+  }
+  for (const [label, key] of [['Occurred at', 'occurredAt'], ['Detected at', 'detectedAt']] as const) {
+    const raw = input[key];
+    if (raw !== undefined && raw !== null && raw !== '' && (typeof raw !== 'string' || Number.isNaN(Date.parse(raw)))) return `${label} must be a valid timestamp.`;
+  }
+  if (typeof input.occurredAt === 'string' && typeof input.detectedAt === 'string' && Date.parse(input.detectedAt) < Date.parse(input.occurredAt)) return 'Detected time cannot be before the incident occurred.';
+  if (input.dataTypesAffected !== undefined) {
+    const values = input.dataTypesAffected;
+    if (!Array.isArray(values) || values.length > 100 || values.some(value => typeof value !== 'string' || !value.trim() || value.trim().length > 200)) return 'Affected data types must contain 100 valid entries or fewer.';
+  }
+  for (const [label, key, limit] of [['Description', 'description', 4000], ['Business impact', 'impact', 4000], ['Root cause', 'rootCause', 4000], ['Remediation', 'remediation', 4000], ['Lessons learned', 'lessonsLearned', 4000]] as const) {
+    const raw = input[key];
+    if (raw !== undefined && raw !== null && (typeof raw !== 'string' || raw.trim().length > limit)) return `${label} must be text of ${limit} characters or fewer.`;
+  }
+  if (input.assignedTo !== undefined && input.assignedTo !== null && (typeof input.assignedTo !== 'string' || !input.assignedTo.trim() || input.assignedTo.trim().length > 200)) return 'Assignee reference is invalid.';
+  return null;
+}
+
 function assertTransition<T extends string>(current: T, next: T, transitions: Record<T, readonly T[]>, label: string) {
   if (current === next) return;
   if (!transitions[current]?.includes(next)) {

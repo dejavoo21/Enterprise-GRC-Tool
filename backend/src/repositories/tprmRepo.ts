@@ -18,7 +18,7 @@ import {
 } from '../types/models';
 import { pool, query } from '../db';
 import { v4 as uuidv4 } from 'uuid';
-import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateQuestionnaireResponseInput, validateSubprocessorRecordInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
+import { assertAssessmentTransition, assertContractTransition, assertIndependentDecision, assertQuestionnaireResponseAllowed, assertQuestionnaireTransition, assertSupplierIncidentResolution, assertSupplierIncidentTransition, calculateContractDates, validateAssessmentRecordInput, validateContractRecordInput, validateQuestionnaireQuestionInput, validateQuestionnaireRecordInput, validateQuestionnaireResponseInput, validateSubprocessorRecordInput, validateSupplierIncidentInput, validateSupplierLifecycleReason, type SupplierAssessmentStatus, type SupplierContractStatus, type SupplierIncidentStatus, type SupplierQuestionnaireStatus } from '../services/supplierContractRules.js';
 
 function isMissingRelationError(error: unknown): boolean {
   return Boolean(
@@ -1275,6 +1275,17 @@ export async function createIncident(
   input: CreateVendorIncidentInput,
   userId?: string
 ): Promise<VendorIncident> {
+  const validation = validateSupplierIncidentInput(input as unknown as Record<string, unknown>);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  input = {
+    ...input,
+    vendorId: input.vendorId.trim(),
+    title: input.title.trim(),
+    description: input.description?.trim(),
+    impact: input.impact?.trim(),
+    dataTypesAffected: input.dataTypesAffected ? [...new Set(input.dataTypesAffected.map(value => value.trim()))] : undefined,
+    assignedTo: input.assignedTo?.trim(),
+  };
   const id = uuidv4();
   const result = await query<Record<string, unknown>>(
     `INSERT INTO vendor_incidents (
@@ -1283,6 +1294,7 @@ export async function createIncident(
       occurred_at, detected_at, assigned_to, reported_by
     ) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
       WHERE EXISTS (SELECT 1 FROM vendors WHERE id = $3 AND workspace_id = $2 AND archived_at IS NULL)
+        AND ($14::uuid IS NULL OR EXISTS (SELECT 1 FROM workspace_user_memberships WHERE workspace_id = $2 AND user_id = $14::uuid))
     RETURNING *`,
     [
       id,
@@ -1302,7 +1314,7 @@ export async function createIncident(
       userId || null,
     ]
   );
-  if (!result.rows[0]) throw new Error('Supplier is unavailable in this workspace');
+  if (!result.rows[0]) throw Object.assign(new Error('Supplier or assignee is unavailable in this workspace'), { code: 'INVALID_RELATIONSHIP' });
   return rowToIncident(result.rows[0]);
 }
 
@@ -1339,9 +1351,23 @@ export async function updateIncident(
   id: string,
   input: Partial<VendorIncident>
 ): Promise<VendorIncident | null> {
+  const validation = validateSupplierIncidentInput(input as unknown as Record<string, unknown>, true);
+  if (validation) throw Object.assign(new Error(validation), { code: 'VALIDATION_ERROR' });
+  input = {
+    ...input,
+    title: input.title?.trim(),
+    description: input.description?.trim(),
+    impact: input.impact?.trim(),
+    rootCause: input.rootCause?.trim(),
+    remediation: input.remediation?.trim(),
+    lessonsLearned: input.lessonsLearned?.trim(),
+    dataTypesAffected: input.dataTypesAffected ? [...new Set(input.dataTypesAffected.map(value => value.trim()))] : undefined,
+    assignedTo: input.assignedTo?.trim(),
+  };
   const fields: string[] = [];
   const params: unknown[] = [id, workspaceId];
   let paramCount = 3;
+  let assignedToParam: number | null = null;
 
   const fieldMap: Record<string, string> = {
     incidentType: 'incident_type',
@@ -1364,15 +1390,17 @@ export async function updateIncident(
     if (input[key as keyof typeof input] !== undefined) {
       fields.push(`${dbField} = $${paramCount}`);
       params.push(input[key as keyof typeof input]);
+      if (key === 'assignedTo') assignedToParam = paramCount;
       paramCount++;
     }
   }
 
   if (fields.length === 0) return getIncidentById(workspaceId, id);
 
+  const memberScope = assignedToParam ? ` AND ($${assignedToParam}::uuid IS NULL OR EXISTS (SELECT 1 FROM workspace_user_memberships WHERE workspace_id=$2 AND user_id=$${assignedToParam}::uuid))` : '';
   const result = await query<Record<string, unknown>>(
     `UPDATE vendor_incidents SET ${fields.join(', ')}, updated_at = NOW()
-     WHERE id = $1 AND workspace_id = $2 RETURNING *`,
+     WHERE id = $1 AND workspace_id = $2${memberScope} RETURNING *`,
     params
   );
 
