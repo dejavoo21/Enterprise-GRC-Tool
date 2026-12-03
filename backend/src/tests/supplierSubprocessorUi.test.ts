@@ -68,7 +68,7 @@ test('subprocessor activity navigates to the exact current-workspace record', ()
   const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
   const page = read('../frontend/src/pages/SupplierSubprocessors.tsx');
   assert.match(layout, /entry\.targetType === 'vendor_subprocessor'\) return 'tprm-subprocessors'/);
-  assert.match(layout, /\['vendor_subprocessor', 'vendor_assessment', 'vendor_contract'\]\.includes\(entry\.targetType\)\) return `record=/);
+  assert.match(layout, /\['vendor_subprocessor'[^\]]*\]\.includes\(entry\.targetType\)\) return `record=/);
   assert.match(ledger, /entry\.targetType === 'vendor_subprocessor' \? `\/tprm-subprocessors/);
   assert.match(ledger, /Open Subprocessor/);
   assert.match(page, /searchParams\.get\('record'\)/);

@@ -116,6 +116,8 @@ function getActivityRouteKey(entry: ActivityLedgerEntry) {
   if (entry.targetType === 'vendor_subprocessor') return 'tprm-subprocessors';
   if (entry.targetType === 'vendor_assessment') return 'tprm-assessments';
   if (entry.targetType === 'vendor_contract') return 'tprm-contracts';
+  if (entry.targetType === 'vendor_questionnaire') return 'tprm-questionnaires';
+  if (entry.targetType === 'vendor_incident') return 'tprm-incidents';
   switch (entry.category) {
     case 'risk':
       return 'risks';
@@ -151,7 +153,8 @@ function getActivitySearch(entry: ActivityLedgerEntry) {
   if (!entry.targetId) return undefined;
   if (entry.targetType === 'soa_document' || entry.targetType === 'control') return `record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'governance_document') return `source=${encodeURIComponent(entry.targetId)}`;
-  if (['vendor_subprocessor', 'vendor_assessment', 'vendor_contract'].includes(entry.targetType)) return `record=${encodeURIComponent(entry.targetId)}`;
+  if (['vendor_subprocessor', 'vendor_assessment', 'vendor_contract', 'vendor_questionnaire'].includes(entry.targetType)) return `record=${encodeURIComponent(entry.targetId)}`;
+  if (entry.targetType === 'vendor_incident') return `incident=${encodeURIComponent(entry.targetId)}`;
   return undefined;
 }
 

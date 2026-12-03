@@ -122,3 +122,16 @@ test('questionnaire destination renders a real selection-led workflow', () => {
   assert.match(page, /actionLock\.current/);
   assert.match(page, /workspaceRef\.current/);
 });
+
+test('questionnaire activity opens the exact current-workspace record', () => {
+  const layout = read('../frontend/src/layouts/MainLayout.tsx');
+  const ledger = read('../frontend/src/pages/ActivityLedger.tsx');
+  const page = read('../frontend/src/pages/SupplierQuestionnaires.tsx');
+  assert.match(layout, /vendor_questionnaire'\) return 'tprm-questionnaires'/);
+  assert.match(layout, /vendor_questionnaire'[\s\S]*return `record=/);
+  assert.match(ledger, /vendor_questionnaire'[\s\S]*`\/tprm-questionnaires/);
+  assert.match(ledger, /Open Supplier Questionnaire/);
+  assert.match(page, /searchParams\.get\('record'\)/);
+  assert.match(page, /records\.find\(record => record\.id === requestedRecord\)/);
+  assert.match(page, /requested supplier questionnaire is not available in this workspace/);
+});
