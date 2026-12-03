@@ -493,11 +493,38 @@ export async function updateQuestionnaire(
 }
 
 export async function deleteQuestionnaire(workspaceId: string, id: string): Promise<boolean> {
-  const result = await query(
-    'DELETE FROM vendor_questionnaires WHERE id = $1 AND workspace_id = $2',
-    [id, workspaceId]
-  );
-  return result.rowCount ? result.rowCount > 0 : false;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<{ status: SupplierQuestionnaireStatus }>(
+      `SELECT status FROM vendor_questionnaires
+       WHERE id = $1 AND workspace_id = $2
+       FOR UPDATE`,
+      [id, workspaceId],
+    );
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    if (current.rows[0].status !== 'draft') {
+      throw Object.assign(new Error('Only Draft questionnaires can be deleted.'), { code: 'QUESTIONNAIRE_NOT_DRAFT' });
+    }
+    const result = await client.query(
+      `DELETE FROM vendor_questionnaires
+       WHERE id = $1 AND workspace_id = $2 AND status = 'draft'`,
+      [id, workspaceId],
+    );
+    if (!result.rowCount) {
+      throw Object.assign(new Error('Questionnaire state changed before deletion completed.'), { code: 'STALE_STATE' });
+    }
+    await client.query('COMMIT');
+    return true;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 // ============================================
@@ -580,8 +607,16 @@ export async function createQuestion(
   return rowToQuestion(result.rows[0]);
 }
 
-export async function deleteQuestion(id: string): Promise<boolean> {
-  const result = await query('DELETE FROM vendor_questionnaire_questions WHERE id = $1', [id]);
+export async function deleteQuestion(workspaceId: string, id: string): Promise<boolean> {
+  const result = await query(
+    `DELETE FROM vendor_questionnaire_questions question
+     USING vendor_questionnaires questionnaire
+     WHERE question.id = $1
+       AND questionnaire.id = question.questionnaire_id
+       AND questionnaire.workspace_id = $2
+       AND questionnaire.status = 'draft'`,
+    [id, workspaceId],
+  );
   return result.rowCount ? result.rowCount > 0 : false;
 }
 

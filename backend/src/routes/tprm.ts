@@ -422,10 +422,12 @@ router.delete('/questionnaires/:id', requireRole(ROLES.ADMIN_LIKE), async (req, 
 
     res.json({ data: { success: true }, error: null });
   } catch (error) {
-    res.status(500).json({
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const conflict = ['QUESTIONNAIRE_NOT_DRAFT', 'STALE_STATE'].includes(code);
+    res.status(conflict ? 409 : 500).json({
       data: null,
       error: {
-        code: 'DELETE_QUESTIONNAIRE_ERROR',
+        code: conflict ? code : 'DELETE_QUESTIONNAIRE_ERROR',
         message: error instanceof Error ? error.message : 'Failed to delete questionnaire',
       },
     });
