@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ActivityFeed,
   Badge,
@@ -69,6 +70,39 @@ const pageStyle = {
   overflowX: 'hidden' as const,
 };
 
+type PrivacyActivityTargetType = 'privacy_data_inventory' | 'privacy_ropa' | 'privacy_dpia' | 'privacy_risk' | 'privacy_consent' | 'privacy_dsar' | 'privacy_breach' | 'privacy_retention' | 'privacy_transfer' | 'privacy_third_party' | 'privacy_data_governance' | 'privacy_lineage' | 'privacy_quality' | 'privacy_discovery' | 'privacy_audit' | 'privacy_report';
+const privacyActivityTargetTypes: PrivacyActivityTargetType[] = ['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_report'];
+
+function isPrivacyActivityTargetType(value: string | null): value is PrivacyActivityTargetType {
+  return Boolean(value && privacyActivityTargetTypes.includes(value as PrivacyActivityTargetType));
+}
+
+function hasPrivacyActivityRecord(state: PrivacyState, type: PrivacyActivityTargetType, id: string) {
+  if (type === 'privacy_data_inventory') return state.dataInventory.some((item) => item.id === id);
+  if (type === 'privacy_ropa') return state.ropaRecords.some((item) => item.id === id);
+  if (type === 'privacy_dpia') return state.dpias.some((item) => item.id === id);
+  if (type === 'privacy_risk') return state.risks.some((item) => item.id === id);
+  if (type === 'privacy_consent') return state.consents.some((item) => item.id === id);
+  if (type === 'privacy_dsar') return state.dsars.some((item) => item.id === id);
+  if (type === 'privacy_breach') return state.breaches.some((item) => item.id === id);
+  if (type === 'privacy_retention') return state.retentionRecords.some((item) => item.id === id);
+  if (type === 'privacy_transfer') return state.transfers.some((item) => item.id === id);
+  if (type === 'privacy_third_party') return state.thirdParties.some((item) => item.id === id);
+  if (type === 'privacy_data_governance') return state.governanceRecords.some((item) => item.id === id);
+  if (type === 'privacy_lineage') return state.lineages.some((item) => item.id === id);
+  if (type === 'privacy_quality') return state.qualityRecords.some((item) => item.id === id);
+  if (type === 'privacy_discovery') return state.discoveryRecords.some((item) => item.id === id);
+  if (type === 'privacy_audit') return state.audits.some((item) => item.id === id);
+  return state.reports.some((item) => item.id === id);
+}
+
+function previewWithTarget<T extends { id: string }>(records: T[], limit: number, targetId?: string) {
+  const visible = records.slice(0, limit);
+  const requested = targetId ? records.find((item) => item.id === targetId) : null;
+  if (requested && !visible.some((item) => item.id === requested.id)) visible.push(requested);
+  return visible;
+}
+
 function statusVariant(status: string) {
   if (status === 'healthy' || status === 'complete' || status === 'approved' || status === 'granted' || status === 'completed') return 'success';
   if (status === 'critical' || status === 'open' || status === 'rejected' || status === 'overdue') return 'danger';
@@ -99,6 +133,7 @@ function riskBadge(score: number) {
 }
 
 export function PrivacyDataGovernance() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
   const [state, setState] = useState<PrivacyState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
@@ -117,12 +152,17 @@ export function PrivacyDataGovernance() {
   const [registerEntry, setRegisterEntry] = useState<'inventory' | 'ropa' | 'dsar' | 'breach' | 'retention' | 'transfer' | 'consent' | 'processor' | 'governance' | 'audit' | 'risk' | 'discovery' | null>(null);
   const [dpiaHistory, setDpiaHistory] = useState<Record<string, DpiaLifecycleEvent[]>>({});
   const [selectedDpia, setSelectedDpia] = useState<DpiaRecord | null>(null);
+  const [activityTarget, setActivityTarget] = useState<{ type: PrivacyActivityTargetType; id: string } | null>(null);
+  const [routeRecordUnavailable, setRouteRecordUnavailable] = useState(false);
   const [selectedInventory, setSelectedInventory] = useState<DataInventoryRecord | null>(null);
   const [classificationHistory, setClassificationHistory] = useState<DataClassificationEvent[]>([]);
   const [loadingClassificationHistory, setLoadingClassificationHistory] = useState(false);
   const [rejectingDpia, setRejectingDpia] = useState<DpiaRecord | null>(null);
   const [rejectionRationale, setRejectionRationale] = useState('');
   const [rejectionError, setRejectionError] = useState<string | null>(null);
+  const routeRecordId = searchParams.get('record') || '';
+  const requestedRecordType = searchParams.get('recordType');
+  const routeRecordType = isPrivacyActivityTargetType(requestedRecordType) ? requestedRecordType : null;
 
   const loadState = useCallback(async () => {
     const sequence = ++stateRequestSequence.current;
@@ -159,6 +199,8 @@ export function PrivacyDataGovernance() {
     setIsDpiaModalOpen(false);
     setRegisterEntry(null);
     setSelectedDpia(null);
+    setActivityTarget(null);
+    setRouteRecordUnavailable(false);
     setSelectedInventory(null);
     setClassificationHistory([]);
     setLoadingClassificationHistory(false);
@@ -169,6 +211,30 @@ export function PrivacyDataGovernance() {
     void loadState();
     return () => { sequenceRef.current++; };
   }, [currentWorkspace.id, loadState]);
+
+  useEffect(() => {
+    if (!routeRecordId || !routeRecordType || !state || stateWorkspaceId !== currentWorkspace.id) return;
+    const available = hasPrivacyActivityRecord(state, routeRecordType, routeRecordId);
+    setActivityTarget(available ? { type: routeRecordType, id: routeRecordId } : null);
+    setSelectedDpia(routeRecordType === 'privacy_dpia' && available ? state.dpias.find((item) => item.id === routeRecordId) || null : null);
+    setRouteRecordUnavailable(!available);
+  }, [currentWorkspace.id, routeRecordId, routeRecordType, state, stateWorkspaceId]);
+
+  useEffect(() => {
+    if (!activityTarget) return;
+    const frame = requestAnimationFrame(() => document.getElementById(`privacy-activity-${activityTarget.type}-${activityTarget.id}`)?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, [activityTarget]);
+
+  const clearRouteRecord = () => {
+    if (!routeRecordId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    next.delete('recordType');
+    setSearchParams(next, { replace: true });
+    setActivityTarget(null);
+    setRouteRecordUnavailable(false);
+  };
 
   const handleAction = async <T,>(key: string, action: () => Promise<T>, onSuccess?: (result: T) => void) => {
     if (actionLock.current) return;
@@ -404,6 +470,17 @@ export function PrivacyDataGovernance() {
   }
 
   const stateData = stateWorkspaceId === currentWorkspace.id ? state : null;
+  const activityStyle = (type: PrivacyActivityTargetType, id: string) => activityTarget?.type === type && activityTarget.id === id ? { outline: `2px solid ${theme.colors.primary}`, outlineOffset: 2 } : {};
+  const targetIdFor = (type: PrivacyActivityTargetType) => activityTarget?.type === type ? activityTarget.id : undefined;
+  const displayedConsents = stateData ? previewWithTarget(stateData.consents, 4, targetIdFor('privacy_consent')) : [];
+  const displayedDsars = stateData ? previewWithTarget(stateData.dsars, 4, targetIdFor('privacy_dsar')) : [];
+  const displayedGovernance = stateData ? previewWithTarget(stateData.governanceRecords, 3, targetIdFor('privacy_data_governance')) : [];
+  const displayedQuality = stateData ? previewWithTarget(stateData.qualityRecords, 2, targetIdFor('privacy_quality')) : [];
+  const displayedRetention = stateData ? previewWithTarget(stateData.retentionRecords, 3, targetIdFor('privacy_retention')) : [];
+  const displayedTransfers = stateData ? previewWithTarget(stateData.transfers, 3, targetIdFor('privacy_transfer')) : [];
+  const displayedThirdParties = stateData ? previewWithTarget(stateData.thirdParties, 3, targetIdFor('privacy_third_party')) : [];
+  const displayedLineages = stateData ? previewWithTarget(stateData.lineages, 3, targetIdFor('privacy_lineage')) : [];
+  const displayedDiscovery = stateData ? previewWithTarget(stateData.discoveryRecords, 3, targetIdFor('privacy_discovery')) : [];
 
   return (
     <div style={pageStyle}>
@@ -432,6 +509,12 @@ export function PrivacyDataGovernance() {
       {error ? (
         <Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.warningLight, color: theme.colors.text.main }}>
           {error}
+        </Card>
+      ) : null}
+
+      {routeRecordUnavailable ? (
+        <Card role="alert" style={{ padding: theme.spacing[3], backgroundColor: theme.colors.semantic.warningLight, color: theme.colors.text.main }}>
+          The requested privacy record is not available in this workspace. Confirm that the activity belongs to this workspace or choose a record from the current register.
         </Card>
       ) : null}
 
@@ -522,9 +605,9 @@ export function PrivacyDataGovernance() {
               </thead>
               <tbody>
                 {stateData.dataInventory.map((item) => (
-                  <tr key={item.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
+                  <tr id={`privacy-activity-privacy_data_inventory-${item.id}`} key={item.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, ...activityStyle('privacy_data_inventory', item.id) }}>
                     <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>
-                      <button type="button" onClick={() => void selectInventory(item)} style={{ border: 0, padding: 0, background: 'transparent', color: theme.colors.primary, font: 'inherit', fontWeight: theme.typography.weights.semibold, cursor: 'pointer', textAlign: 'left' }}>{item.dataAssetName}</button>
+                      <button type="button" onClick={() => { clearRouteRecord(); void selectInventory(item); }} style={{ border: 0, padding: 0, background: 'transparent', color: theme.colors.primary, font: 'inherit', fontWeight: theme.typography.weights.semibold, cursor: 'pointer', textAlign: 'left' }}>{item.dataAssetName}</button>
                       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.dataCategory} · {item.retentionRequirement}</div>
                     </td>
                     <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{item.businessOwner}</td>
@@ -552,7 +635,7 @@ export function PrivacyDataGovernance() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.ropaRecords.map((item) => (
-                  <Card key={item.id} style={{ padding: theme.spacing[3] }}>
+                  <div id={`privacy-activity-privacy_ropa-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_ropa', item.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.processingActivity}</div>
@@ -563,7 +646,7 @@ export function PrivacyDataGovernance() {
                     <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
                       {item.legalBasis} · {item.recipients.join(', ')} · transfers {item.crossBorderTransfers.join(', ') || 'None'}
                     </div>
-                  </Card>
+                  </Card></div>
                 ))}
               </div>
             </PageSectionCard>
@@ -575,7 +658,7 @@ export function PrivacyDataGovernance() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.dpias.map((item) => (
-                  <Card key={item.id} role="button" style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, cursor: 'pointer' }} onClick={() => setSelectedDpia(item)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedDpia(item); } }} tabIndex={0}>
+                  <div id={`privacy-activity-privacy_dpia-${item.id}`} key={item.id}><Card role="button" style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, cursor: 'pointer', ...activityStyle('privacy_dpia', item.id) }} onClick={() => { setSelectedDpia(item); clearRouteRecord(); }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedDpia(item); clearRouteRecord(); } }} tabIndex={0}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.assessmentName}</div>
@@ -606,14 +689,14 @@ export function PrivacyDataGovernance() {
                         ))}
                       </div>
                     ) : null}
-                  </Card>
+                  </Card></div>
                 ))}
               </div>
             </PageSectionCard>
           </div>
 
           {selectedDpia ? (
-            <PageSectionCard title={selectedDpia.assessmentName} subtitle="Selected DPIA and its persisted control governance context." action={<Button variant="ghost" onClick={() => setSelectedDpia(null)}>Close</Button>}>
+            <PageSectionCard title={selectedDpia.assessmentName} subtitle="Selected DPIA and its persisted control governance context." action={<Button variant="ghost" onClick={() => { setSelectedDpia(null); clearRouteRecord(); }}>Close</Button>}>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 0.8fr) minmax(0, 1.2fr)', gap: theme.spacing[4] }}>
                 <div style={{ display: 'grid', gap: theme.spacing[2], alignContent: 'start' }}>
                   <div><strong>Owner</strong><div>{selectedDpia.owner}</div></div>
@@ -653,7 +736,7 @@ export function PrivacyDataGovernance() {
                 </thead>
                 <tbody>
                   {stateData.risks.map((risk) => (
-                    <tr key={risk.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}` }}>
+                    <tr id={`privacy-activity-privacy_risk-${risk.id}`} key={risk.id} style={{ borderTop: `1px solid ${theme.colors.borderLight}`, ...activityStyle('privacy_risk', risk.id) }}>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>
                         <div>{risk.title}</div>
                         <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{risk.mitigation}</div>
@@ -674,8 +757,8 @@ export function PrivacyDataGovernance() {
               subtitle="Consent lifecycle and subject rights workflow with SLA visibility and evidence status."
               countLabel={`${stateData.consents.length + stateData.dsars.length} records`}
             >
-              {stateData.consents.slice(0, 4).map((item) => (
-                <Card key={item.id} style={{ padding: theme.spacing[3] }}>
+              {displayedConsents.map((item) => (
+                <div id={`privacy-activity-privacy_consent-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_consent', item.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                     <div>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.dataSubject}</div>
@@ -683,10 +766,10 @@ export function PrivacyDataGovernance() {
                     </div>
                     <Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge>
                   </div>
-                </Card>
+                </Card></div>
               ))}
-              {stateData.dsars.slice(0, 4).map((item) => (
-                <Card key={item.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+              {displayedDsars.map((item) => (
+                <div id={`privacy-activity-privacy_dsar-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_dsar', item.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                     <div>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.requestId}</div>
@@ -694,7 +777,7 @@ export function PrivacyDataGovernance() {
                     </div>
                     <Badge variant={statusVariant(item.status)} size="sm">{item.status.replace(/_/g, ' ')}</Badge>
                   </div>
-                </Card>
+                </Card></div>
               ))}
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                 <Button variant="outline" onClick={() => setRegisterEntry('consent')} disabled={Boolean(working)}>Add Consent</Button>
@@ -710,7 +793,7 @@ export function PrivacyDataGovernance() {
               countLabel={`${stateData.breaches.length + stateData.transfers.length + stateData.thirdParties.length} records`}
             >
               {stateData.breaches.map((item) => (
-                <Card key={item.id} style={{ padding: theme.spacing[3] }}>
+                <div id={`privacy-activity-privacy_breach-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_breach', item.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                     <div>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.breachType}</div>
@@ -722,7 +805,22 @@ export function PrivacyDataGovernance() {
                     </div>
                   </div>
                   <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{item.remediation}</div>
-                </Card>
+                </Card></div>
+              ))}
+              {displayedRetention.map((item) => (
+                <div id={`privacy-activity-privacy_retention-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_retention', item.id) }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}><div><strong>{item.assetName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.retentionPeriod} · review {formatDate(item.reviewDate)}</div></div><Badge variant={statusVariant(item.violationStatus)} size="sm">{item.legalHold ? 'Legal hold' : item.archiveStatus}</Badge></div>
+                </Card></div>
+              ))}
+              {displayedTransfers.map((item) => (
+                <div id={`privacy-activity-privacy_transfer-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_transfer', item.id) }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}><div><strong>{item.transferName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.jurisdiction} · {item.transferMechanism}</div></div><Badge variant={severityVariant(item.transferRiskRating)} size="sm">{item.transferRiskRating}</Badge></div>
+                </Card></div>
+              ))}
+              {displayedThirdParties.map((item) => (
+                <div id={`privacy-activity-privacy_third_party-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_third_party', item.id) }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}><div><strong>{item.vendorName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.role} · {item.privacyIncidentCount} incidents</div></div><Badge variant={statusVariant(item.privacyAssessmentStatus)} size="sm">{item.complianceRating}%</Badge></div>
+                </Card></div>
               ))}
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                 <Button variant="outline" onClick={() => setRegisterEntry('breach')} disabled={Boolean(working)}>Add Breach</Button>
@@ -738,8 +836,8 @@ export function PrivacyDataGovernance() {
               action={<Button variant="outline" onClick={() => setRegisterEntry('governance')} disabled={Boolean(working)}>Add Governance Record</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-                {stateData.governanceRecords.slice(0, 3).map((item) => (
-                  <Card key={item.id} style={{ padding: theme.spacing[3] }}>
+                {displayedGovernance.map((item) => (
+                  <div id={`privacy-activity-privacy_data_governance-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_data_governance', item.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.dataDomain}</div>
@@ -747,10 +845,10 @@ export function PrivacyDataGovernance() {
                       </div>
                       <Badge variant={statusVariant(item.status)} size="sm">{item.dataQualityScore}%</Badge>
                     </div>
-                  </Card>
+                  </Card></div>
                 ))}
-                {stateData.qualityRecords.slice(0, 2).map((item) => (
-                  <Card key={item.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                {displayedQuality.map((item) => (
+                  <div id={`privacy-activity-privacy_quality-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_quality', item.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.datasetName}</div>
@@ -758,7 +856,13 @@ export function PrivacyDataGovernance() {
                       </div>
                       <Badge variant={item.qualityScore >= 80 ? 'success' : 'warning'} size="sm">{item.qualityScore}%</Badge>
                     </div>
-                  </Card>
+                  </Card></div>
+                ))}
+                {displayedLineages.map((item) => (
+                  <div id={`privacy-activity-privacy_lineage-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_lineage', item.id) }}><strong>{item.lineageName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.source} → {item.processing} → {item.storage}</div></Card></div>
+                ))}
+                {displayedDiscovery.map((item) => (
+                  <div id={`privacy-activity-privacy_discovery-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_discovery', item.id) }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><div><strong>{item.repositoryName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.repositoryType.replace(/_/g, ' ')} · {item.owner}</div></div><Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge></div></Card></div>
                 ))}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
                   <div>Lineage maps: <strong style={{ color: theme.colors.text.main }}>{stateData.lineages.length}</strong></div>
@@ -808,7 +912,7 @@ export function PrivacyDataGovernance() {
               </div>
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.audits.map((item) => (
-                  <Card key={item.id} style={{ padding: theme.spacing[3] }}>
+                  <div id={`privacy-activity-privacy_audit-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_audit', item.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.auditName}</div>
@@ -816,10 +920,10 @@ export function PrivacyDataGovernance() {
                       </div>
                       <Badge variant={statusVariant(item.status)} size="sm">{item.findingsCount} findings</Badge>
                     </div>
-                  </Card>
+                  </Card></div>
                 ))}
                 {stateData.reports.map((item) => (
-                  <Card key={item.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <div id={`privacy-activity-privacy_report-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_report', item.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.title}</div>
@@ -827,7 +931,7 @@ export function PrivacyDataGovernance() {
                       </div>
                       <Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge>
                     </div>
-                  </Card>
+                  </Card></div>
                 ))}
               </div>
             </PageSectionCard>

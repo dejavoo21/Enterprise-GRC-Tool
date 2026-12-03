@@ -115,6 +115,7 @@ function getActivityRouteKey(entry: ActivityLedgerEntry) {
   if (entry.targetType === 'soa_document') return 'soa';
   if (entry.targetType === 'asset') return 'assets';
   if (['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report'].includes(entry.targetType)) return 'ai-governance';
+  if (['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_report'].includes(entry.targetType)) return 'privacy-data-governance';
   if (entry.targetType === 'vendor') return 'vendors';
   if (entry.targetType === 'vendor_subprocessor') return 'tprm-subprocessors';
   if (entry.targetType === 'vendor_assessment') return 'tprm-assessments';
@@ -156,6 +157,7 @@ function getActivitySearch(entry: ActivityLedgerEntry) {
   if (!entry.targetId) return undefined;
   if (entry.targetType === 'soa_document' || entry.targetType === 'control' || entry.targetType === 'asset') return `record=${encodeURIComponent(entry.targetId)}`;
   if (['ai_system', 'ai_model', 'ai_assessment', 'ai_control', 'ai_incident', 'ai_vendor', 'ai_training_program', 'ai_framework_program', 'ai_report'].includes(entry.targetType)) return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
+  if (['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_report'].includes(entry.targetType)) return `recordType=${encodeURIComponent(entry.targetType)}&record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'governance_document') return `source=${encodeURIComponent(entry.targetId)}`;
   if (['vendor', 'vendor_subprocessor', 'vendor_assessment', 'vendor_contract', 'vendor_questionnaire'].includes(entry.targetType)) return `record=${encodeURIComponent(entry.targetId)}`;
   if (entry.targetType === 'vendor_incident') return `incident=${encodeURIComponent(entry.targetId)}`;
