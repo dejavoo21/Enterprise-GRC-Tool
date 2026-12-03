@@ -9,6 +9,8 @@ import {
   createEsgKpi,
   createEsgReport,
   createEsgRisk,
+  listEsgRiskHistory,
+  transitionEsgRisk,
   createEsgTarget,
   createGovernanceMetric,
   createSocialMetric,
@@ -35,6 +37,11 @@ const validateEntry = (path: string): RequestHandler => (req, res, next) => {
   const errors = validateEsgInput(path, req.body || {});
   if (!errors.length) return next();
   return res.status(400).json({ data: null, error: { code: 'ESG_INPUT_INVALID', message: errors.join('; ') } });
+};
+
+const requireEsgRiskTransitionPermission: RequestHandler = (req, res, next) => {
+  const action = req.body?.status === 'accepted' ? 'approve' : 'edit';
+  return requirePermission('Risks', action)(req, res, next);
 };
 
 router.get('/state', requirePermission('Reports', 'view'), async (req, res) => {
@@ -161,6 +168,37 @@ router.post('/risks', requirePermission('Risks', 'create'), validateEntry('/risk
     const status = invalidLink || validation ? 400 : 500;
     const code = invalidLink ? 'INVALID_WORKSPACE_LINK' : validation ? 'ESG_INPUT_INVALID' : 'ESG_RISK_CREATE_FAILED';
     res.status(status).json({ data: null, error: { code, message: invalidLink || validation ? error.message : 'Failed to create ESG risk' } });
+  }
+});
+
+router.get('/risks/:id/history', requirePermission('Risks', 'view'), async (req, res) => {
+  try {
+    const events = await listEsgRiskHistory(getWorkspaceId(req), req.params.id);
+    res.json({ data: events, error: null });
+  } catch {
+    res.status(500).json({ data: null, error: { code: 'ESG_RISK_HISTORY_FAILED', message: 'Failed to load ESG Risk history' } });
+  }
+});
+
+router.post('/risks/:id/transition', requireEsgRiskTransitionPermission, async (req, res) => {
+  try {
+    const record = await transitionEsgRisk(getWorkspaceId(req), req.params.id, req.body || {}, req.authUser!.userId);
+    if (!record) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'ESG Risk not found in this workspace.' } });
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'ESG risk status changed',
+      category: 'risk',
+      targetType: 'esg_risk',
+      targetId: record.id,
+      targetName: record.title,
+      newValue: { status: record.status },
+      outcome: record.status === 'closed' ? 'success' : 'pending',
+      severity: record.severity === 'critical' ? 'critical' : record.severity === 'high' ? 'high' : 'medium',
+      notes: String(req.body?.rationale || ''),
+    }));
+    return res.json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof EsgRiskValidationError;
+    return res.status(validation ? 409 : 500).json({ data: null, error: { code: validation ? 'ESG_RISK_TRANSITION_INVALID' : 'ESG_RISK_TRANSITION_FAILED', message: validation ? error.message : 'Failed to transition ESG Risk' } });
   }
 });
 

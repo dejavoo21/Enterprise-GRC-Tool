@@ -17,15 +17,19 @@ import { Modal } from '../components/Modal';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
   fetchEsgIncidentHistory,
+  fetchEsgRiskHistory,
   fetchEsgState,
   generateEsgReport,
   transitionEsgIncidentRecord,
+  transitionEsgRiskRecord,
 } from '../lib/api';
 import { theme } from '../theme';
 import type {
   EsgReportType,
   EsgIncidentRecord,
   EsgIncidentTransitionEvent,
+  EsgRiskRecord,
+  EsgRiskTransitionEvent,
   EsgState,
   EsgStatus,
   EsgTrend,
@@ -73,6 +77,14 @@ const nextIncidentStatus: Partial<Record<EsgIncidentRecord['status'], EsgInciden
   remediating: 'closed',
 };
 
+const nextRiskStatuses: Record<EsgRiskRecord['status'], EsgRiskRecord['status'][]> = {
+  identified: ['assessed'],
+  assessed: ['mitigating', 'accepted'],
+  mitigating: ['closed'],
+  accepted: ['closed'],
+  closed: [],
+};
+
 export function EsgManagement() {
   const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
@@ -87,6 +99,12 @@ export function EsgManagement() {
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [entryKind, setEntryKind] = useState<EsgEntryKind | null>(null);
+  const [riskReview, setRiskReview] = useState<EsgRiskRecord | null>(null);
+  const [riskNextStatus, setRiskNextStatus] = useState<EsgRiskRecord['status'] | ''>('');
+  const [riskRationale, setRiskRationale] = useState('');
+  const [riskAcknowledged, setRiskAcknowledged] = useState(false);
+  const [riskHistory, setRiskHistory] = useState<EsgRiskTransitionEvent[]>([]);
+  const [riskHistoryState, setRiskHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [incidentReview, setIncidentReview] = useState<EsgIncidentRecord | null>(null);
   const [incidentRationale, setIncidentRationale] = useState('');
   const [incidentAcknowledged, setIncidentAcknowledged] = useState(false);
@@ -96,6 +114,7 @@ export function EsgManagement() {
   const stateRequestSequence = useRef(0);
   const actionSequence = useRef(0);
   const incidentHistorySequence = useRef(0);
+  const riskHistorySequence = useRef(0);
   const actionLock = useRef(false);
   const currentWorkspaceIdRef = useRef(activeWorkspaceId);
   const pageRef = useRef<HTMLDivElement|null>(null);
@@ -128,6 +147,13 @@ export function EsgManagement() {
     setError(null);
     setFeedback('');
     setEntryKind(null);
+    setRiskReview(null);
+    setRiskNextStatus('');
+    setRiskRationale('');
+    setRiskAcknowledged(false);
+    setRiskHistory([]);
+    setRiskHistoryState('idle');
+    riskHistorySequence.current++;
     setIncidentReview(null);
     setIncidentRationale('');
     setIncidentAcknowledged(false);
@@ -188,6 +214,48 @@ export function EsgManagement() {
 
   const generateReport = async (reportType: EsgReportType) => {
     await generateEsgReport(reportType);
+  };
+
+  const closeRiskReview = () => {
+    if (working) return;
+    setRiskReview(null);
+    setRiskNextStatus('');
+    setRiskRationale('');
+    setRiskAcknowledged(false);
+    setRiskHistory([]);
+    setRiskHistoryState('idle');
+    riskHistorySequence.current++;
+  };
+
+  const openRiskReview = (risk: EsgRiskRecord) => {
+    const sequence = ++riskHistorySequence.current;
+    const requestedWorkspaceId = currentWorkspaceIdRef.current;
+    setRiskReview(risk);
+    setRiskNextStatus(nextRiskStatuses[risk.status][0] || '');
+    setRiskRationale('');
+    setRiskAcknowledged(false);
+    setRiskHistory([]);
+    setRiskHistoryState('loading');
+    void fetchEsgRiskHistory(risk.id).then((events) => {
+      if (sequence !== riskHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setRiskHistory(events);
+      setRiskHistoryState('ready');
+    }).catch(() => {
+      if (sequence !== riskHistorySequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
+      setRiskHistoryState('error');
+    });
+  };
+
+  const submitRiskTransition = async () => {
+    const risk = riskReview;
+    const next = riskNextStatus;
+    const rationale = riskRationale.trim();
+    if (!risk || !next || !nextRiskStatuses[risk.status].includes(next) || !riskAcknowledged || rationale.length < 10) return;
+    await handleAction(`risk-${risk.id}`, async () => {
+      await transitionEsgRiskRecord(risk.id, next, rationale);
+      if (risk.id === riskReview?.id) closeRiskReview();
+      setFeedback(`ESG Risk moved to ${next.replace(/_/g, ' ')}.`);
+    });
   };
 
   const closeIncidentReview = () => {
@@ -552,7 +620,14 @@ export function EsgManagement() {
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={risk.severity === 'critical' || risk.severity === 'high' ? 'danger' : 'warning'} size="sm">{risk.severity}</Badge></td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={severityVariant(risk.riskScore)} size="sm">{risk.riskScore}</Badge></td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{risk.owner}</td>
-                      <td style={{ padding: theme.spacing[3] }}><Badge variant={statusVariant(risk.status as EsgStatus)} size="sm">{risk.status}</Badge></td>
+                      <td style={{ padding: theme.spacing[3] }}>
+                        <Badge variant={statusVariant(risk.status as EsgStatus)} size="sm">{risk.status}</Badge>
+                        {nextRiskStatuses[risk.status].length ? (
+                          <div className="esgRiskActions">
+                            <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openRiskReview(risk)}>Review status</Button>
+                          </div>
+                        ) : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -774,6 +849,69 @@ export function EsgManagement() {
         />
       )}
       <EsgEntryModal key={`${activeWorkspaceId}-${entryKind || 'closed'}`} kind={entryKind} onClose={() => setEntryKind(null)} onSaved={handleEntrySaved} />
+      <Modal
+        isOpen={Boolean(riskReview)}
+        onClose={closeRiskReview}
+        title="Review ESG Risk lifecycle change"
+        footer={(
+          <>
+            <Button variant="outline" disabled={Boolean(working)} onClick={closeRiskReview}>Cancel</Button>
+            <Button
+              disabled={Boolean(working) || !riskNextStatus || !riskAcknowledged || riskRationale.trim().length < 10}
+              onClick={() => void submitRiskTransition()}
+            >
+              {working ? 'Saving...' : `Confirm ${riskNextStatus ? riskNextStatus.replace(/_/g, ' ') : 'decision'}`}
+            </Button>
+          </>
+        )}
+      >
+        {riskReview ? (
+          <div className="esgIncidentReview">
+            <p>Confirm the exact ESG Risk and permitted lifecycle decision before saving.</p>
+            <dl>
+              <dt>ESG Risk</dt><dd>{riskReview.title}</dd>
+              <dt>Current status</dt><dd>{riskReview.status}</dd>
+            </dl>
+            <label htmlFor="esg-risk-next-status">Proposed status</label>
+            <select
+              id="esg-risk-next-status"
+              value={riskNextStatus}
+              disabled={Boolean(working)}
+              onChange={(event) => setRiskNextStatus(event.target.value as EsgRiskRecord['status'])}
+            >
+              {nextRiskStatuses[riskReview.status].map((status) => <option key={status} value={status}>{status.replace(/_/g, ' ')}</option>)}
+            </select>
+            <label htmlFor="esg-risk-rationale">Decision rationale</label>
+            <textarea
+              id="esg-risk-rationale"
+              value={riskRationale}
+              minLength={10}
+              maxLength={2000}
+              required
+              disabled={Boolean(working)}
+              onChange={(event) => setRiskRationale(event.target.value)}
+              placeholder="Describe the reviewed assessment, treatment, acceptance or closure decision."
+            />
+            <label className="esgIncidentAcknowledge">
+              <input type="checkbox" checked={riskAcknowledged} disabled={Boolean(working)} onChange={(event) => setRiskAcknowledged(event.target.checked)} />
+              I reviewed the ESG Risk, current state and proposed lifecycle decision.
+            </label>
+            <section className="esgIncidentHistory" aria-live="polite">
+              <h3>Lifecycle history</h3>
+              {riskHistoryState === 'loading' ? <p>Loading recorded decisions...</p> : null}
+              {riskHistoryState === 'error' ? <p>Lifecycle history is temporarily unavailable. No decision history is inferred.</p> : null}
+              {riskHistoryState === 'ready' && riskHistory.length === 0 ? <p>No lifecycle decision has been recorded yet.</p> : null}
+              {riskHistory.map((event) => (
+                <article key={event.id}>
+                  <strong>{event.previousStatus} to {event.newStatus}</strong>
+                  <span>{formatDate(event.createdAt)}</span>
+                  <p>{event.rationale}</p>
+                </article>
+              ))}
+            </section>
+          </div>
+        ) : null}
+      </Modal>
       <Modal
         isOpen={Boolean(incidentReview)}
         onClose={closeIncidentReview}

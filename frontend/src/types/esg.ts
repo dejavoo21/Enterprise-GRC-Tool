@@ -101,6 +101,16 @@ export interface EsgRiskRecord {
   updatedAt: string;
 }
 
+export interface EsgRiskTransitionEvent {
+  id: string;
+  riskId: string;
+  previousStatus: EsgRiskRecord['status'];
+  newStatus: EsgRiskRecord['status'];
+  rationale: string;
+  actorUserId: string;
+  createdAt: string;
+}
+
 export interface EsgKpiRecord {
   id: string;
   workspaceId: string;

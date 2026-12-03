@@ -563,6 +563,7 @@ import type {
   EsgReportRecord,
   EsgReportType,
   EsgRiskRecord,
+  EsgRiskTransitionEvent,
   EsgState,
   EsgTargetRecord,
   GovernanceMetricRecord,
@@ -1158,6 +1159,25 @@ export async function createEsgRiskRecord(payload: Partial<EsgRiskRecord>): Prom
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }
+  );
+  return result.data;
+}
+
+export async function transitionEsgRiskRecord(id: string, status: EsgRiskRecord['status'], rationale: string): Promise<EsgRiskRecord> {
+  const result = await apiCall<{ data: EsgRiskRecord; error: null }>(
+    `${API_BASE}/esg/risks/${encodeURIComponent(id)}/transition`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, rationale }),
+    }
+  );
+  return result.data;
+}
+
+export async function fetchEsgRiskHistory(id: string): Promise<EsgRiskTransitionEvent[]> {
+  const result = await apiCall<{ data: EsgRiskTransitionEvent[]; error: null }>(
+    `${API_BASE}/esg/risks/${encodeURIComponent(id)}/history`
   );
   return result.data;
 }

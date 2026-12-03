@@ -56,6 +56,10 @@
   margin-top: 0.75rem;
 }
 
+.esgRiskActions {
+  margin-top: 0.5rem;
+}
+
 .esgIncidentReview {
   display: grid;
   gap: 0.9rem;
@@ -80,6 +84,11 @@
 .esgIncidentReview dd {
   margin: 0;
   font-weight: 650;
+}
+
+.esgIncidentReview textarea,
+.esgIncidentReview select {
+  width: 100%;
 }
 
 .esgIncidentReview textarea {

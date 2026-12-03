@@ -6,6 +6,13 @@ type EsgRiskIntake = Pick<EsgRiskRecord, 'title' | 'category' | 'severity' | 'st
 
 const CATEGORIES: EsgRiskRecord['category'][] = ['climate', 'environmental', 'human_rights', 'labor', 'reputation', 'ethics', 'governance', 'supply_chain', 'sustainability'];
 const SEVERITIES: EsgRiskRecord['severity'][] = ['low', 'medium', 'high', 'critical'];
+const TRANSITIONS: Record<EsgRiskRecord['status'], readonly EsgRiskRecord['status'][]> = {
+  identified: ['assessed'],
+  assessed: ['mitigating', 'accepted'],
+  mitigating: ['closed'],
+  accepted: ['closed'],
+  closed: [],
+};
 
 function boundedText(value: unknown, label: string, min: number, max: number): string {
   if (typeof value !== 'string') throw new EsgRiskValidationError(`${label} must be between ${min} and ${max} characters.`);
@@ -38,5 +45,16 @@ export function normalizeEsgRiskIntake(input: Partial<EsgRiskRecord>): EsgRiskIn
     riskScore: input.riskScore,
     mitigation: boundedText(input.mitigation, 'Mitigation', 2, 2000),
     linkedEnterpriseRiskId: optionalLink(input.linkedEnterpriseRiskId),
+  };
+}
+
+export function normalizeEsgRiskTransition(current: EsgRiskRecord['status'], next: unknown, rationale: unknown) {
+  if (!TRANSITIONS[current]) throw new EsgRiskValidationError('The current ESG Risk state is invalid.');
+  if (typeof next !== 'string' || !TRANSITIONS[current].includes(next as EsgRiskRecord['status'])) {
+    throw new EsgRiskValidationError(`ESG Risk cannot move from ${current} to ${String(next || 'an empty state')}.`);
+  }
+  return {
+    status: next as EsgRiskRecord['status'],
+    rationale: boundedText(rationale, 'Decision rationale', 10, 2000),
   };
 }
