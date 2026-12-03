@@ -299,6 +299,9 @@ export function IncidentManagement() {
   const [caseActivity, setCaseActivity] = useState<'assign' | 'comment' | null>(null);
   const [editingContext, setEditingContext] = useState(false);
   const [viewTimestamp] = useState(() => Date.now());
+  const requestedRecordType = searchParams.get('recordType');
+  const requestedRecordId = searchParams.get('record') || '';
+  const hasActivityRecordIntent = requestedRecordType === 'security_incident' || requestedRecordType === 'security_vulnerability';
 
   const load = useCallback(async () => {
     const sequence = ++stateRequestSequence.current;
@@ -364,6 +367,32 @@ export function IncidentManagement() {
       if (sequence === historyRequestSequence.current && requestedWorkspaceId === currentWorkspaceIdRef.current) setHistory([]);
     }
   };
+  const clearActivityRecordIntent = () => {
+    if (!hasActivityRecordIntent && !requestedRecordId) return;
+    setSearchParams(current => {
+      const params = new URLSearchParams(current);
+      params.delete('recordType');
+      params.delete('record');
+      return params;
+    }, { replace: true });
+  };
+  const requestedRecord = useMemo(() => {
+    if (!hasActivityRecordIntent || !requestedRecordId || stateWorkspaceId !== currentWorkspace.id || !state) return null;
+    if (requestedRecordType === 'security_vulnerability') {
+      const record = state.vulnerabilities.find(item => item.id === requestedRecordId);
+      return record ? { kind: 'vulnerability', record } as Selected : null;
+    }
+    const record = state.incidents.find(item => item.id === requestedRecordId);
+    return record ? { kind: 'incident', record } as Selected : null;
+  }, [currentWorkspace.id, hasActivityRecordIntent, requestedRecordId, requestedRecordType, state, stateWorkspaceId]);
+  useEffect(() => {
+    if (!requestedRecord || selected?.record.id === requestedRecord.record.id) return;
+    const nextTab: Tab = requestedRecord.kind === 'vulnerability' ? 'vulnerabilities' : requestedRecord.record.caseCategory === 'insider_risk' ? 'insider-risk' : 'incidents';
+    routeTabRef.current = nextTab;
+    routeSearchRef.current = '';
+    setTab(nextTab); setSearch(''); setStatus(''); setSeverity(''); setOwner(''); setSource(''); setScope('all');
+    void choose(requestedRecord).then(() => window.requestAnimationFrame(() => document.querySelector(`[data-activity-record="${CSS.escape(requestedRecord.record.id)}"]`)?.scrollIntoView({ block: 'center' })));
+  }, [requestedRecord, selected?.record.id]);
   const refreshSelection = async (interaction: number, requestedWorkspaceId: string) => {
     if (interaction !== interactionSequence.current || requestedWorkspaceId !== currentWorkspaceIdRef.current) return;
     const reviewedSelection = selected;
@@ -381,7 +410,7 @@ export function IncidentManagement() {
     interactionSequence.current += 1;
     routeTabRef.current = next; routeSearchRef.current = '';
     setTab(next); clearFilters(); setSelected(null); setHistory([]);
-    setSearchParams(current => { const params = new URLSearchParams(current); params.set('tab', next); params.delete('search'); return params; });
+    setSearchParams(current => { const params = new URLSearchParams(current); params.set('tab', next); params.delete('search'); params.delete('recordType'); params.delete('record'); return params; });
   };
 
   if (loading || stateWorkspaceId !== currentWorkspace.id) return <div className="incidentWorkspace"><EmptyStatePanel eyebrow="Incident & Vulnerability Management" title="Loading operational records" description="The platform is loading workspace-scoped incident and vulnerability records." /></div>;
@@ -414,6 +443,7 @@ export function IncidentManagement() {
   return <div className="incidentWorkspace">
     <div className="incidentHero"><PageHeader breadcrumb="Operations / Incident & Vulnerability Management" title="Incident & Vulnerability Management" description="Record, triage and resolve security incidents, reviewed insider-risk cases and vulnerabilities without replacing specialist vendor, privacy or AI workflows." action={<Button variant="primary" onClick={() => openForm(tab)}>{tab === 'insider-risk' ? 'Record insider-risk case' : tab === 'incidents' ? 'Record incident' : 'Record vulnerability'}</Button>} /></div>
     <div className="incidentTabs" role="tablist" aria-label="Incident management views"><Button role="tab" aria-selected={tab === 'incidents'} variant={tab === 'incidents' ? 'primary' : 'ghost'} onClick={() => switchTab('incidents')}>Incidents</Button><Button role="tab" aria-selected={tab === 'insider-risk'} variant={tab === 'insider-risk' ? 'primary' : 'ghost'} onClick={() => switchTab('insider-risk')}>Insider risk cases</Button><Button role="tab" aria-selected={tab === 'vulnerabilities'} variant={tab === 'vulnerabilities' ? 'primary' : 'ghost'} onClick={() => switchTab('vulnerabilities')}>Vulnerabilities</Button><Button variant="ghost" onClick={() => navigate('/issues')}>Operational actions</Button></div>
+    {hasActivityRecordIntent && requestedRecordId && !requestedRecord && <div className="incidentError" role="alert">The requested activity record is unavailable in the current workspace. <Button variant="ghost" size="sm" onClick={clearActivityRecordIntent}>Return to the register</Button></div>}
     <div className="incidentMetrics">
       <button className="incidentMetric" onClick={() => { switchTab('incidents'); setScope('active'); }}><span>Open incidents</span><strong>{summary.openIncidents}</strong><span>Active response records</span></button>
       <button className="incidentMetric" onClick={() => { switchTab('incidents'); setSeverity('critical'); }}><span>Critical incidents</span><strong>{summary.criticalIncidents}</strong><span>Immediate management attention</span></button>
@@ -425,9 +455,9 @@ export function IncidentManagement() {
     {hasFilters && <div className="incidentFilterSummary" role="status"><strong>Filters applied:</strong>{search && <span>Search: {search}</span>}{scope !== 'all' && <span>View: {titleCase(scope)}</span>}{severity && <span>Severity: {titleCase(severity)}</span>}{status && <span>Status: {titleCase(status)}</span>}{owner && <span>Owner: {owner}</span>}{source && <span>Source: {titleCase(source)}</span>}<span>{rows.length} matching record{rows.length === 1 ? '' : 's'}</span></div>}
     <div className={`incidentContent${selected ? ' incidentContent--selected' : ''}`}>
       <section className="incidentRegister"><header><strong>{tab === 'insider-risk' ? 'Insider risk case register' : tab === 'incidents' ? 'Incident register' : 'Vulnerability register'}</strong><div>{rows.length} recorded in this view</div></header>
-        {rows.length === 0 ? <EmptyStatePanel eyebrow="Current workspace" title={`No ${tab} match this view`} description="Create a reviewed record or clear the current filters. No sample records are generated." /> : <div className="incidentTableScroll"><table className="incidentTable"><thead><tr><th>Reference</th><th>Title</th><th>Severity</th><th>Status</th><th>Owner</th><th>Target</th></tr></thead><tbody>{rows.map(item => { const kind = tab === 'vulnerabilities' ? 'vulnerability' : 'incident'; const reference = 'incidentRef' in item ? item.incidentRef : item.vulnerabilityRef; const target = 'targetResolutionAt' in item ? item.targetResolutionAt : item.dueAt; const isSelected = selected?.record.id === item.id; return <tr key={item.id} tabIndex={0} role="button" aria-selected={isSelected} onClick={() => void choose({ kind, record: item } as Selected)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void choose({ kind, record: item } as Selected); } }}><td><strong>{reference}</strong></td><td>{item.title}</td><td><Badge variant={badgeVariant(item.severity)} size="sm">{titleCase(item.severity)}</Badge></td><td><Badge variant={['closed', 'resolved', 'mitigated'].includes(item.status) ? 'success' : 'default'} size="sm">{titleCase(item.status)}</Badge></td><td>{item.owner}</td><td>{formatDate(target)}</td></tr>; })}</tbody></table></div>}
+        {rows.length === 0 ? <EmptyStatePanel eyebrow="Current workspace" title={`No ${tab} match this view`} description="Create a reviewed record or clear the current filters. No sample records are generated." /> : <div className="incidentTableScroll"><table className="incidentTable"><thead><tr><th>Reference</th><th>Title</th><th>Severity</th><th>Status</th><th>Owner</th><th>Target</th></tr></thead><tbody>{rows.map(item => { const kind = tab === 'vulnerabilities' ? 'vulnerability' : 'incident'; const reference = 'incidentRef' in item ? item.incidentRef : item.vulnerabilityRef; const target = 'targetResolutionAt' in item ? item.targetResolutionAt : item.dueAt; const isSelected = selected?.record.id === item.id; return <tr key={item.id} data-activity-record={item.id} tabIndex={0} role="button" aria-selected={isSelected} onClick={() => { clearActivityRecordIntent(); void choose({ kind, record: item } as Selected); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); clearActivityRecordIntent(); void choose({ kind, record: item } as Selected); } }}><td><strong>{reference}</strong></td><td>{item.title}</td><td><Badge variant={badgeVariant(item.severity)} size="sm">{titleCase(item.severity)}</Badge></td><td><Badge variant={['closed', 'resolved', 'mitigated'].includes(item.status) ? 'success' : 'default'} size="sm">{titleCase(item.status)}</Badge></td><td>{item.owner}</td><td>{formatDate(target)}</td></tr>; })}</tbody></table></div>}
       </section>
-      {selected && <aside className="incidentDetail"><header><div><small>{selected.kind === 'incident' ? selected.record.incidentRef : selected.record.vulnerabilityRef}</small><h2>{selected.record.title}</h2></div><Button aria-label="Close details" variant="ghost" onClick={() => setSelected(null)}>Close</Button></header><div className="incidentDetailBody">
+      {selected && <aside className="incidentDetail"><header><div><small>{selected.kind === 'incident' ? selected.record.incidentRef : selected.record.vulnerabilityRef}</small><h2>{selected.record.title}</h2></div><Button aria-label="Close details" variant="ghost" onClick={() => { clearActivityRecordIntent(); setSelected(null); }}>Close</Button></header><div className="incidentDetailBody">
         <p>{selected.record.description || 'No description recorded.'}</p>
         <dl className="incidentFacts"><div><dt>Status</dt><dd>{titleCase(selected.record.status)}</dd></div><div><dt>Severity</dt><dd>{titleCase(selected.record.severity)}</dd></div><div><dt>Owner</dt><dd>{selected.record.owner}</dd></div><div><dt>Source</dt><dd>{selected.record.source}</dd></div>{selected.kind === 'incident' ? <><div><dt>Type</dt><dd>{selected.record.incidentType}</dd></div><div><dt>Detected</dt><dd>{formatDate(selected.record.detectedAt)}</dd></div></> : <><div><dt>External reference</dt><dd>{selected.record.externalReference || 'Not recorded'}</dd></div><div><dt>CVSS</dt><dd>{selected.record.cvssScore ?? 'Not recorded'}</dd></div></>}</dl>
         {selected.kind === 'incident' && selected.record.caseCategory === 'insider_risk' && <div className="incidentContext"><strong>Governed insider-risk context</strong><dl className="incidentFacts"><div><dt>Subject member ID</dt><dd>{selected.record.subjectUserId || 'Not recorded'}</dd></div><div><dt>Review due</dt><dd>{formatDate(selected.record.reviewDueAt)}</dd></div><div><dt>Risk groups</dt><dd>{selected.record.riskGroupLabels.join(', ') || 'None recorded'}</dd></div><div><dt>Handling basis</dt><dd>{selected.record.handlingBasis || 'Not recorded'}</dd></div></dl><p><strong>Reviewed indicator:</strong> {selected.record.indicatorSummary || 'Not recorded'}</p><small>No employee risk score, behaviour trend or endpoint telemetry is generated by LAFLO.</small></div>}
