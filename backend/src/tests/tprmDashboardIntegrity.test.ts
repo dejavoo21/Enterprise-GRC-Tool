@@ -34,3 +34,22 @@ test('TPRM recent records navigate to their canonical selected-record views', ()
   assert.match(management, /const recordFilter=searchParams\.get\('record'\)/);
   assert.match(management, /records\.find\(record=>record\.id===recordFilter\)/);
 });
+
+test('all canonical TPRM routes retain the Vendor Workspace shell', () => {
+  const shell = readFileSync(resolve(process.cwd(), '../frontend/src/lib/platformShell.tsx'), 'utf8');
+  const vendorStart = shell.indexOf("id: 'vendor'");
+  const privacyStart = shell.indexOf("id: 'privacy'", vendorStart);
+  const vendorWorkspace = shell.slice(vendorStart, privacyStart);
+
+  assert.ok(vendorStart >= 0 && privacyStart > vendorStart);
+  for (const routeKey of [
+    'vendors',
+    'tprm-dashboard',
+    'tprm-assessments',
+    'tprm-questionnaires',
+    'tprm-contracts',
+    'tprm-incidents',
+  ]) {
+    assert.match(vendorWorkspace, new RegExp(`key: '${routeKey}'`));
+  }
+});

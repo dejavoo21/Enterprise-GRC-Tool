@@ -239,6 +239,10 @@ export const workspaceDefinitions: WorkspaceDefinition[] = [
       { key: 'vendor-workspace', label: 'Vendor Workspace', description: 'Vendor landing workspace.', icon: <VendorIcon size={18} /> },
       { key: 'vendors', label: 'Vendors', description: 'Vendor register and lifecycle.', icon: <VendorIcon size={18} /> },
       { key: 'tprm-dashboard', label: 'Assessments & Monitoring', description: 'Third-party posture and reviews.', icon: <ReportsIcon size={18} /> },
+      { key: 'tprm-assessments', label: 'Due Diligence', description: 'Supplier due-diligence assessments and review workflow.', icon: <ReviewIcon size={18} /> },
+      { key: 'tprm-questionnaires', label: 'Questionnaires', description: 'Supplier questionnaire assignments and independent review.', icon: <PolicyIcon size={18} /> },
+      { key: 'tprm-contracts', label: 'Contracts', description: 'Supplier contracts, obligations, renewals, and lifecycle.', icon: <ReportsIcon size={18} /> },
+      { key: 'tprm-incidents', label: 'Supplier Incidents', description: 'Third-party incidents, evidence, and remediation.', icon: <IssueIcon size={18} /> },
     ],
   },
   {
