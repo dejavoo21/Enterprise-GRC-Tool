@@ -28,6 +28,10 @@
 .reportingMetricTable summary { cursor: pointer; color: var(--color-primary); font-size: 0.8rem; font-weight: 600; }
 .reportingMetricTable th, .reportingMetricTable td { padding: 0.65rem 0.75rem; border-top: 1px solid var(--color-border-light); text-align: left; font-size: 0.78rem; }
 .reportingEmpty { padding: 1rem; color: var(--color-text-secondary); text-align: center; }
+.reportingReviewSummary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin: 0; }
+.reportingReviewSummary div { min-width: 0; padding: 0.7rem 0.8rem; border: 1px solid var(--color-border-light); border-radius: 0.65rem; background: var(--color-surface-hover); }
+.reportingReviewSummary dt { color: var(--color-text-muted); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; }
+.reportingReviewSummary dd { margin: 0.25rem 0 0; overflow-wrap: anywhere; color: var(--color-text-main); font-size: 0.82rem; font-weight: 600; }
 
 .reportingField input,
 .reportingField select {
@@ -105,5 +109,9 @@
 @media (max-width: 480px) {
   .reportingWorkspace {
     gap: 0.75rem;
+  }
+
+  .reportingReviewSummary {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

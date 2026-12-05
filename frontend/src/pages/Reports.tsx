@@ -217,6 +217,8 @@ export function Reports() {
   const [working, setWorking] = useState<string | null>(null);
   const mutationLock = useRef(false);
   const mutationRequestSequence = useRef(0);
+  const [generationTemplateId, setGenerationTemplateId] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
   const [scheduleTemplateId, setScheduleTemplateId] = useState<string | null>(null);
   const [scheduleDraft, setScheduleDraft] = useState<{ name: string; frequency: ScheduleFrequency; recipient: string; nextRunAt: string }>({ name: '', frequency: 'monthly', recipient: '', nextRunAt: '' });
   const [scheduleError, setScheduleError] = useState<string | null>(null);
@@ -225,6 +227,12 @@ export function Reports() {
   const [attestationError, setAttestationError] = useState<string | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const closeSchedule = () => { if (!working && !mutationLock.current) setScheduleTemplateId(null); };
+  const closeGeneration = () => {
+    if (!working && !mutationLock.current) {
+      setGenerationTemplateId(null);
+      setGenerationError(null);
+    }
+  };
   const closeAttestation = () => {
     if (!working && !mutationLock.current) {
       setAttestationDecision(null);
@@ -282,6 +290,8 @@ export function Reports() {
     setWorking(null);
     mutationRequestSequence.current++;
     mutationLock.current = false;
+    setGenerationTemplateId(null);
+    setGenerationError(null);
     setScheduleTemplateId(null);
     setScheduleDraft({ name: '', frequency: 'monthly', recipient: '', nextRunAt: '' });
     setScheduleError(null);
@@ -308,6 +318,10 @@ export function Reports() {
   const selectedTemplate = useMemo(
     () => state?.templates.find((template) => template.id === selectedTemplateId) || filteredTemplates[0] || null,
     [filteredTemplates, selectedTemplateId, state],
+  );
+  const generationTemplate = useMemo(
+    () => state?.templates.find((template) => template.id === generationTemplateId) || null,
+    [generationTemplateId, state],
   );
 
   const filteredReports = useMemo(() => {
@@ -413,9 +427,15 @@ export function Reports() {
     }
   };
 
-  const handleGenerate = async (templateId: string) => {
+  const openGeneration = (templateId: string) => {
     if (mutationLock.current) return;
     clearRequestedRecord();
+    setGenerationTemplateId(templateId);
+    setGenerationError(null);
+  };
+
+  const handleGenerate = async (templateId: string) => {
+    if (mutationLock.current) return false;
     mutationLock.current = true;
     const mutationSequence = ++mutationRequestSequence.current;
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
@@ -429,9 +449,13 @@ export function Reports() {
       if (requestedWorkspaceId === currentWorkspaceIdRef.current) {
         setSelectedReportId(report.id);
         await loadState();
+        setGenerationTemplateId(null);
+        setGenerationError(null);
       }
+      return true;
     } catch (err) {
-      if (requestedWorkspaceId === currentWorkspaceIdRef.current) setError(err instanceof Error ? err.message : 'Failed to generate report');
+      if (requestedWorkspaceId === currentWorkspaceIdRef.current) setGenerationError(err instanceof Error ? err.message : 'Failed to generate report');
+      return false;
     } finally {
       if (mutationSequence === mutationRequestSequence.current) mutationLock.current = false;
       if (mutationSequence === mutationRequestSequence.current && requestedWorkspaceId === currentWorkspaceIdRef.current) setWorking(null);
@@ -577,7 +601,7 @@ export function Reports() {
         breadcrumb="Enterprise / Reporting & Analytics"
         title="Board Reporting Center"
         description="Generate board packs, executive summaries, committee reporting, and attestation-ready leadership narratives."
-        action={<Button variant="primary" onClick={() => selectedTemplate && void handleGenerate(selectedTemplate.id)}>Generate Current Pack</Button>}
+        action={<Button variant="primary" onClick={() => selectedTemplate && openGeneration(selectedTemplate.id)} disabled={!selectedTemplate || Boolean(working)}>Generate Current Pack</Button>}
       />
 
       <div aria-label="Reporting workflow summary">
@@ -662,7 +686,7 @@ export function Reports() {
                   onSelect={() => setSelectedTemplateId(template.id)}
                   onToggleSection={(section) => handleToggleSection(template.id, section)}
                   onSaveSections={() => void handleSaveSections(template.id)}
-                  onGenerate={() => void handleGenerate(template.id)}
+                  onGenerate={() => openGeneration(template.id)}
                   onSchedule={() => void handleSchedule(template.id)}
                 />
               ))}
@@ -797,6 +821,20 @@ export function Reports() {
               )}
             </PageSectionCard>
           </div>
+          <Modal accessibleDialog isOpen={Boolean(generationTemplate)} onClose={closeGeneration} title="Generate report pack" width="620px" footer={<><Button variant="outline" onClick={closeGeneration} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => generationTemplate && void handleGenerate(generationTemplate.id)} disabled={Boolean(working) || !generationTemplate}>{working ? 'Generating...' : 'Generate persisted snapshot'}</Button></>}>
+            {generationTemplate ? <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+              <p style={{ margin: 0, color: theme.colors.text.secondary }}>Review the exact report operation before creating a new persisted snapshot. Generation does not approve, publish, distribute, or attest the report.</p>
+              <dl className="reportingReviewSummary">
+                <div><dt>Template</dt><dd>{generationTemplate.title}</dd></div>
+                <div><dt>Format</dt><dd>{generationTemplate.defaultFormat.toUpperCase()}</dd></div>
+                <div><dt>Sections</dt><dd>{(draftSections[generationTemplate.id] || generationTemplate.sections).length}</dd></div>
+                <div><dt>Scope</dt><dd>{currentWorkspace?.name || 'Current workspace'}</dd></div>
+                <div><dt>Next state</dt><dd>Generated · awaiting independent attestation</dd></div>
+              </dl>
+              <p style={{ margin: 0, color: theme.colors.text.secondary }}>Only continue when a new point-in-time reporting record is required. Repeated generation creates another retained report and audit event.</p>
+              {generationError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{generationError}</div> : null}
+            </fieldset> : null}
+          </Modal>
           <Modal accessibleDialog isOpen={Boolean(scheduleTemplateId)} onClose={closeSchedule} title="Schedule report" width="640px" footer={<><Button variant="outline" onClick={closeSchedule} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void submitSchedule()} disabled={Boolean(working) || !scheduleDraft.name.trim() || !scheduleDraft.recipient.trim() || !scheduleDraft.nextRunAt}>{working ? 'Saving...' : 'Create portal schedule'}</Button></>}>
             <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
               <p style={{ margin: 0, color: theme.colors.text.secondary }}>This creates an internal portal schedule only. It does not email or externally distribute a report.</p>

@@ -53,13 +53,25 @@ test('report schedules and attestations require reviewed user input', () => {
   assert.match(page, /onClose=\{closePublish\}[\s\S]*onClick=\{closePublish\}/);
 });
 
+test('report generation requires an explicit reviewed confirmation', () => {
+  const page = read('../frontend/src/pages/Reports.tsx');
+  assert.match(page, /const \[generationTemplateId, setGenerationTemplateId\] = useState<string \| null>\(null\)/);
+  assert.match(page, /title="Generate report pack"/);
+  assert.match(page, /Repeated generation creates another retained report and audit event/);
+  assert.match(page, /Generated · awaiting independent attestation/);
+  assert.match(page, /onClick=\{\(\) => selectedTemplate && openGeneration\(selectedTemplate\.id\)\}/);
+  assert.match(page, /onGenerate=\{\(\) => openGeneration\(template\.id\)\}/);
+  assert.doesNotMatch(page, /onClick=\{\(\) => selectedTemplate && void handleGenerate/);
+  assert.doesNotMatch(page, /onGenerate=\{\(\) => void handleGenerate/);
+});
+
 test('reporting mutation dialogs lock reviewed payloads while saving', () => {
   const page = read('../frontend/src/pages/Reports.tsx');
   assert.match(page, /const mutationLock = useRef\(false\)/);
   assert.equal((page.match(/if \(mutationLock\.current\) return;/g) || []).length, 8);
   assert.equal((page.match(/mutationLock\.current = true;/g) || []).length, 5);
   assert.equal((page.match(/mutationLock\.current = false;/g) || []).length, 6);
-  assert.equal((page.match(/<fieldset disabled=\{Boolean\(working\)\} aria-busy=\{Boolean\(working\)\}/g) || []).length, 3);
+  assert.equal((page.match(/<fieldset disabled=\{Boolean\(working\)\} aria-busy=\{Boolean\(working\)\}/g) || []).length, 4);
 });
 
 test('reporting center rejects stale workspace reads and mutation completions', () => {
