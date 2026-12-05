@@ -61,13 +61,15 @@ test('asset mutation workflows use labelled accessible dialogs', () => {
   assert.match(page, />Platform owner<input/);
   assert.match(page, />Lifecycle status<select/);
   assert.match(page, />Reviewer<input/);
+  assert.match(page, /if \(submitLock\.current \|\| !formData\.name\.trim\(\) \|\| !formData\.owner\.trim\(\)\) return;/);
+  assert.match(page, /disabled=\{submitting \|\| !formData\.name\.trim\(\) \|\| !formData\.owner\.trim\(\)\}/);
   assert.doesNotMatch(page, /position: 'fixed', inset: 0/);
 });
 
 test('asset mutations synchronously lock captured values during persistence', () => {
   const page = read('../frontend/src/pages/Assets.tsx');
   assert.equal((page.match(/const submitLock = useRef\(false\);/g) || []).length, 4);
-  assert.equal((page.match(/if \(submitLock\.current\) return;/g) || []).length, 4);
+  assert.equal((page.match(/if \(submitLock\.current\) return;/g) || []).length, 3);
   assert.equal((page.match(/submitLock\.current = true;/g) || []).length, 4);
   assert.equal((page.match(/submitLock\.current = false;/g) || []).length, 8);
   assert.equal((page.match(/const submitSequence = useRef\(0\);/g) || []).length, 4);

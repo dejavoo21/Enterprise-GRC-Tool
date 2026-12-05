@@ -176,7 +176,7 @@ function AssetFormModal({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (submitLock.current) return;
+    if (submitLock.current || !formData.name.trim() || !formData.owner.trim()) return;
     const submission = ++submitSequence.current;
     const reviewedPayload = { ...formData, frameworkCodes: [...(formData.frameworkCodes || [])], linkedRiskIds: [...(formData.linkedRiskIds || [])], linkedControlIds: [...(formData.linkedControlIds || [])], linkedEvidenceIds: [...(formData.linkedEvidenceIds || [])], linkedPolicyIds: [...(formData.linkedPolicyIds || [])], linkedIssueIds: [...(formData.linkedIssueIds || [])], linkedAuditIds: [...(formData.linkedAuditIds || [])] };
     submitLock.current = true;
@@ -228,7 +228,7 @@ function AssetFormModal({
           {submitError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{submitError}</div> : null}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[3] }}>
             <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={submitting}>{submitting ? 'Creating...' : 'Create Asset'}</Button>
+            <Button type="submit" variant="primary" disabled={submitting || !formData.name.trim() || !formData.owner.trim()}>{submitting ? 'Creating...' : 'Create Asset'}</Button>
           </div>
         </fieldset>
       </form>
