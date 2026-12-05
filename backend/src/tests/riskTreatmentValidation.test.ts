@@ -24,3 +24,11 @@ test('treatment dialog locks captured values and dismissal while saving', () => 
   assert.match(styles, /\.treatmentFormFields\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(styles, /@media\(max-width:680px\)\{\.treatmentFormFields\{grid-template-columns:1fr\}/);
 });
+
+test('treatment dialog gates submission until required fields are complete', () => {
+  const modal = readFileSync(resolve(process.cwd(), '../frontend/src/components/RiskTreatmentModal.tsx'), 'utf8');
+  assert.match(modal, /const canSubmit=Boolean\(form\.title\.trim\(\)&&form\.owner\.trim\(\)&&form\.dueDate\);/);
+  assert.match(modal, /disabled=\{saving\|\|!canSubmit\}/);
+  assert.match(modal, /<input required value=\{form\.title\}/);
+  assert.match(modal, /<input required type="date" value=\{form\.dueDate\}/);
+});
