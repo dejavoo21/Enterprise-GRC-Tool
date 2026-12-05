@@ -35,16 +35,26 @@ export function BcmEntryModal({ kind, state, onClose, onSubmit }: Props) {
   const selectedSource = useMemo(() => [...state.biaProcesses.map((item) => ({ type: 'process', id: item.id, name: item.processName })), ...state.criticalServices.map((item) => ({ type: 'service', id: item.id, name: item.serviceName }))].find((item) => item.id === form.sourceId), [form.sourceId, state.biaProcesses, state.criticalServices]);
   if (!kind) return null;
 
+  const hasText = (key: string) => Boolean(form[key]?.trim());
+  const score = Number(form.score);
+  const canSubmit = (() => {
+    if (kind === 'dependency') return Boolean(selectedSource && form.recoveryPlanId);
+    if (!hasText('name')) return false;
+    if (kind === 'bia' || kind === 'service') return hasText('owner') && hasText('businessUnit');
+    if (kind === 'plan') return hasText('owners') && hasText('objectives') && hasText('steps');
+    if (kind === 'exercise') return hasText('exerciseDate') && hasText('scenario') && form.score !== '' && form.score !== undefined && Number.isFinite(score) && score >= 0 && score <= 100;
+    if (kind === 'corrective') return hasText('exerciseId') && hasText('owner');
+    if (kind === 'crisis') return hasText('owner');
+    return hasText('scenario');
+  })();
+
   const submit = async () => {
     if (submitLock.current) return;
     setError(null);
     const number = (key: string) => Number(form[key] || 0);
-    if (kind === 'exercise') {
-      const score = Number(form.score);
-      if (!form.exerciseDate || !form.scenario?.trim() || form.score === '' || form.score === undefined || !Number.isFinite(score) || score < 0 || score > 100) {
-        setError('Record the exercise date, scenario and a performance score from 0 to 100.');
-        return;
-      }
+    if (!canSubmit) {
+      setError(kind === 'exercise' ? 'Record the exercise date, scenario and a performance score from 0 to 100.' : 'Complete the required fields before saving.');
+      return;
     }
     let payload: Record<string, unknown>;
     if (kind === 'bia') payload = { processName: form.name, processOwner: form.owner, businessUnit: form.businessUnit, criticality: form.criticality || 'high', impactRating: form.impactRating || 'major', recoveryPriority: form.recoveryPriority || 'tier_2', productsServices: split(form.productsServices || ''), dependencies: split(form.dependencies || ''), rtoHours: number('rto'), rpoHours: number('rpo'), maximumTolerableDowntimeHours: number('mtd'), maximumDataLossHours: number('mdl'), status: 'draft' };
@@ -55,7 +65,6 @@ export function BcmEntryModal({ kind, state, onClose, onSubmit }: Props) {
     else if (kind === 'crisis') payload = { eventTitle: form.name, owner: form.owner, severity: form.severity || 'high', status: 'declared', communications: [], stakeholders: split(form.stakeholders || ''), actions: split(form.actions || ''), escalations: [], lessonsLearned: [], openedAt: new Date().toISOString() };
     else if (kind === 'dependency') { const plan = state.recoveryPlans.find((item) => item.id === form.recoveryPlanId); payload = { sourceType: selectedSource?.type, sourceId: selectedSource?.id, sourceName: selectedSource?.name, targetType: 'recovery_plan', targetId: plan?.id, targetName: plan?.title, dependencyKind: selectedSource?.type === 'service' ? 'service_plan' : 'process_plan', criticality: form.criticality || 'high', status: 'active' }; }
     else payload = { title: form.name, criticalServiceId: form.serviceId || null, disruptionScenario: form.scenario, impactToleranceHours: number('impactTolerance'), operationalCapacityPercent: number('capacity'), recoveryCapabilityPercent: number('capability'), resilienceRating: number('rating'), status: 'active', doraScenario: form.doraRelevant === 'true' };
-    if (!form.name && kind !== 'dependency') { setError('Complete the required name or title.'); return; }
     submitLock.current = true;
     try { setBusy(true); await onSubmit(kind, payload); setForm({}); onClose(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to save the record.'); } finally { submitLock.current = false; setBusy(false); }
   };
@@ -63,7 +72,7 @@ export function BcmEntryModal({ kind, state, onClose, onSubmit }: Props) {
   const title = ({ bia: 'Add BIA process', service: 'Register critical service', plan: 'Create recovery plan', exercise: 'Log recovery exercise', corrective: 'Create exercise corrective action', crisis: 'Declare crisis event', dependency: 'Map recovery dependency', scenario: 'Create resilience scenario' } as const)[kind];
   const select = (label: string, key: string, options: Array<[string, string]>) => <Field label={label}><select aria-label={label} style={inputStyle} value={form[key] || ''} onChange={(event) => set(key, event.target.value)}><option value="">Select</option>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></Field>;
 
-  return <Modal accessibleDialog isOpen onClose={requestClose} title={title} width="760px" footer={<><Button variant="secondary" onClick={requestClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={busy}>{busy ? 'Saving...' : 'Save record'}</Button></>}>
+  return <Modal accessibleDialog isOpen onClose={requestClose} title={title} width="760px" footer={<><Button variant="secondary" onClick={requestClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={busy || !canSubmit}>{busy ? 'Saving...' : 'Save record'}</Button></>}>
     <fieldset disabled={busy} aria-busy={busy} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
       {kind !== 'dependency' ? <Text label={kind === 'bia' || kind === 'service' ? 'Name' : 'Title'} value={form.name || ''} onChange={(value) => set('name', value)} required /> : null}
       {kind === 'bia' ? <><div style={gridStyle}><Text label="Process owner" value={form.owner || ''} onChange={(value) => set('owner', value)} required /><Text label="Business unit" value={form.businessUnit || ''} onChange={(value) => set('businessUnit', value)} required />{select('Criticality', 'criticality', [['critical','Critical'],['high','High'],['medium','Medium'],['low','Low']])}{select('Recovery priority', 'recoveryPriority', [['tier_1','Tier 1'],['tier_2','Tier 2'],['tier_3','Tier 3'],['tier_4','Tier 4']])}</div><Text label="Products/services (comma separated)" value={form.productsServices || ''} onChange={(value) => set('productsServices', value)} /><Text label="Dependencies (comma separated)" value={form.dependencies || ''} onChange={(value) => set('dependencies', value)} /><div style={gridStyle}><Text label="RTO hours" type="number" value={form.rto || ''} onChange={(value) => set('rto', value)} /><Text label="RPO hours" type="number" value={form.rpo || ''} onChange={(value) => set('rpo', value)} /><Text label="Maximum tolerable downtime hours" type="number" value={form.mtd || ''} onChange={(value) => set('mtd', value)} /><Text label="Maximum data loss hours" type="number" value={form.mdl || ''} onChange={(value) => set('mdl', value)} /></div></> : null}

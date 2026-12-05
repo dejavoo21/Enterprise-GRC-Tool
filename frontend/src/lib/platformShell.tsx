@@ -121,6 +121,7 @@ export const workspaceDefinitions: WorkspaceDefinition[] = [
       { key: 'raci-matrix', label: 'RACI Matrix', description: 'Control ownership and accountability assignments.', icon: <ControlIcon size={18} /> },
       { key: 'soa', label: 'Statement of Applicability', description: 'Framework applicability, implementation posture, and approval.', icon: <ReviewIcon size={18} /> },
       { key: 'regulatory-change', label: 'Regulatory Obligations', description: 'Change monitoring and obligation tracking.', icon: <ActivityIcon size={18} /> },
+      { key: 'business-continuity', label: 'Business Continuity', description: 'Impact analysis, recovery planning, exercises, and resilience reporting.', icon: <ReviewIcon size={18} /> },
       { key: 'data-protection', label: 'Compliance Reports', description: 'Data protection and reporting views.', icon: <PolicyIcon size={18} /> },
     ],
   },

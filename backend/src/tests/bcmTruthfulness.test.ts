@@ -38,6 +38,19 @@ test('business continuity page uses reviewed entry forms instead of sample write
   assert.match(modal, /No placeholder relationship will be created/);
 });
 
+test('business continuity retains its canonical workspace and incomplete entry guards', () => {
+  const shell = read('../frontend/src/lib/platformShell.tsx');
+  const modal = read('../frontend/src/components/BcmEntryModal.tsx');
+  const complianceStart = shell.indexOf("id: 'compliance'");
+  const controlsStart = shell.indexOf("id: 'controls'", complianceStart);
+  assert.ok(complianceStart >= 0 && controlsStart > complianceStart);
+  assert.match(shell.slice(complianceStart, controlsStart), /key: 'business-continuity'/);
+  assert.match(modal, /const canSubmit = \(\(\) => \{/);
+  assert.match(modal, /if \(kind === 'corrective'\) return hasText\('exerciseId'\) && hasText\('owner'\)/);
+  assert.match(modal, /disabled=\{busy \|\| !canSubmit\}/);
+  assert.match(modal, /if \(!canSubmit\) \{/);
+});
+
 test('business continuity dialogs remain open when persisted mutations fail', () => {
   const page = read('../frontend/src/pages/BusinessContinuity.tsx');
   const entryModal = read('../frontend/src/components/BcmEntryModal.tsx');
