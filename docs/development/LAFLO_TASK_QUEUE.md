@@ -447,3 +447,10 @@ For each completed task, append or update its row with:
 | --- | --- | --- | --- |
 | 1 | Corrective release candidate consolidation | Offline validated on clean baseline; source head `903a5925ffa62a091de6d139b430099e25edd5c4` | Candidate contains 12 bounded corrections across 24 files and no migration delta. Both builds, full frontend ESLint, 115/115 focused tests, manifest, whitespace and secret checks pass. Publish only after exact-SHA approval; then require hosted CI before any separate main/deployment decision. |
 | 2 | Production `Incidents.view` RBAC mismatch | Blocked production access-governance incident | Keep fail-closed behavior. Obtain separate read-only diagnosis approval for effective memberships, workspace scope, persisted role-permission rows and denial event. Any permission edit requires explicit production-write approval and independent review. |
+
+### Runtime Dependency Remediation (5 December 2026)
+
+| Priority | Task | Status | Acceptance / next gate |
+| --- | --- | --- | --- |
+| 1 | Production runtime dependency advisories | Implemented and offline validated in `3c8d873269605a6233accf7fa25abe298e5c41a9`; review publication pending | Nodemailer 10.6.3 and React Router 7.18.7 remove all backend/frontend production audit findings. Both builds, full frontend ESLint, 32 focused email/navigation tests, 23 migration tests and all 193 eligible server-free files pass (912 passed, one PostgreSQL-dependent skip). Obtain explicit approval before pushing a review branch; hosted CI and authenticated route/provider acceptance remain pending. |
+| 2 | Development-tool dependency advisories | Approved future task, intentionally not included | Refresh transitive `cross-spawn` and `minimatch` through a separately bounded tooling update; validate Windows CI/tooling compatibility. These packages are absent from production-only audits and application bundles. |
