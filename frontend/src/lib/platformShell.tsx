@@ -386,6 +386,10 @@ export const activeKeyToWorkspaceId = {
   ...canonicalActiveKeyToWorkspaceId,
 };
 
+// The legacy /settings route renders the Administration landing page, even though
+// Executive Center retains a shortcut to it.
+activeKeyToWorkspaceId.settings = 'administration';
+
 export function getWorkspaceDefinitionForKey(activeKey: string) {
   const workspaceId = activeKeyToWorkspaceId[activeKey] || 'executive';
   return getWorkspaceDefinitionById(workspaceId) || workspaceDefinitions[0];
