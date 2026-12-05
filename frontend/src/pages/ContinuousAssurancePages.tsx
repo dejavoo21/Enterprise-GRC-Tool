@@ -874,7 +874,7 @@ export function ContinuousAssuranceAnalytics() {
 }
 
 export function ContinuousAssuranceReports() {
-  const { workspaceId: activeWorkspaceId } = useWorkspace();
+  const { workspaceId: activeWorkspaceId, currentWorkspace } = useWorkspace();
   const reportTemplates = [
     { title: 'Continuous Assurance Report', description: 'Current monitor, test and exception posture.' },
     { title: 'Control Monitoring Report', description: 'Current monitored-control results by framework.' },
@@ -886,13 +886,20 @@ export function ContinuousAssuranceReports() {
   const operationSequence = useRef(0);
   const [operation, setOperation] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
+  const [generationTemplate, setGenerationTemplate] = useState<(typeof reportTemplates)[number] | null>(null);
 
   useEffect(() => {
     operationSequence.current += 1;
     operationLock.current = false;
     setOperation(null);
     setFeedback('');
+    setGenerationTemplate(null);
   }, [activeWorkspaceId]);
+
+  const closeGeneration = () => {
+    if (operationLock.current) return;
+    setGenerationTemplate(null);
+  };
 
   const download = async (workspaceId: string, role: WorkspaceRole | null, reportId: string, format: 'json' | 'csv') => {
     if (operationLock.current) return;
@@ -938,6 +945,7 @@ export function ContinuousAssuranceReports() {
             if (operationId !== operationSequence.current) return;
             await reload();
             if (operationId !== operationSequence.current) return;
+            setGenerationTemplate(null);
             setFeedback(`${title} generated from current persisted assurance records.`);
           } catch (cause) {
             if (operationId !== operationSequence.current) return;
@@ -959,7 +967,7 @@ export function ContinuousAssuranceReports() {
                     <strong>{template.title}</strong>
                     <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{template.description} JSON and CSV only; no external provider is required.</div>
                     <div style={{ marginTop: theme.spacing[3] }}>
-                      <Button variant="secondary" onClick={() => void generate(template.title)} disabled={!canGenerate || Boolean(operation)}>{operation === template.title ? 'Generating...' : 'Generate snapshot'}</Button>
+                      <Button variant="secondary" onClick={() => setGenerationTemplate(template)} disabled={!canGenerate || Boolean(operation)}>Generate snapshot</Button>
                     </div>
                   </Card>
                 ))}
@@ -987,6 +995,18 @@ export function ContinuousAssuranceReports() {
                 </div>
               )}
             </DataTableShell>
+            <Modal accessibleDialog isOpen={Boolean(generationTemplate)} onClose={closeGeneration} title="Generate assurance snapshot" width="620px" footer={<><Button variant="secondary" onClick={closeGeneration} disabled={Boolean(operation)}>Cancel</Button><Button variant="primary" onClick={() => generationTemplate && void generate(generationTemplate.title)} disabled={Boolean(operation) || !generationTemplate}>{operation ? 'Generating...' : 'Generate persisted snapshot'}</Button></>}>
+              {generationTemplate ? <fieldset disabled={Boolean(operation)} aria-busy={Boolean(operation)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+                <p style={{ margin: 0, color: theme.colors.text.secondary }}>Review the exact operation before creating a retained point-in-time assurance record. Generation does not approve, publish, distribute, or attest the snapshot.</p>
+                <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: theme.spacing[3], margin: 0 }}>
+                  <div><dt>Template</dt><dd>{generationTemplate.title}</dd></div>
+                  <div><dt>Formats</dt><dd>JSON and CSV</dd></div>
+                  <div><dt>Scope</dt><dd>{currentWorkspace.displayName || currentWorkspace.name || 'Current workspace'}</dd></div>
+                  <div><dt>Next state</dt><dd>Persisted internal snapshot</dd></div>
+                </dl>
+                <p style={{ margin: 0, color: theme.colors.text.secondary }}>Only continue when a new snapshot is required. Repeated generation creates another retained report and Activity Ledger event.</p>
+              </fieldset> : null}
+            </Modal>
           </div>
         );
       }}

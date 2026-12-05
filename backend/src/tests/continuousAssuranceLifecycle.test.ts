@@ -200,6 +200,11 @@ test('assurance reports persist truthful workspace snapshots and export only imp
   assert.match(frontendPage, /JSON and CSV only; no external provider is required/);
   assert.match(frontendPage, /canPerformContinuousAssuranceAction\(role, 'export_assurance_reports'\)/);
   assert.match(frontendPage, /repeat\(auto-fit, minmax\(150px, 1fr\)\)/);
+  assert.match(frontendPage, /title="Generate assurance snapshot"/);
+  assert.match(frontendPage, /Generation does not approve, publish, distribute, or attest the snapshot/);
+  assert.match(frontendPage, /Repeated generation creates another retained report and Activity Ledger event/);
+  assert.match(frontendPage, /onClick=\{\(\) => setGenerationTemplate\(template\)\}/);
+  assert.doesNotMatch(frontendPage, /onClick=\{\(\) => void generate\(template\.title\)\}/);
   assert.doesNotMatch(frontendPage, /Exports PDF, Excel, and CSV/);
 });
 
