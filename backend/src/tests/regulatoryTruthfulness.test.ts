@@ -4,6 +4,12 @@ import test from 'node:test';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
+test('regulatory workspace retains its canonical and legacy direct routes', () => {
+  const app = read('../frontend/src/App.tsx');
+  assert.match(app, /'regulatory-change': '\/regulatory-change-management'/);
+  assert.match(app, /pagePathToKey\['\/regulatory-change'\] = 'regulatory-change'/);
+});
+
 test('regulatory state reads do not seed workspace data', () => {
   const service = read('src/services/regulatoryChangeService.ts');
   const repository = read('src/repositories/regulatoryRepo.ts');

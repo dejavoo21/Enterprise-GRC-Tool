@@ -199,6 +199,7 @@ pagePathToKey['/dashboard'] = 'executive-overview';
 pagePathToKey['/executive-command'] = 'dashboard';
 pagePathToKey['/executive-dashboard'] = 'dashboard';
 pagePathToKey['/workspaces/executive/overview'] = 'executive-overview';
+pagePathToKey['/regulatory-change'] = 'regulatory-change';
 
 function getActiveKeyFromPath(pathname: string): string {
   return pagePathToKey[pathname] || DEFAULT_PAGE_KEY;
