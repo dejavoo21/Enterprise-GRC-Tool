@@ -110,7 +110,9 @@ function Entity360Drawer({
 
         <PageSectionCard title="Related Entities">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-            {view.relatedEntities.slice(0, 10).map((item) => (
+            {view.relatedEntities.length === 0 ? (
+              <EmptyListMessage message="No direct related entities are recorded for this item." />
+            ) : view.relatedEntities.slice(0, 10).map((item) => (
               <Card key={`${item.entityType}-${item.id}`} style={{ padding: theme.spacing[3] }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                   <div>
@@ -128,7 +130,9 @@ function Entity360Drawer({
 
         <PageSectionCard title="Relationship Map">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-            {view.relatedRelationships.slice(0, 12).map((item) => (
+            {view.relatedRelationships.length === 0 ? (
+              <EmptyListMessage message="No direct relationship records are available for this item." />
+            ) : view.relatedRelationships.slice(0, 12).map((item) => (
               <Card key={item.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
                 <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.main }}>
                   <strong>{item.sourceName}</strong>
@@ -183,7 +187,9 @@ function RelationshipList({
   return (
     <PageSectionCard title={title} subtitle="Cross-module links surfaced from the shared enterprise relationship engine.">
       <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-        {edges.slice(0, 10).map((edge) => (
+        {edges.length === 0 ? (
+          <EmptyListMessage message="No direct enterprise relationships are recorded in this workspace." />
+        ) : edges.slice(0, 10).map((edge) => (
           <Card key={edge.id} style={{ padding: theme.spacing[3] }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center', flexWrap: 'wrap' }}>
               <div>
@@ -469,7 +475,9 @@ export function EnterpriseOperatingSystem() {
           action={<Badge variant="default" size="sm">{searchResults.length} matches</Badge>}
         >
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-            {searchResults.map((item) => (
+            {searchResults.length === 0 ? (
+              <EmptyListMessage message={searchQuery.trim() ? 'No authorised enterprise entities match this search.' : 'No authorised enterprise entities are available in this workspace.'} />
+            ) : searchResults.map((item) => (
               <Card key={`${item.entityType}-${item.id}`} style={{ padding: theme.spacing[3] }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center', flexWrap: 'wrap' }}>
                   <div>

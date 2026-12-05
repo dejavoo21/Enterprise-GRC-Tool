@@ -15,6 +15,15 @@ test('enterprise entity 360 uses the shared accessible detail dialog', async () 
   assert.doesNotMatch(page, /position: 'fixed'/);
 });
 
+test('enterprise exploration exposes truthful empty relationship and search states', async () => {
+  const page = await readFile(path.join(root, 'frontend/src/pages/EnterpriseOperatingSystem.tsx'), 'utf8');
+  assert.match(page, /No direct related entities are recorded for this item/);
+  assert.match(page, /No direct relationship records are available for this item/);
+  assert.match(page, /No direct enterprise relationships are recorded in this workspace/);
+  assert.match(page, /No authorised enterprise entities match this search/);
+  assert.match(page, /No authorised enterprise entities are available in this workspace/);
+});
+
 test('enterprise operating system rejects stale workspace, search, and detail responses', async () => {
   const page = await readFile(path.join(root, 'frontend/src/pages/EnterpriseOperatingSystem.tsx'), 'utf8');
   assert.match(page, /const activeWorkspaceId = workspaceId \|\| ''/);
