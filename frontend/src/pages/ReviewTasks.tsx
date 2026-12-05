@@ -59,6 +59,13 @@ function CreateTaskModal({
   const submitLock = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const requestClose = () => { if (!isSubmitting && !submitLock.current) onClose(); };
+  const canSubmit = Boolean(
+    formData.documentId
+    && formData.title.trim()
+    && formData.assignee.trim()
+    && formData.assigneeEmail?.trim()
+    && formData.dueAt,
+  );
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -251,7 +258,12 @@ function CreateTaskModal({
             <Button type="button" onClick={requestClose} variant="secondary" disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} variant="primary">
+            <Button
+              type="submit"
+              disabled={isSubmitting || !canSubmit}
+              title={!canSubmit ? 'Complete all required fields before creating the review task.' : undefined}
+              variant="primary"
+            >
               {isSubmitting ? 'Creating...' : 'Create Task'}
             </Button>
           </div>

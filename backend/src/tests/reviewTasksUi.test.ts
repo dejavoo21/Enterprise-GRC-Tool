@@ -16,6 +16,9 @@ test('review task start failures remain in the accessible workflow context', asy
   assert.match(page, /title="Complete Review Task"/);
   assert.match(page, /htmlFor="review-task-document"/);
   assert.match(page, /htmlFor="review-task-decision"/);
+  assert.match(page, /const canSubmit = Boolean\(/);
+  assert.match(page, /disabled=\{isSubmitting \|\| !canSubmit\}/);
+  assert.match(page, /Complete all required fields before creating the review task\./);
   assert.match(page, /disabled=\{isSubmitting\}/);
   assert.equal((page.match(/const submitLock = useRef\(false\);/g) || []).length, 2);
   assert.equal((page.match(/if \(submitLock\.current\) return;/g) || []).length, 2);
