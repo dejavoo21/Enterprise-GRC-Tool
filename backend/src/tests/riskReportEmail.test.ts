@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import nodemailer from 'nodemailer';
+import type { Options as SendMailOptions } from 'nodemailer/lib/mailer/index.js';
 
 test('Report email requires configuration, validates recipient and attaches the selected file', async (t) => {
   const original = { EMAIL_ENABLED: process.env.EMAIL_ENABLED, SMTP_HOST: process.env.SMTP_HOST, EMAIL_FROM: process.env.EMAIL_FROM };
   let accepted = true;
-  const sent: nodemailer.SendMailOptions[] = [];
-  t.mock.method(nodemailer, 'createTransport', () => ({ sendMail: async (message: nodemailer.SendMailOptions) => {
+  const sent: SendMailOptions[] = [];
+  t.mock.method(nodemailer, 'createTransport', () => ({ sendMail: async (message: SendMailOptions) => {
     sent.push(message);
     return accepted ? { accepted: ['owner@example.invalid'], rejected: [] } : { accepted: [], rejected: ['owner@example.invalid'] };
   } }));
