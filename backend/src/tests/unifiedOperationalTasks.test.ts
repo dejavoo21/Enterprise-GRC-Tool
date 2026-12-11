@@ -119,13 +119,15 @@ test('workflow actions deep-link to the authoritative assignment', async () => {
 test('action editor locks captured fields while persistence is active', async () => {
   const operations = await read('frontend/src/pages/Issues.tsx');
   assert.match(operations, /const actionUpdateLock = useRef\(false\);/);
-  assert.match(operations, /if \(actionUpdateLock\.current\) return;/);
+  assert.match(operations, /const canEditActions = hasPermission\('Risks', 'edit'\);/);
+  assert.match(operations, /if \(actionUpdateLock\.current \|\| !canEditActions\) return;/);
   assert.match(operations, /actionUpdateLock\.current = true;/);
   assert.match(operations, /if \(sequence === actionMutationSequence\.current\) \{[\s\S]*actionUpdateLock\.current = false;[\s\S]*setSavingAction\(false\);/);
-  assert.match(operations, /disabled=\{selectedIssue\.sourceManaged \|\| savingAction\}/);
-  assert.match(operations, /name="blockerReason"[^>]*disabled=\{savingAction\}/);
-  assert.match(operations, /name="evidenceRequired"[^>]*disabled=\{savingAction\}/);
-  assert.match(operations, /name="notes"[^>]*disabled=\{savingAction\}/);
+  assert.match(operations, /disabled=\{selectedIssue\.sourceManaged \|\| savingAction \|\| !canEditActions\}/);
+  assert.match(operations, /name="blockerReason"[^>]*disabled=\{savingAction\|\|!canEditActions\}/);
+  assert.match(operations, /name="evidenceRequired"[^>]*disabled=\{savingAction\|\|!canEditActions\}/);
+  assert.match(operations, /name="notes"[^>]*disabled=\{savingAction\|\|!canEditActions\}/);
+  assert.match(operations, /disabled=\{savingAction\|\|!canEditActions\} title=\{!canEditActions\?'Updating Risk Operations actions requires Risks\.edit permission\.'/);
   assert.match(operations, /role=\{actionFeedbackIsError\?'alert':'status'\}/);
 });
 
