@@ -46,9 +46,9 @@ test('records lifecycle requests use a reviewed accessible dialog', () => {
 
 test('records governance mutations reject duplicate requests and announce persisted outcomes', () => {
   const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/RecordsGovernance.tsx'), 'utf8');
-  assert.match(page, /async function sync\(\)\{if\(operationLock\.current\)return/);
-  assert.match(page, /async function createRule\(form:HTMLFormElement\)\{if\(operationLock\.current\)return/);
-  assert.match(page, /async function createRequest\(record:RecordItem,type:'Archive'\|'Disposal',reason:string\)\{if\(operationLock\.current\)throw new Error/);
+  assert.match(page, /async function sync\(\)\{if\(operationLock\.current\|\|!overview\?\.canSync\)return/);
+  assert.match(page, /async function createRule\(form:HTMLFormElement\)\{if\(operationLock\.current\|\|!overview\?\.canManage\)return/);
+  assert.match(page, /async function createRequest\(record:RecordItem,type:'Archive'\|'Disposal',reason:string\)\{if\(operationLock\.current\|\|!overview\?\.canManage\)throw new Error/);
   assert.match(page, /const operationLock=useRef\(false\)/);
   assert.equal((page.match(/operationLock\.current=true/g) || []).length, 7);
   assert.equal((page.match(/operationLock\.current=false/g) || []).length, 8);
@@ -90,6 +90,20 @@ test('records governance exposes governed legal hold and request decisions', () 
   assert.match(page, /await apiCall\(`\$\{API_BASE\}\/records-governance\/requests\/\$\{item\.id\}`/);
   assert.doesNotMatch(page, /disposalTransitions[^;]*Verified Completed/);
   assert.doesNotMatch(page, /archiveTransitions[^;]*Verified Completed/);
+});
+
+test('records governance separates management and approval transition permissions', () => {
+  const routes = readFileSync(resolve(process.cwd(), 'src/routes/recordsGovernance.ts'), 'utf8');
+  const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/RecordsGovernance.tsx'), 'utf8');
+  assert.match(routes, /approvalRequestStatuses=new Set\(\['Approval','Scheduled'\]\)/);
+  assert.match(routes, /requireRequestTransitionPermission=.*requirePermission\('Settings',approvalRequestStatuses\.has\(req\.body\?\.status\)\?'approve':'edit'\)/);
+  assert.match(routes, /router\.patch\('\/holds\/:id',\.\.\.requireAllSourceViews,requirePermission\('Settings','approve'\)/);
+  assert.match(routes, /router\.patch\('\/requests\/:id',\.\.\.requireAllSourceViews,requireRequestTransitionPermission/);
+  assert.match(page, /requestTransitionRequiresApproval=\(status:string\)=>status==='Approval'\|\|status==='Scheduled'/);
+  assert.match(page, /transitionHold\(hold:Hold,nextStatus:string,rationale:string\)\{if\(operationLock\.current\|\|!overview\?\.canApprove\)/);
+  assert.match(page, /requestTransitionRequiresApproval\(nextStatus\)\?!overview\?\.canApprove:!overview\?\.canManage/);
+  assert.match(page, /canSubmit:\(status:string\)=>boolean/);
+  assert.match(page, /if\(lock\.current\|\|!permitted\)return/);
 });
 
 test('records governance rejects stale workspace reads and operation outcomes', () => {
@@ -242,7 +256,7 @@ test('records governance activity focuses only the active workspace', () => {
   assert.match(page, /pageRef\.current\?\.focus\(\)/);
   assert.match(page, /No information from another workspace was opened/);
   assert.match(page, /next\.delete\('workspace'\)/);
-  assert.match(page, /async function sync\(\)\{if\(operationLock\.current\)return;clearWorkspaceIntent\(\)/);
+  assert.match(page, /async function sync\(\)\{if\(operationLock\.current\|\|!overview\?\.canSync\)return;clearWorkspaceIntent\(\)/);
   assert.match(page, /onClick=\{\(\)=>\{clearWorkspaceIntent\(\);setTab\(item\);\}\}/);
   assert.match(page, /onClick=\{\(\)=>\{clearWorkspaceIntent\(\);setSelected\(item\);\}\}/);
 });
