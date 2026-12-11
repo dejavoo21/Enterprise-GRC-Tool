@@ -519,3 +519,17 @@ test('executive forecast cards distinguish unavailable inputs from absent foreca
   assert.match(dashboard, /label: 'Audit Readiness Forecast'[\s\S]*?detail: auditReadinessUnavailable \? 'Audit readiness data unavailable; no forecast can be assessed' : 'No recorded forecast model output'/);
   assert.match(dashboard, /label: 'Vendor Forecast'[\s\S]*?detail: suppliersUnavailable \? 'Supplier data unavailable; no forecast can be assessed' : 'No recorded forecast model output'/);
 });
+
+test('executive intelligence panels distinguish rejected module data from empty state guidance', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const esgManagementUnavailable = unavailableDataSources\.includes\('ESG Management'\)/);
+  for (const [guard, message] of [
+    ['aiGovernanceUnavailable', 'AI Governance data is unavailable for assessment.'],
+    ['esgManagementUnavailable', 'ESG Management data is unavailable for assessment.'],
+    ['privacyGovernanceUnavailable', 'Privacy Governance data is unavailable for assessment.'],
+  ]) {
+    assert.match(dashboard, new RegExp(`\\{${guard} \\? <div role="status"[^>]*>${message.replace('.', '\\.')}`));
+    assert.match(dashboard, new RegExp(`\\{${guard}[\\s\\S]*?\\? '${message.replace('.', '\\.')}'`));
+  }
+});

@@ -2147,6 +2147,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const trainingUnavailable = unavailableDataSources.includes('Training');
   const businessContinuityUnavailable = unavailableDataSources.includes('Business Continuity');
   const aiGovernanceUnavailable = unavailableDataSources.includes('AI Governance');
+  const esgManagementUnavailable = unavailableDataSources.includes('ESG Management');
   const privacyGovernanceUnavailable = unavailableDataSources.includes('Privacy Governance');
   const complianceUnavailableInputs = [
     ...(controlsUnavailable ? ['Control'] : []),
@@ -3070,6 +3071,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </SectionContainer>
         <SectionContainer title="AI Governance" subtitle="Compact posture view for AI inventory, model risk, incidents, and compliance readiness.">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
+            {aiGovernanceUnavailable ? <div role="status" style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm }}>AI Governance data is unavailable for assessment.</div> : null}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>AI systems</span>
               <strong>{aiGovernanceState ? aiGovernanceState.summary.aiSystems : 'Not assessed'}</strong>
@@ -3089,7 +3091,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
                 : 'Not assessed'}</strong>
             </div>
             <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
-              {aiGovernanceState?.compliancePrograms.find((program) => program.frameworkCode === 'EU_AI_ACT')
+              {aiGovernanceUnavailable
+                ? 'AI Governance data is unavailable for assessment.'
+                : aiGovernanceState?.compliancePrograms.find((program) => program.frameworkCode === 'EU_AI_ACT')
                 ? `EU AI Act score ${aiGovernanceState.compliancePrograms.find((program) => program.frameworkCode === 'EU_AI_ACT')?.score}% with ${aiGovernanceState.compliancePrograms.find((program) => program.frameworkCode === 'EU_AI_ACT')?.gapCount} gaps.`
                 : 'Open AI Governance for inventory, model validation, incidents, and regulatory readiness.'}
             </div>
@@ -3100,6 +3104,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </SectionContainer>
         <SectionContainer title="ESG Management" subtitle="Compact sustainability posture across score, carbon, supplier ESG, compliance, and board readiness.">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
+            {esgManagementUnavailable ? <div role="status" style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm }}>ESG Management data is unavailable for assessment.</div> : null}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Overall ESG score</span>
               <strong>{esgState ? `${esgState.summary.overallScore}%` : 'Not assessed'}</strong>
@@ -3117,7 +3122,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
               <strong>{esgState ? `${esgState.summary.complianceStatus}%` : 'Not assessed'}</strong>
             </div>
             <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
-              {esgState
+              {esgManagementUnavailable
+                ? 'ESG Management data is unavailable for assessment.'
+                : esgState
                 ? `${esgState.summary.portfolioIndicator}% operational portfolio indicator with ${esgState.boardView.openFindings} recorded open findings. Maturity is ${esgState.maturity.level.toLowerCase()}.`
                 : 'Open ESG Management for recorded sustainability, carbon, supplier and risk information.'}
             </div>
@@ -3128,6 +3135,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </SectionContainer>
         <SectionContainer title="Privacy Governance" subtitle="Compact privacy posture across inventory, DSARs, DPIAs, incidents, and retention compliance.">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
+            {privacyGovernanceUnavailable ? <div role="status" style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm }}>Privacy Governance data is unavailable for assessment.</div> : null}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Privacy score</span>
               <strong>{privacyState?.summary.complianceScore == null ? 'Not assessed' : `${privacyState.summary.complianceScore}%`}</strong>
@@ -3149,7 +3157,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
               <strong>{privacyState?.summary.retentionCompliance == null ? 'Not assessed' : `${privacyState.summary.retentionCompliance}%`}</strong>
             </div>
             <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
-              {privacyState
+              {privacyGovernanceUnavailable
+                ? 'Privacy Governance data is unavailable for assessment.'
+                : privacyState
                 ? `${privacyState.executiveView.thirdPartyExposure} with ${privacyState.summary.dataBreaches} active incidents and ${privacyState.summary.openDpias} open DPIAs.`
                 : 'Open Privacy Governance for data inventory, RoPA, DSAR, breach, and transfer oversight.'}
             </div>
