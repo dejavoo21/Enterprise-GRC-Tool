@@ -1194,7 +1194,7 @@ export function PrivacyDataGovernance() {
                   </Card>
                 ))}
               </div>
-              <div style={{ marginTop: theme.spacing[4], display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: theme.spacing[2] }}>
+              <div style={{ marginTop: theme.spacing[4], display: 'grid', gridTemplateColumns: 'minmax(120px, 180px) minmax(0, 1fr)', alignItems: 'end', gap: theme.spacing[3] }}>
                 {stateData.analytics.privacyTrend.map((point) => (
                   <div key={point.month} style={{ textAlign: 'center' }}>
                     <div style={{ height: 72, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
@@ -1203,6 +1203,9 @@ export function PrivacyDataGovernance() {
                     <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{point.month}</div>
                   </div>
                 ))}
+                <div role="status" style={{ padding: theme.spacing[3], borderRadius: theme.borderRadius.md, backgroundColor: theme.colors.surfaceHover, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>
+                  Historical privacy trend is unavailable. This chart shows the current recorded workspace snapshot only.
+                </div>
               </div>
             </PageSectionCard>
 
