@@ -233,3 +233,13 @@ test('unavailable AI governance does not render synthetic inventory counts', () 
   assert.match(dashboard, /'AI Governance data is unavailable for assessment\.'/);
   assert.match(dashboard, /tone: aiGovernanceScore === null \? 'default'/);
 });
+
+test('unavailable training intake remains distinct from recorded zero workload', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /useState<TrainingDashboardSummary \| null>\(null\)/);
+  assert.match(dashboard, /trainingResult\.status === 'fulfilled' \? trainingResult\.value\.data \|\| null : null/);
+  assert.match(dashboard, /detail: trainingSummary \? `\$\{effectiveTrainingSummary\.overdueAssignments\} overdue` : 'Training data unavailable'/);
+  assert.match(dashboard, /label: 'Overdue training'[^\r\n]*trainingSummary \? effectiveTrainingSummary\.overdueAssignments : 'Not assessed'/);
+  assert.match(dashboard, /trainingSummary \? trainingSummary\.activeCampaigns \|\| 0 : 'Not assessed'/);
+});

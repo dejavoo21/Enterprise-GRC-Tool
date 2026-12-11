@@ -1761,7 +1761,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     reviewTasks: [],
     issues: [],
   });
-  const [trainingSummary, setTrainingSummary] = useState<TrainingDashboardSummary>({});
+  const [trainingSummary, setTrainingSummary] = useState<TrainingDashboardSummary | null>(null);
   const [auditSummary, setAuditSummary] = useState<AuditSummaryItem[]>([]);
   const [regulatorySummary, setRegulatorySummary] = useState<DashboardRegulatorySummary | null>(null);
   const [riskIntelligenceSummary, setRiskIntelligenceSummary] = useState<DashboardRiskIntelligenceSummary | null>(null);
@@ -1855,7 +1855,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           reviewTasks: reviewTasksResult.status === 'fulfilled' ? reviewTasksResult.value.data || [] : [],
           issues: issuesResult.status === 'fulfilled' ? issuesResult.value.data || [] : [],
         });
-        setTrainingSummary(trainingResult.status === 'fulfilled' ? trainingResult.value.data || {} : {});
+        setTrainingSummary(trainingResult.status === 'fulfilled' ? trainingResult.value.data || null : null);
         setAuditSummary(auditResult.status === 'fulfilled' ? auditResult.value.data || [] : []);
         setRegulatorySummary(regulatoryResult.status === 'fulfilled' ? regulatoryResult.value.data || null : null);
         setRiskIntelligenceSummary(
@@ -1903,9 +1903,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
 
   const effectiveTrainingSummary = useMemo(
     () => ({
-      overallCompletionRate: trainingSummary.overallCompletionRate ?? null,
-      overdueAssignments: trainingSummary.overdueAssignments || 0,
-      activeCampaigns: trainingSummary.activeCampaigns || 0,
+      overallCompletionRate: trainingSummary?.overallCompletionRate ?? null,
+      overdueAssignments: trainingSummary?.overdueAssignments || 0,
+      activeCampaigns: trainingSummary?.activeCampaigns || 0,
     }),
     [trainingSummary],
   );
@@ -2196,7 +2196,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     { label: 'Evidence Health', value: executiveData.evidence.length ? formatPercent((evidenceHealth.valid / executiveData.evidence.length) * 100) : 'Not assessed', detail: executiveData.evidence.length ? `${evidenceHealth.expired} expired` : 'No Evidence records', tone: executiveData.evidence.length === 0 ? 'default' : evidenceHealth.expired > 0 ? 'warning' : 'success' as Tone },
     { label: 'Third-Party Exposure', value: metrics.vendorExposure, detail: executiveData.vendors.length ? `${enterprisePosture.exceptions.highRiskVendors} high-risk` : 'No supplier records', tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : metrics.vendorExposure === 'Not assessed' ? 'default' : 'success' as Tone },
     { label: 'Policy Governance', value: executiveData.reviewTasks.filter((task) => task.status !== 'completed').length, detail: `${executiveData.governanceDocuments.length} docs`, tone: executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success' as Tone },
-    { label: 'Training Completion', value: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), detail: `${effectiveTrainingSummary.overdueAssignments || 0} overdue`, tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate) },
+    { label: 'Training Completion', value: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), detail: trainingSummary ? `${effectiveTrainingSummary.overdueAssignments} overdue` : 'Training data unavailable', tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate) },
     { label: 'Open Issues', value: openIssues, detail: `${metrics.criticalIssueCount} critical`, tone: getToneFromCount(metrics.criticalIssueCount, 1, 2) },
   ];
 
@@ -2253,17 +2253,17 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     { icon: <AuditIcon size={18} />, title: 'Audit Readiness', metric: formatOptionalPercent(auditAverage), trend: `${enterprisePosture.exceptions.auditBlockers} blockers`, tone: auditAverage === null ? 'warning' : getToneFromScore(auditAverage), cta: 'Open audit', path: 'audit-readiness' },
     { icon: <VendorIcon size={18} />, title: 'Third-Party Risk', metric: metrics.vendorExposure, trend: executiveData.vendors.length ? `${enterprisePosture.exceptions.highRiskVendors} high-risk` : 'No supplier records', tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : metrics.vendorExposure === 'Not assessed' ? 'default' : 'success', cta: 'Review vendors', path: 'tprm-dashboard' },
     { icon: <PolicyIcon size={18} />, title: 'Governance & Policies', metric: `${executiveData.governanceDocuments.length} documents`, trend: `${executiveData.reviewTasks.filter((task) => task.status !== 'completed').length} pending`, tone: executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success', cta: 'Open governance', path: 'governance-documents' },
-    { icon: <TrainingIcon size={18} />, title: 'Training & Awareness', metric: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), trend: `${effectiveTrainingSummary.activeCampaigns || 0} campaigns`, tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate), cta: 'Open training', path: 'training' },
+    { icon: <TrainingIcon size={18} />, title: 'Training & Awareness', metric: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), trend: trainingSummary ? `${effectiveTrainingSummary.activeCampaigns} campaigns` : 'Training data unavailable', tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate), cta: 'Open training', path: 'training' },
   ];
 
-  const actionCenterItems: Array<{ label: string; value: number; tone: Tone; path: string }> = [
+  const actionCenterItems: Array<{ label: string; value: number | string; tone: Tone; path: string }> = [
     { label: 'Risks outside appetite', value: enterprisePosture.exceptions.risksOutsideAppetite, tone: getToneFromCount(enterprisePosture.exceptions.risksOutsideAppetite, 1, 2), path: 'risks' },
     { label: 'Failed controls', value: enterprisePosture.exceptions.failedControls, tone: getToneFromCount(enterprisePosture.exceptions.failedControls, 1, 3), path: 'controls' },
     { label: 'Expired evidence', value: evidenceHealth.expired, tone: getToneFromCount(evidenceHealth.expired, 1, 3), path: 'evidence' },
     { label: 'Audit blockers', value: enterprisePosture.exceptions.auditBlockers, tone: getToneFromCount(enterprisePosture.exceptions.auditBlockers, 1, 2), path: 'audit-readiness' },
     { label: 'High-risk vendors', value: enterprisePosture.exceptions.highRiskVendors, tone: getToneFromCount(enterprisePosture.exceptions.highRiskVendors, 1, 2), path: 'tprm-dashboard' },
     { label: 'Overdue policies', value: executiveData.reviewTasks.filter((task) => task.status !== 'completed').length, tone: executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success' as Tone, path: 'governance-documents' },
-    { label: 'Overdue training', value: effectiveTrainingSummary.overdueAssignments || 0, tone: getToneFromCount(effectiveTrainingSummary.overdueAssignments || 0, 1, 3), path: 'training' },
+    { label: 'Overdue training', value: trainingSummary ? effectiveTrainingSummary.overdueAssignments : 'Not assessed', tone: trainingSummary ? getToneFromCount(effectiveTrainingSummary.overdueAssignments, 1, 3) : 'default', path: 'training' },
     { label: 'Unresolved critical issues', value: metrics.criticalIssueCount, tone: getToneFromCount(metrics.criticalIssueCount, 1, 2), path: 'issues' },
   ];
 
@@ -2831,7 +2831,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Training</span>
-                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.semantic.danger, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{effectiveTrainingSummary.overdueAssignments || 0}</strong>
+                <strong style={{ fontSize: theme.typography.sizes.sm, color: trainingSummary ? theme.colors.semantic.danger : theme.colors.text.muted, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{trainingSummary ? effectiveTrainingSummary.overdueAssignments : 'Not assessed'}</strong>
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Issues</span>
@@ -2875,18 +2875,18 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
               <MetricRing value={effectiveTrainingSummary.overallCompletionRate} label="Completion" tone={effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate)} />
               <div style={{ display: 'grid', gap: theme.spacing[1], alignContent: 'center' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.xs }}><span style={{ color: theme.colors.text.secondary }}>Completion</span><strong style={{ color: effectiveTrainingSummary.overallCompletionRate === null ? theme.colors.text.muted : theme.colors.semantic.success, fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate)}</strong></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.xs }}><span style={{ color: theme.colors.text.secondary }}>Overdue</span><strong style={{ color: theme.colors.semantic.danger, fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{effectiveTrainingSummary.overdueAssignments || 0}</strong></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.xs }}><span style={{ color: theme.colors.text.secondary }}>Active campaigns</span><strong style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{effectiveTrainingSummary.activeCampaigns || 0}</strong></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.xs }}><span style={{ color: theme.colors.text.secondary }}>Overdue</span><strong style={{ color: trainingSummary ? theme.colors.semantic.danger : theme.colors.text.muted, fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{trainingSummary ? effectiveTrainingSummary.overdueAssignments : 'Not assessed'}</strong></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.xs }}><span style={{ color: theme.colors.text.secondary }}>Active campaigns</span><strong style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{trainingSummary ? effectiveTrainingSummary.activeCampaigns : 'Not assessed'}</strong></div>
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, borderTop: border, paddingTop: 8, marginTop: 'auto' }}>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Campaigns</span>
-                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.main, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{effectiveTrainingSummary.activeCampaigns || 0}</strong>
+                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.main, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{trainingSummary ? effectiveTrainingSummary.activeCampaigns : 'Not assessed'}</strong>
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Overdue</span>
-                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.semantic.danger, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{effectiveTrainingSummary.overdueAssignments || 0}</strong>
+                <strong style={{ fontSize: theme.typography.sizes.sm, color: trainingSummary ? theme.colors.semantic.danger : theme.colors.text.muted, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{trainingSummary ? effectiveTrainingSummary.overdueAssignments : 'Not assessed'}</strong>
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Reviews</span>
@@ -2966,9 +2966,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Vendors tracked</span><strong>{data.vendors.length}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>High-risk vendors</span><strong>{enterprisePosture.exceptions.highRiskVendors}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Supplier reviews overdue</span><strong>{overdueSupplierReviews}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Training completion</span><strong>{formatOptionalPercent(trainingSummary.overallCompletionRate)}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Overdue training</span><strong>{trainingSummary.overdueAssignments || 0}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Active campaigns</span><strong>{trainingSummary.activeCampaigns || 0}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Training completion</span><strong>{formatOptionalPercent(trainingSummary?.overallCompletionRate)}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Overdue training</span><strong>{trainingSummary ? trainingSummary.overdueAssignments || 0 : 'Not assessed'}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Active campaigns</span><strong>{trainingSummary ? trainingSummary.activeCampaigns || 0 : 'Not assessed'}</strong></div>
           </div>
         </SectionContainer>
         <SectionContainer title="Risk Intelligence" subtitle="Compact feed from the weighted scoring and forecasting engine.">
