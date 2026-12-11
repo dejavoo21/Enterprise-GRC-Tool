@@ -439,3 +439,13 @@ test('executive calendar discloses unavailable review sources without hiding ava
   assert.match(dashboard, /executiveCalendarUnavailableSources\.length > 0 \? 'recorded · partial' : 'scheduled'/);
   assert.match(dashboard, /No upcoming reviews are recorded\./);
 });
+
+test('executive reporting panel preserves unavailable and recorded-zero states', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const reportingCenterUnavailable = unavailableDataSources\.includes\('Reporting Center'\)/);
+  assert.match(dashboard, /reportingCenterUnavailable \|\| !reportingCenterState \? 'Not assessed' : `\$\{reportingCenterState\.summary\.generatedThisMonth\} generated`/);
+  assert.match(dashboard, /reportingCenterUnavailable \|\| !reportingCenterState \? 'Reporting Center data is unavailable for assessment\.' : 'No report packs have been generated\.'/);
+  assert.match(dashboard, /reportingCenterUnavailable \|\| !reportingCenterState\s*\? 'Reporting Center data unavailable'/);
+  assert.doesNotMatch(dashboard, /reportingCenterState\?\.summary\.(?:generatedThisMonth|awaitingAttestation|scheduledReports) \|\| 0/);
+});

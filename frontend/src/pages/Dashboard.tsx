@@ -2152,6 +2152,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const auditReadinessUnavailable = unavailableDataSources.includes('Audit readiness');
   const regulatoryComplianceUnavailable = unavailableDataSources.includes('Regulatory compliance');
   const riskIntelligenceUnavailable = unavailableDataSources.includes('Risk intelligence');
+  const reportingCenterUnavailable = unavailableDataSources.includes('Reporting Center');
   const vendorTiers = useMemo(
     () => ({
       critical: executiveData.vendors.filter((vendor) => vendor.riskTier === 'critical').length,
@@ -2450,7 +2451,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       label: 'Committee Reporting Readiness',
       value: reportingCenterState ? `${reportingCenterState.summary.awaitingAttestation} awaiting attestation` : 'Not assessed',
       detail: 'Recorded attestation queue',
-      tone: (reportingCenterState?.summary.awaitingAttestation || 0) > 0 ? 'warning' as Tone : 'default' as Tone,
+      tone: reportingCenterState && reportingCenterState.summary.awaitingAttestation > 0 ? 'warning' as Tone : 'default' as Tone,
       path: 'reports',
     },
     {
@@ -3297,7 +3298,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         <ChartPanel
           title="Reporting Readiness"
           subtitle="Board, committee, and management reporting activity"
-          summary={<Badge variant="default" size="sm">{reportingCenterState?.summary.generatedThisMonth || 0} generated</Badge>}
+          summary={<Badge variant="default" size="sm">{reportingCenterUnavailable || !reportingCenterState ? 'Not assessed' : `${reportingCenterState.summary.generatedThisMonth} generated`}</Badge>}
         >
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
             {(reportingCenterState?.recentReports || []).slice(0, 4).map((report) => (
@@ -3326,8 +3327,8 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
               </button>
             ))}
             {(reportingCenterState?.recentReports || []).length === 0 ? (
-              <div style={{ padding: theme.spacing[4], textAlign: 'center', color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>
-                Reporting activity will appear when report packs are generated.
+              <div role={reportingCenterUnavailable || !reportingCenterState ? 'status' : undefined} style={{ padding: theme.spacing[4], textAlign: 'center', color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>
+                {reportingCenterUnavailable || !reportingCenterState ? 'Reporting Center data is unavailable for assessment.' : 'No report packs have been generated.'}
               </div>
             ) : null}
           </div>
@@ -3336,7 +3337,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
             <Button onClick={() => navigateTo('reports')}>Open Reporting Center</Button>
             <div style={{ paddingTop: theme.spacing[2], borderTop: border, fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
-              {reportingCenterState?.summary.awaitingAttestation || 0} awaiting attestation · {reportingCenterState?.summary.scheduledReports || 0} scheduled
+              {reportingCenterUnavailable || !reportingCenterState
+                ? 'Reporting Center data unavailable'
+                : `${reportingCenterState.summary.awaitingAttestation} awaiting attestation · ${reportingCenterState.summary.scheduledReports} scheduled`}
             </div>
           </div>
         </ChartPanel>
