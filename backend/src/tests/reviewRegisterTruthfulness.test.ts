@@ -24,11 +24,14 @@ test('review register routes do not fabricate operational records', async () => 
   assert.match(applicationReview, /does not generate sample applications, owners, findings, or review outcomes/);
   assert.match(applicationReview, /const submitLock = useRef\(false\)/);
   assert.match(applicationReview, /const requestClose = \(\) => \{ if \(!submitting && !submitLock\.current\) onClose\(\); \};/);
-  assert.match(applicationReview, /if \(submitLock\.current \|\| !notes\.trim\(\) \|\| !allConfirmed\) return;/);
+  assert.match(applicationReview, /const canReview = hasPermission\('Controls', 'approve'\)/);
+  assert.match(applicationReview, /if \(submitLock\.current \|\| !canReview \|\| !notes\.trim\(\) \|\| !allConfirmed\) return;/);
   assert.match(applicationReview, /submitLock\.current = true/);
   assert.match(applicationReview, /submitLock\.current = false/);
   assert.match(applicationReview, /onClose=\{requestClose\}[\s\S]*onClick=\{requestClose\} disabled=\{submitting\}/);
-  assert.match(applicationReview, /<fieldset disabled=\{submitting\} aria-busy=\{submitting\} className="appReviewDialog"/);
+  assert.match(applicationReview, /<fieldset disabled=\{submitting \|\| !canReview\} aria-busy=\{submitting\} className="appReviewDialog"/);
+  assert.match(applicationReview, /if \(!selected \|\| !canReview\) return;/);
+  assert.match(applicationReview, /disabled=\{!canReview\} title=\{!canReview \? 'Completing application reviews requires Controls\.approve permission\.'/);
   assert.doesNotMatch(applicationReview, /APR-\d|console\.log/);
   assert.match(workspaces, /Access reviews and application asset reviews use persisted workspace records/);
   assert.match(workspaces, /Open Application Reviews/);

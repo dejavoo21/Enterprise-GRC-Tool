@@ -19,9 +19,10 @@ function formatDate(value?: string) {
   return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value));
 }
 
-function ReviewDialog({ asset, reviewer, onClose, onSaved }: {
+function ReviewDialog({ asset, reviewer, canReview, onClose, onSaved }: {
   asset: Asset;
   reviewer: string;
+  canReview: boolean;
   onClose: () => void;
   onSaved: (input: CreateAssetReviewInput) => Promise<void>;
 }) {
@@ -35,7 +36,7 @@ function ReviewDialog({ asset, reviewer, onClose, onSaved }: {
   const requestClose = () => { if (!submitting && !submitLock.current) onClose(); };
 
   const submit = async () => {
-    if (submitLock.current || !notes.trim() || !allConfirmed) return;
+    if (submitLock.current || !canReview || !notes.trim() || !allConfirmed) return;
     submitLock.current = true;
     try {
       setSubmitting(true);
@@ -50,8 +51,8 @@ function ReviewDialog({ asset, reviewer, onClose, onSaved }: {
     }
   };
 
-  return <Modal accessibleDialog isOpen onClose={requestClose} title={`Complete review: ${asset.name}`} width="620px" footer={<><Button variant="secondary" onClick={requestClose} disabled={submitting}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={submitting || !notes.trim() || !allConfirmed}>{submitting ? 'Saving...' : 'Complete review'}</Button></>}>
-    <fieldset disabled={submitting} aria-busy={submitting} className="appReviewDialog" style={{ margin: 0, padding: 0, border: 0 }}>
+  return <Modal accessibleDialog isOpen onClose={requestClose} title={`Complete review: ${asset.name}`} width="620px" footer={<><Button variant="secondary" onClick={requestClose} disabled={submitting}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={submitting || !canReview || !notes.trim() || !allConfirmed} title={!canReview ? 'Completing application reviews requires Controls.approve permission.' : undefined}>{submitting ? 'Saving...' : 'Complete review'}</Button></>}>
+    <fieldset disabled={submitting || !canReview} aria-busy={submitting} className="appReviewDialog" style={{ margin: 0, padding: 0, border: 0 }}>
       <label>Review type<select value={reviewType} onChange={(event) => setReviewType(event.target.value as CreateAssetReviewInput['reviewType'])}><option value="quarterly">Quarterly</option><option value="annual">Annual</option><option value="ad_hoc">Ad hoc</option></select></label>
       <div className="appReviewChecks" aria-label="Review confirmations">
         {([
@@ -69,7 +70,8 @@ function ReviewDialog({ asset, reviewer, onClose, onSaved }: {
 }
 
 export function AppReviewRegister() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canReview = hasPermission('Controls', 'approve');
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const [applications, setApplications] = useState<Asset[]>([]);
   const [selected, setSelected] = useState<AssetDetailResponse | null>(null);
@@ -123,7 +125,7 @@ export function AppReviewRegister() {
   };
 
   const completeReview = async (input: CreateAssetReviewInput) => {
-    if (!selected) return;
+    if (!selected || !canReview) return;
     await apiCall<ApiResponse<AssetReviewRecord>>(`${API_BASE}/${selected.asset.id}/reviews`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
     await loadApplications(selected.asset.id);
   };
@@ -156,11 +158,11 @@ export function AppReviewRegister() {
         {selected ? <aside className="appReviewDetail" aria-label={`${selected.asset.name} review details`}>
           <div><span className="appReviewEyebrow">Selected application</span><h2>{selected.asset.name}</h2><p>{selected.asset.description || 'No application description recorded.'}</p></div>
           <div className="appReviewFacts"><div><span>Classification</span><strong>{selected.asset.classification || 'Not recorded'}</strong></div><div><span>Risk rating</span><strong>{selected.asset.riskRating || 'Not recorded'}</strong></div><div><span>Open findings</span><strong>{selected.asset.openFindingsCount ?? 0}</strong></div><div><span>Evidence gaps</span><strong>{selected.asset.evidenceGapCount ?? 0}</strong></div></div>
-          <Button variant="primary" onClick={() => setDialogOpen(true)}>Complete application review</Button>
+          <Button variant="primary" disabled={!canReview} title={!canReview ? 'Completing application reviews requires Controls.approve permission.' : undefined} onClick={() => { if (canReview) setDialogOpen(true); }}>Complete application review</Button>
           <div><h3>Review history</h3>{selected.reviews.length === 0 ? <p className="appReviewHint">No completed reviews are recorded for this application.</p> : <div className="appReviewHistory">{selected.reviews.map((review) => <article key={review.id}><div><strong>{review.reviewType.replace('_', ' ')} review</strong><Badge variant={review.status === 'completed' ? 'success' : review.status === 'overdue' ? 'danger' : 'warning'} size="sm">{review.status}</Badge></div><span>{formatDate(review.completedAt || review.dueAt)} · {review.reviewer}</span>{review.notes ? <p>{review.notes}</p> : null}</article>)}</div>}</div>
         </aside> : null}
       </div>}
     </PageSectionCard>
-    {dialogOpen && selected ? <ReviewDialog asset={selected.asset} reviewer={user?.email || 'Signed-in reviewer'} onClose={() => setDialogOpen(false)} onSaved={completeReview} /> : null}
+    {dialogOpen && selected ? <ReviewDialog asset={selected.asset} reviewer={user?.email || 'Signed-in reviewer'} canReview={canReview} onClose={() => setDialogOpen(false)} onSaved={completeReview} /> : null}
   </div>;
 }
