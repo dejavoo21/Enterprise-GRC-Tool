@@ -74,6 +74,22 @@ test('workflow submission enforces source edit permission and the UI serializes 
   assert.match(page, /No authorised source records are available/);
 });
 
+test('workflow controls consume static and source-module effective permissions', () => {
+  assert.match(page, /const \{ hasPermission \} = useAuth\(\)/);
+  assert.match(page, /hasPermission\('Settings', 'configure'\)/);
+  assert.match(page, /hasPermission\('Dashboard', 'edit'\)/);
+  assert.match(page, /hasPermission\('Dashboard', 'delete'\)/);
+  assert.match(page, /hasPermission\('Policies', 'approve'\)/);
+  assert.match(page, /hasPermission\(draftTemplate\.sourceModule,'create'\)/);
+  assert.match(page, /hasPermission\(item\.sourceModule,'edit'\)/);
+  assert.match(page, /hasPermission\(assignmentWorkflow\.sourceModule,'approve'\)/);
+  assert.match(page, /if\(!canConfigureWorkflows\)\{setError\('Settings\.configure permission is required/);
+  assert.match(page, /if\(!canEditDashboard\)\{setError\('Dashboard\.edit permission is required/);
+  assert.match(page, /if\(!canDeleteDashboard\)\{setError\('Dashboard\.delete permission is required/);
+  assert.match(page, /if\(!canPublishPolicies\)\{setError\('Policies\.approve permission is required/);
+  assert.match(page, /disabled=\{workflowPending\|\|!canDecideAssignment\|\|decisionComments/);
+});
+
 test('workflow transfer and cancellation are governed, audited and operable', () => {
   assert.match(repository, /Assignment is already assigned to this workspace member/);
   assert.match(repository, /client\.query\('BEGIN'\)[\s\S]*workflow_cancelled[\s\S]*client\.query\('COMMIT'\)/);
