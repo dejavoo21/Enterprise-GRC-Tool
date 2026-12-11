@@ -43,3 +43,11 @@ test('executive analytics do not infer forecasts, readiness, or momentum from cu
   assert.match(dashboard, /generated reports await attestation/);
   assert.match(dashboard, /trend:\s*'Current snapshot'/);
 });
+
+test('executive health trend requires a recorded prior snapshot', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const enterpriseTrendLabel = previousSnapshot === null[\s\S]*\? 'No trend'[\s\S]*enterprisePosture\.trend > 0[\s\S]*\? 'Improving'[\s\S]*enterprisePosture\.trend < 0[\s\S]*\? 'Under watch'[\s\S]*: 'Stable'/);
+  assert.equal((dashboard.match(/trend=\{enterpriseTrendLabel\}/g) || []).length, 2);
+  assert.doesNotMatch(dashboard, /enterprisePosture\.trend >= 0 \? 'Improving'/);
+});
