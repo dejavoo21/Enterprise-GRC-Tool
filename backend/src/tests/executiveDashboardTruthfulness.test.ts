@@ -155,7 +155,7 @@ test('evidence posture remains unassessed without evidence records', () => {
 test('control posture remains unassessed without control records', () => {
   const dashboard = read('../frontend/src/pages/Dashboard.tsx');
 
-  assert.match(dashboard, /label: 'Risk and Control posture'[^\n]*status: executiveData\.controls\.length === 0 \? 'default'/);
+  assert.match(dashboard, /label: 'Risk and Control posture'[^\n]*status: controlsUnavailable \|\| executiveData\.controls\.length === 0 \? 'default'/);
   assert.match(dashboard, /'No Control records available for assessment'/);
   assert.match(dashboard, /title: 'Controls & Assurance'[^\n]*'Not assessed'[^\n]*'No Control records'/);
   assert.doesNotMatch(dashboard, /risks mapped into control coverage/);
@@ -350,7 +350,18 @@ test('executive evidence surfaces do not turn a rejected source into zero metric
   assert.match(dashboard, /const evidenceUnavailable = unavailableDataSources\.includes\('Evidence'\)/);
   assert.match(dashboard, /evidenceUnavailable \? 'Evidence data unavailable' : executiveData\.evidence\.length/);
   assert.match(dashboard, /evidenceUnavailable \? 'Evidence data is unavailable for assessment\.'/);
-  assert.match(dashboard, /evidenceUnavailable \? 'Evidence data unavailable for assessment'/);
+  assert.match(dashboard, /controlsUnavailable \|\| evidenceUnavailable \? 'Control or Evidence data unavailable for assessment'/);
   assert.equal((dashboard.match(/evidenceUnavailable \? 'Not assessed' : evidenceHealth\./g) || []).length >= 8, true);
   assert.match(dashboard, /evidenceUnavailable \? 'Evidence data unavailable for activity analysis'/);
+});
+
+test('executive control surfaces do not turn a rejected source into zero metrics', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const controlsUnavailable = unavailableDataSources\.includes\('Controls'\)/);
+  assert.match(dashboard, /controlsUnavailable \? 'Control data is unavailable for assessment\.'/);
+  assert.match(dashboard, /controlsUnavailable \? 'Control data unavailable for assessment'/);
+  assert.match(dashboard, /controlsUnavailable \? 'Control data unavailable' : executiveData\.controls\.length/);
+  assert.equal((dashboard.match(/controlsUnavailable \? 'Not assessed' : controlCounts\./g) || []).length >= 7, true);
+  assert.match(dashboard, /controlsUnavailable \? 'Control data unavailable for compliance analysis'/);
 });
