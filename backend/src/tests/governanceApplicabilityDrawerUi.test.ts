@@ -37,7 +37,7 @@ test('governance detail mutations lock captured input and reject duplicate actio
   assert.match(page, /controls\/\$\{links\.controlId\}/);
   assert.match(page, /const requestClose=\(\)=>\{if\(!busy&&!operationLock\.current\)close\(\);\}/);
   assert.match(page, /onClick=\{requestClose\}/);
-  assert.match(page, /<fieldset disabled=\{busy\}>/);
+  assert.match(page, /<fieldset disabled=\{busy\|\|!canEdit\}>/);
   assert.match(page, /disabled=\{Boolean\(governanceAction\)\}/);
   assert.match(page, /aria-busy=\{busy\}/);
 });
@@ -46,14 +46,36 @@ test('governance entry and import workflows lock reviewed payloads during persis
   const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceApplicability.tsx'), 'utf8');
 
   assert.match(page, /const entryActionLock=useRef\(false\)/);
-  assert.equal((page.match(/if\(entryActionLock\.current\)return/g) ?? []).length, 3);
+  assert.equal((page.match(/if\(entryActionLock\.current/g) ?? []).length, 3);
   assert.equal((page.match(/entryActionLock\.current=true/g) ?? []).length, 2);
   assert.equal((page.match(/entryActionLock\.current=false/g) ?? []).length, 3);
   assert.match(page, /const controlId=raciControlId;const payload=\{controlId,/);
   assert.match(page, /const payload=\{frameworkCode:/);
   assert.match(page, /const payload=\{kind:f\.get\('kind'\),sourceName:f\.get\('sourceName'\),rows\}/);
-  assert.equal((page.match(/<fieldset disabled=\{Boolean\(entryAction\)\}>/g) ?? []).length, 3);
-  assert.match(page, /disabled=\{Boolean\(entryAction\)\}[\s\S]*Applying\.\.\./);
+  assert.equal((page.match(/<fieldset disabled=\{Boolean\(entryAction\)\|\|!canCreateControls\}>/g) ?? []).length, 3);
+  assert.match(page, /disabled=\{Boolean\(entryAction\)\|\|!canEditControls\}[\s\S]*Applying\.\.\./);
+});
+
+test('governance actions consume the exact effective-permission contract', async () => {
+  const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceApplicability.tsx'), 'utf8');
+  const routes = await readFile(path.join(root, 'backend/src/routes/governanceApplicability.ts'), 'utf8');
+
+  for (const permission of [
+    "hasPermission('Controls','create')",
+    "hasPermission('Controls','edit')",
+    "hasPermission('Controls','approve')",
+    "hasPermission('Reports','export')",
+  ]) assert.ok(page.includes(permission));
+  assert.match(page, /if\(!canCreateControls\)return/);
+  assert.match(page, /review\.action==='submit'\?!canEditControls:!canApproveControls/);
+  assert.match(page, /review\.action==='approve'\|\|review\.action==='reject'\?!canApproveControls:!canEditControls/);
+  assert.match(page, /const download=async\(\)=>\{if\(!canExport\)return/);
+  assert.match(page, /const saveControl=async\(event:FormEvent<HTMLFormElement>\)=>\{event\.preventDefault\(\);if\(!canEdit\)return/);
+  assert.match(routes, /router\.post\('\/raci',requirePermission\('Controls','create'\)/);
+  assert.match(routes, /router\.post\('\/raci\/:id\/transition',requirePermission\('Controls','edit'\)/);
+  assert.match(routes, /router\.post\('\/raci\/:id\/approve',requirePermission\('Controls','approve'\)/);
+  assert.match(routes, /router\.put\('\/soa\/:id\/controls\/:controlId',requirePermission\('Controls','edit'\)/);
+  assert.match(routes, /router\.get\('\/soa\/:id\/export',requirePermission\('Reports','export'\)/);
 });
 
 test('governance parent reads and actions reject stale workspace context', async () => {

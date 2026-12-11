@@ -153,8 +153,8 @@ describe('governance applicability rules', () => {
     assert.match(controlSelector, /MAX_RENDERED_CONTROLS = 100/);
     assert.match(controlSelector, /Search title, owner, reference or status/);
     assert.match(controlSelector, /first \$\{MAX_RENDERED_CONTROLS\} shown; refine your search/);
-    assert.match(page, /disabled=\{Boolean\(entryAction\)\|\|!raciControlId\|\|!raciFormValid\}/);
-    assert.match(page, /disabled=\{Boolean\(entryAction\)\|\|!soaFormValid\}/);
+    assert.match(page, /disabled=\{Boolean\(entryAction\)\|\|!canCreateControls\|\|!raciControlId\|\|!raciFormValid\}/);
+    assert.match(page, /disabled=\{Boolean\(entryAction\)\|\|!canCreateControls\|\|!soaFormValid\}/);
     assert.match(selector, /metadata is a governed reference and does not prove that a binary attachment is stored/);
   });
 });
