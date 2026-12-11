@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { pool } from '../db.js';
 import {
   InvalidLinkTarget,
@@ -10,6 +12,18 @@ import {
 } from '../repositories/controlLinkingRepo.js';
 import { createAssetRelationship } from '../repositories/assetsRepo.js';
 import { createControlMapping, deleteMapping } from '../repositories/controlMappingsRepo.js';
+
+const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
+
+test('control linking routes use exact view and edit permissions', () => {
+  const routes = read('src/routes/controlLinking.ts');
+  const index = read('src/index.ts');
+  assert.match(routes, /router\.use\(requirePermission\('Controls', 'view'\)\)/);
+  assert.equal((routes.match(/requirePermission\('Controls', 'edit'\)/g) || []).length, 6);
+  assert.match(routes, /controls\/:controlId\/documents', requirePermission\('Policies', 'view'\)/);
+  assert.match(routes, /controls\/:controlId\/courses', requirePermission\('Training', 'view'\)/);
+  assert.doesNotMatch(index, /\/api\/v1\/links'.*requireModulePermissions\('Controls'\)/);
+});
 
 test('cross-module link writes validate both endpoints in the authorised workspace', async () => {
   const original = pool.query.bind(pool);

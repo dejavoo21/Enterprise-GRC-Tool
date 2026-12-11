@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { apiCall } from '../lib/api';
 import { theme } from '../theme';
 import type { EvidenceItem } from '../types/evidence';
@@ -29,6 +30,10 @@ const emptyForm = {
 
 export function ControlEffectivenessPanel({ controlId }: { controlId: string }) {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canEdit = hasPermission('Controls', 'edit');
+  const canApprove = hasPermission('Controls', 'approve');
+  const canViewEvidence = hasPermission('Evidence', 'view');
   const [items, setItems] = useState<Assessment[]>([]);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
@@ -56,7 +61,7 @@ export function ControlEffectivenessPanel({ controlId }: { controlId: string }) 
 
   useEffect(() => { void load(); return () => { loadSequence.current += 1; }; }, [load]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !canViewEvidence) return;
     const sequence = ++evidenceSequence.current;
     const workspaceId = currentWorkspace.id;
     setEvidenceLoading(true); setEvidenceError('');
@@ -70,10 +75,10 @@ export function ControlEffectivenessPanel({ controlId }: { controlId: string }) 
       if (sequence === evidenceSequence.current && workspaceId === currentWorkspace.id) setEvidenceLoading(false);
     });
     return () => { evidenceSequence.current += 1; };
-  }, [currentWorkspace.id, open]);
+  }, [canViewEvidence, currentWorkspace.id, open]);
 
   const create = async () => {
-    if (mutationLock.current || !form.testMethod.trim()) return;
+    if (!canEdit || mutationLock.current || !form.testMethod.trim()) return;
     mutationLock.current = true;
     const capturedControlId = controlId;
     const payload = JSON.stringify({
@@ -101,7 +106,7 @@ export function ControlEffectivenessPanel({ controlId }: { controlId: string }) 
   };
 
   const transition = async (item: Assessment, path: 'submit' | 'decision', decision?: 'approved' | 'rejected') => {
-    if (mutationLock.current) return;
+    if (mutationLock.current || (path === 'decision' ? !canApprove : !canEdit)) return;
     mutationLock.current = true;
     const capturedControlId = controlId;
     const assessmentId = item.id;
@@ -132,7 +137,7 @@ export function ControlEffectivenessPanel({ controlId }: { controlId: string }) 
         <div style={{ fontSize: theme.typography.sizes.xs, fontWeight: theme.typography.weights.medium, textTransform: 'uppercase', letterSpacing: '0.5px', color: theme.colors.text.muted }}>
           Effectiveness Assessments ({items.length})
         </div>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (!mutationLock.current) setOpen((value) => !value); }}>
+        <Button size="sm" variant="outline" disabled={busy || !canEdit || !canViewEvidence} title={!canEdit ? 'Requires Controls.edit permission.' : !canViewEvidence ? 'Requires Evidence.view permission.' : undefined} onClick={() => { if (canEdit && canViewEvidence && !mutationLock.current) setOpen((value) => !value); }}>
           {open ? 'Cancel' : 'New assessment'}
         </Button>
       </div>
@@ -166,13 +171,13 @@ export function ControlEffectivenessPanel({ controlId }: { controlId: string }) 
             </div>
             <div style={{ display: 'flex', gap: theme.spacing[2], marginTop: theme.spacing[2] }}>
               {(item.status === 'draft' || item.status === 'rejected') ? (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void transition(item, 'submit')}>
+                <Button size="sm" variant="outline" disabled={busy || !canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void transition(item, 'submit')}>
                   {mutationKey === item.id ? 'Submitting...' : 'Submit'}
                 </Button>
               ) : null}
               {item.status === 'pending_review' ? <>
-                <Button size="sm" variant="primary" disabled={busy} onClick={() => void transition(item, 'decision', 'approved')}>{mutationKey === item.id ? 'Saving...' : 'Approve'}</Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void transition(item, 'decision', 'rejected')}>{mutationKey === item.id ? 'Saving...' : 'Reject'}</Button>
+                <Button size="sm" variant="primary" disabled={busy || !canApprove} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={() => void transition(item, 'decision', 'approved')}>{mutationKey === item.id ? 'Saving...' : 'Approve'}</Button>
+                <Button size="sm" variant="outline" disabled={busy || !canApprove} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={() => void transition(item, 'decision', 'rejected')}>{mutationKey === item.id ? 'Saving...' : 'Reject'}</Button>
               </> : null}
             </div>
           </div>

@@ -139,7 +139,7 @@ app.use('/api/v1/framework-assessment-scopes', requireAuth, requireAuthenticated
 app.use('/api/v1/reports/data-protection', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports'), dataProtectionReportsRouter);
 app.use('/api/v1/kpi', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports'), kpiRouter);
 app.use('/api/v1/ai/training-engagements', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Training'), trainingAiRouter);
-app.use('/api/v1/links', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Controls'), controlLinkingRouter);
+app.use('/api/v1/links', requireAuth, requireAuthenticatedWorkspace, controlLinkingRouter);
 app.use('/api/v1/reports/board', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports'), boardReportsRouter);
 app.use('/api/v1/ai/board-report', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports'), boardReportsAiRouter);
 app.use('/api/v1/reports/board/export', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports', { POST: 'export' }), boardReportsExportRouter);

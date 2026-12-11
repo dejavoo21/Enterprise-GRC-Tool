@@ -144,8 +144,9 @@ test('control relationship management validates responses and retains actionable
   assert.match(panel, /The training link was created; refresh control details before retrying/);
   assert.match(panel, /onClose=\{closeDocumentLink\}/);
   assert.match(panel, /onClose=\{closeCourseLink\}/);
-  assert.equal((panel.match(/disabled=\{Boolean\(relationBusy\)\}/g) || []).length, 8);
-  assert.match(panel, /disabled=\{!selectedDocId \|\| Boolean\(relationBusy\)\}/);
-  assert.match(panel, /disabled=\{!selectedCourseId \|\| Boolean\(relationBusy\)\}/);
+  assert.equal((panel.match(/disabled=\{Boolean\(relationBusy\)\}/g) || []).length, 6);
+  assert.equal((panel.match(/disabled=\{Boolean\(relationBusy\) \|\| !canEditRelations\}/g) || []).length, 2);
+  assert.match(panel, /disabled=\{!selectedDocId \|\| Boolean\(relationBusy\) \|\| !canEditRelations \|\| !canViewPolicies\}/);
+  assert.match(panel, /disabled=\{!selectedCourseId \|\| Boolean\(relationBusy\) \|\| !canEditRelations \|\| !canViewTraining\}/);
   assert.doesNotMatch(panel, /console\.error\('Failed to (?:link|unlink|fetch linked)/);
 });

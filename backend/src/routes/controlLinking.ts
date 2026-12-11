@@ -3,8 +3,10 @@ import type { ApiResponse } from '../types/models.js';
 import { getWorkspaceId } from '../workspace.js';
 import * as linkingRepo from '../repositories/controlLinkingRepo.js';
 import { logActivity, buildLogInputFromRequest } from '../services/activityLogService.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 const router = Router();
+router.use(requirePermission('Controls', 'view'));
 
 // ============================================
 // Control ↔ Governance Document Endpoints
@@ -12,7 +14,7 @@ const router = Router();
 
 // GET /api/v1/links/controls/:controlId/documents
 // Returns governance documents linked to a control
-router.get('/controls/:controlId/documents', async (req, res) => {
+router.get('/controls/:controlId/documents', requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { controlId } = req.params;
@@ -38,7 +40,7 @@ router.get('/controls/:controlId/documents', async (req, res) => {
 
 // POST /api/v1/links/controls/:controlId/documents
 // Links a governance document to a control
-router.post('/controls/:controlId/documents', async (req, res) => {
+router.post('/controls/:controlId/documents', requirePermission('Controls', 'edit'), requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { controlId } = req.params;
@@ -92,7 +94,7 @@ router.post('/controls/:controlId/documents', async (req, res) => {
 
 // DELETE /api/v1/links/controls/:controlId/documents/:documentId
 // Unlinks a governance document from a control
-router.delete('/controls/:controlId/documents/:documentId', async (req, res) => {
+router.delete('/controls/:controlId/documents/:documentId', requirePermission('Controls', 'edit'), requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { controlId, documentId } = req.params;
@@ -144,7 +146,7 @@ router.delete('/controls/:controlId/documents/:documentId', async (req, res) => 
 
 // GET /api/v1/links/controls/:controlId/courses
 // Returns training courses linked to a control
-router.get('/controls/:controlId/courses', async (req, res) => {
+router.get('/controls/:controlId/courses', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { controlId } = req.params;
@@ -170,7 +172,7 @@ router.get('/controls/:controlId/courses', async (req, res) => {
 
 // POST /api/v1/links/controls/:controlId/courses
 // Links a training course to a control
-router.post('/controls/:controlId/courses', async (req, res) => {
+router.post('/controls/:controlId/courses', requirePermission('Controls', 'edit'), requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { controlId } = req.params;
@@ -224,7 +226,7 @@ router.post('/controls/:controlId/courses', async (req, res) => {
 
 // DELETE /api/v1/links/controls/:controlId/courses/:courseId
 // Unlinks a training course from a control
-router.delete('/controls/:controlId/courses/:courseId', async (req, res) => {
+router.delete('/controls/:controlId/courses/:courseId', requirePermission('Controls', 'edit'), requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { controlId, courseId } = req.params;
@@ -276,7 +278,7 @@ router.delete('/controls/:controlId/courses/:courseId', async (req, res) => {
 
 // GET /api/v1/links/documents/:documentId/courses
 // Returns training courses linked to a document
-router.get('/documents/:documentId/courses', async (req, res) => {
+router.get('/documents/:documentId/courses', requirePermission('Policies', 'view'), requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { documentId } = req.params;
@@ -302,7 +304,7 @@ router.get('/documents/:documentId/courses', async (req, res) => {
 
 // POST /api/v1/links/documents/:documentId/courses
 // Links a training course to a document
-router.post('/documents/:documentId/courses', async (req, res) => {
+router.post('/documents/:documentId/courses', requirePermission('Controls', 'edit'), requirePermission('Policies', 'view'), requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { documentId } = req.params;
@@ -356,7 +358,7 @@ router.post('/documents/:documentId/courses', async (req, res) => {
 
 // DELETE /api/v1/links/documents/:documentId/courses/:courseId
 // Unlinks a training course from a document
-router.delete('/documents/:documentId/courses/:courseId', async (req, res) => {
+router.delete('/documents/:documentId/courses/:courseId', requirePermission('Controls', 'edit'), requirePermission('Policies', 'view'), requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { documentId, courseId } = req.params;
@@ -408,7 +410,7 @@ router.delete('/documents/:documentId/courses/:courseId', async (req, res) => {
 
 // GET /api/v1/links/documents/:documentId/controls
 // Returns controls linked to a document
-router.get('/documents/:documentId/controls', async (req, res) => {
+router.get('/documents/:documentId/controls', requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { documentId } = req.params;
@@ -438,7 +440,7 @@ router.get('/documents/:documentId/controls', async (req, res) => {
 
 // GET /api/v1/links/training/:courseId/controls
 // Returns controls linked to a training course
-router.get('/training/:courseId/controls', async (req, res) => {
+router.get('/training/:courseId/controls', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { courseId } = req.params;
@@ -464,7 +466,7 @@ router.get('/training/:courseId/controls', async (req, res) => {
 
 // GET /api/v1/links/training/:courseId/documents
 // Returns documents linked to a training course
-router.get('/training/:courseId/documents', async (req, res) => {
+router.get('/training/:courseId/documents', requirePermission('Training', 'view'), requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { courseId } = req.params;

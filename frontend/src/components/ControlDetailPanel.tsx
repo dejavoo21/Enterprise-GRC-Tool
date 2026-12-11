@@ -28,6 +28,7 @@ import {
 import { DELIVERY_FORMAT_LABELS } from '../types/training';
 import { useFrameworks } from '../context/FrameworkContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { ControlEffectivenessPanel } from './ControlEffectivenessPanel';
 import { ControlGovernanceSummary } from './ControlGovernanceSummary';
 
@@ -154,6 +155,11 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
   const drawerRef = useRef<HTMLDivElement>(null);
   const { getFrameworkName, getFrameworkColor } = useFrameworks();
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canViewEvidence = hasPermission('Evidence', 'view');
+  const canViewPolicies = hasPermission('Policies', 'view');
+  const canViewTraining = hasPermission('Training', 'view');
+  const canEditRelations = hasPermission('Controls', 'edit');
   const [mappings, setMappings] = useState<ControlFrameworkMapping[]>([]);
   const [loadingMappings, setLoadingMappings] = useState(false);
   const [evidence, setEvidence] = useState<EvidenceItem[]>([]);
@@ -269,12 +275,12 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
     };
 
     fetchMappings();
-    fetchEvidence();
-    fetchLinkedDocuments();
-    fetchLinkedCourses();
+    if (canViewEvidence) fetchEvidence(); else setEvidence([]);
+    if (canViewPolicies) fetchLinkedDocuments(); else setLinkedDocuments([]);
+    if (canViewTraining) fetchLinkedCourses(); else setLinkedCourses([]);
     fetchRecentActivity();
     return () => { active = false; };
-  }, [control, currentWorkspace]);
+  }, [canViewEvidence, canViewPolicies, canViewTraining, control, currentWorkspace]);
 
   // Fetch all documents for linking modal
   const fetchAllDocuments = async () => {
@@ -301,7 +307,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
   };
 
   const handleLinkDocument = async () => {
-    if (!control || !selectedDocId || relationLock.current) return;
+    if (!canEditRelations || !canViewPolicies || !control || !selectedDocId || relationLock.current) return;
     relationLock.current = true;
     const controlId = control.id;
     const documentId = selectedDocId;
@@ -334,7 +340,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
   };
 
   const handleUnlinkDocument = async (documentId: string) => {
-    if (!control || relationLock.current) return;
+    if (!canEditRelations || !control || relationLock.current) return;
     relationLock.current = true;
     const controlId = control.id;
     const capturedDocumentId = documentId;
@@ -355,7 +361,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
   };
 
   const handleLinkCourse = async () => {
-    if (!control || !selectedCourseId || relationLock.current) return;
+    if (!canEditRelations || !canViewTraining || !control || !selectedCourseId || relationLock.current) return;
     relationLock.current = true;
     const controlId = control.id;
     const courseId = selectedCourseId;
@@ -388,7 +394,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
   };
 
   const handleUnlinkCourse = async (courseId: string) => {
-    if (!control || relationLock.current) return;
+    if (!canEditRelations || !control || relationLock.current) return;
     relationLock.current = true;
     const controlId = control.id;
     const capturedCourseId = courseId;
@@ -677,7 +683,10 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
             <Button
               variant="ghost"
               size="sm"
+              disabled={!canEditRelations || !canViewPolicies}
+              title={!canEditRelations ? 'Requires Controls.edit permission.' : !canViewPolicies ? 'Requires Policies.view permission.' : undefined}
               onClick={() => {
+                if (!canEditRelations || !canViewPolicies) return;
                 void fetchAllDocuments();
                 setShowLinkDocModal(true);
               }}
@@ -687,7 +696,9 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
             </Button>
           </div>
           {documentActionError && !showLinkDocModal ? <div role="alert" style={{ marginBottom: theme.spacing[3], color: theme.colors.semantic.danger }}>{documentActionError}</div> : null}
-          {loadingDocuments ? (
+          {!canViewPolicies ? (
+            <div style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>Governance document links require Policies.view permission.</div>
+          ) : loadingDocuments ? (
             <div
               style={{
                 padding: theme.spacing[4],
@@ -767,7 +778,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
                     </div>
                     <button
                       aria-label={`Unlink ${doc.title}`}
-                      disabled={Boolean(relationBusy)}
+                      disabled={Boolean(relationBusy) || !canEditRelations}
                       onClick={() => void handleUnlinkDocument(doc.id)}
                       style={{
                         background: 'none',
@@ -812,7 +823,10 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
             <Button
               variant="ghost"
               size="sm"
+              disabled={!canEditRelations || !canViewTraining}
+              title={!canEditRelations ? 'Requires Controls.edit permission.' : !canViewTraining ? 'Requires Training.view permission.' : undefined}
               onClick={() => {
+                if (!canEditRelations || !canViewTraining) return;
                 void fetchAllCourses();
                 setShowLinkCourseModal(true);
               }}
@@ -822,7 +836,9 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
             </Button>
           </div>
           {courseActionError && !showLinkCourseModal ? <div role="alert" style={{ marginBottom: theme.spacing[3], color: theme.colors.semantic.danger }}>{courseActionError}</div> : null}
-          {loadingCourses ? (
+          {!canViewTraining ? (
+            <div style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>Training links require Training.view permission.</div>
+          ) : loadingCourses ? (
             <div
               style={{
                 padding: theme.spacing[4],
@@ -915,7 +931,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
                     </div>
                     <button
                       aria-label={`Unlink ${course.title}`}
-                      disabled={Boolean(relationBusy)}
+                      disabled={Boolean(relationBusy) || !canEditRelations}
                       onClick={() => void handleUnlinkCourse(course.id)}
                       style={{
                         background: 'none',
@@ -950,7 +966,9 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
           >
             Linked Evidence ({evidence.length})
           </div>
-          {loadingEvidence ? (
+          {!canViewEvidence ? (
+            <div style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>Linked evidence requires Evidence.view permission.</div>
+          ) : loadingEvidence ? (
             <div
               style={{
                 padding: theme.spacing[4],
@@ -1254,7 +1272,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
           <Button variant="secondary" disabled={Boolean(relationBusy)} onClick={closeDocumentLink}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void handleLinkDocument()} disabled={!selectedDocId || Boolean(relationBusy)}>
+          <Button variant="primary" onClick={() => void handleLinkDocument()} disabled={!selectedDocId || Boolean(relationBusy) || !canEditRelations || !canViewPolicies}>
             {relationBusy === 'document' ? 'Linking...' : 'Link Document'}
           </Button>
         </div>
@@ -1332,7 +1350,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
           <Button variant="secondary" disabled={Boolean(relationBusy)} onClick={closeCourseLink}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void handleLinkCourse()} disabled={!selectedCourseId || Boolean(relationBusy)}>
+          <Button variant="primary" onClick={() => void handleLinkCourse()} disabled={!selectedCourseId || Boolean(relationBusy) || !canEditRelations || !canViewTraining}>
             {relationBusy === 'course' ? 'Linking...' : 'Link Training'}
           </Button>
         </div>

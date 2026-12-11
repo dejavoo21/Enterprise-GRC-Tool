@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import {
   Button,
   ControlDetailPanel,
@@ -60,6 +61,10 @@ function StatusBadge({ status }: { status: ControlStatus }) {
 
 export function Controls() {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Controls', 'create');
+  const canEdit = hasPermission('Controls', 'edit');
+  const canArchive = hasPermission('Controls', 'delete');
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedSearch = searchParams.get('search') || '';
   const linkedRecord = searchParams.get('record') || '';
@@ -134,6 +139,7 @@ export function Controls() {
   }, [controls, controlsWorkspaceId, currentWorkspace.id, linkedRecord, loading]);
 
   const handleCreateControl = async (input: CreateControlInput) => {
+    if (editingControl ? !canEdit : !canCreate) throw new Error(`Controls.${editingControl ? 'edit' : 'create'} permission is required.`);
     const result = await apiCall<ApiResponse<ControlWithFrameworks>>(`${API_BASE}/controls${editingControl ? `/${editingControl.id}` : ''}`, {
       method: editingControl ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -144,7 +150,7 @@ export function Controls() {
   };
 
   const archiveControl = async () => {
-    if (!archiveCandidate || archiveLock.current) return;
+    if (!canArchive || !archiveCandidate || archiveLock.current) return;
     archiveLock.current = true;
     const controlId = archiveCandidate.id;
     try {
@@ -239,7 +245,7 @@ export function Controls() {
       <PageHeader
         title="Control Register"
         description="Manage the operating control catalog, implementation maturity, and framework alignment."
-        action={<Button variant="primary" onClick={() => setIsModalOpen(true)}>New Control</Button>}
+        action={<Button variant="primary" disabled={!canCreate} title={!canCreate ? 'Requires Controls.create permission.' : undefined} onClick={() => { if (canCreate) setIsModalOpen(true); }}>New Control</Button>}
       />
 
       <SummaryMetricStrip metrics={metrics} />
@@ -313,7 +319,7 @@ export function Controls() {
               eyebrow="Control Register"
               title="No controls are registered yet"
               description="Start the library with core governance, access, change, and recovery controls so the program has an implementation baseline to manage."
-              actions={<Button variant="primary" onClick={() => setIsModalOpen(true)}>Create First Control</Button>}
+              actions={<Button variant="primary" disabled={!canCreate} title={!canCreate ? 'Requires Controls.create permission.' : undefined} onClick={() => { if (canCreate) setIsModalOpen(true); }}>Create First Control</Button>}
             />
           ) : (
             <DataTableShell title="Control Library" subtitle="Compact operational register of controls in scope.">
@@ -323,7 +329,7 @@ export function Controls() {
                 columns={columns}
                 searchPlaceholder="Search controls..."
                 initialSearch={linkedSearch}
-                primaryAction={{ label: 'New Control', onClick: () => setIsModalOpen(true) }}
+                primaryAction={canCreate ? { label: 'New Control', onClick: () => { if (canCreate) setIsModalOpen(true); } } : undefined}
                 onRowClick={(item) => setSelectedControl(item)}
               />
             </DataTableShell>
@@ -332,14 +338,14 @@ export function Controls() {
       )}
 
       <ControlModal isOpen={isModalOpen} initialControl={editingControl} onClose={() => { setIsModalOpen(false); setEditingControl(null); }} onSubmit={handleCreateControl} />
-      {selectedControl ? <ControlDetailPanel control={selectedControl} onClose={() => setSelectedControl(null)} onEdit={() => { setEditingControl(selectedControl); setIsModalOpen(true); }} onArchive={() => { setArchiveError(null); setArchiveCandidate(selectedControl); }} /> : null}
+      {selectedControl ? <ControlDetailPanel control={selectedControl} onClose={() => setSelectedControl(null)} onEdit={canEdit ? () => { setEditingControl(selectedControl); setIsModalOpen(true); } : undefined} onArchive={canArchive ? () => { setArchiveError(null); setArchiveCandidate(selectedControl); } : undefined} /> : null}
       <Modal
         accessibleDialog
         isOpen={archiveCandidate !== null}
         onClose={closeArchive}
         title="Archive control"
         width="560px"
-        footer={<><Button variant="secondary" onClick={closeArchive} disabled={archiving}>Cancel</Button><Button variant="primary" onClick={() => void archiveControl()} disabled={archiving}>{archiving ? 'Archiving...' : 'Archive control'}</Button></>}
+        footer={<><Button variant="secondary" onClick={closeArchive} disabled={archiving}>Cancel</Button><Button variant="primary" onClick={() => void archiveControl()} disabled={archiving || !canArchive} title={!canArchive ? 'Requires Controls.delete permission.' : undefined}>{archiving ? 'Archiving...' : 'Archive control'}</Button></>}
       >
         <div style={{ display: 'grid', gap: theme.spacing[3] }}>
           <p style={{ margin: 0 }}>Archive <strong>{archiveCandidate?.id} · {archiveCandidate?.title}</strong>?</p>

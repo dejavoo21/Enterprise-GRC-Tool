@@ -43,17 +43,33 @@ test('migration defines additive assurance structures and constrained lifecycle 
 });
 test('control archival uses an accessible reviewed dialog', () => {
   const page = read('../frontend/src/pages/Controls.tsx');
+  assert.match(page, /hasPermission\('Controls', 'create'\)/);
+  assert.match(page, /hasPermission\('Controls', 'edit'\)/);
+  assert.match(page, /hasPermission\('Controls', 'delete'\)/);
   assert.doesNotMatch(page, /window\.(prompt|alert|confirm)/);
   assert.match(page, /title="Archive control"/);
   assert.match(page, /Existing evidence and treatment links remain preserved/);
   assert.match(page, /role="alert"/);
   assert.match(page, /const archiveLock = useRef\(false\)/);
-  assert.match(page, /if \(!archiveCandidate \|\| archiveLock\.current\) return/);
+  assert.match(page, /if \(!canArchive \|\| !archiveCandidate \|\| archiveLock\.current\) return/);
   assert.match(page, /const controlId = archiveCandidate\.id/);
   assert.match(page, /archiveLock\.current = false/);
   assert.match(page, /const closeArchive = \(\) => \{ if \(!archiving && !archiveLock\.current\)/);
   assert.match(page, /onClose=\{closeArchive\}/);
   assert.match(page, /onClick=\{closeArchive\} disabled=\{archiving\}>Cancel/);
+});
+
+test('control relationships fail closed on target-module permissions', () => {
+  const panel = read('../frontend/src/components/ControlDetailPanel.tsx');
+  assert.match(panel, /hasPermission\('Evidence', 'view'\)/);
+  assert.match(panel, /hasPermission\('Policies', 'view'\)/);
+  assert.match(panel, /hasPermission\('Training', 'view'\)/);
+  assert.match(panel, /hasPermission\('Controls', 'edit'\)/);
+  assert.match(panel, /if \(canViewEvidence\) fetchEvidence\(\); else setEvidence\(\[\]\)/);
+  assert.match(panel, /if \(canViewPolicies\) fetchLinkedDocuments\(\); else setLinkedDocuments\(\[\]\)/);
+  assert.match(panel, /if \(canViewTraining\) fetchLinkedCourses\(\); else setLinkedCourses\(\[\]\)/);
+  assert.match(panel, /Governance document links require Policies\.view permission/);
+  assert.match(panel, /Training links require Training\.view permission/);
 });
 
 test('control register ignores stale filtered responses', () => {
@@ -68,8 +84,12 @@ test('control register ignores stale filtered responses', () => {
 
 test('control effectiveness mutations serialize captured reviewed values', () => {
   const panel = read('../frontend/src/components/ControlEffectivenessPanel.tsx');
+  assert.match(panel, /hasPermission\('Controls', 'edit'\)/);
+  assert.match(panel, /hasPermission\('Controls', 'approve'\)/);
+  assert.match(panel, /hasPermission\('Evidence', 'view'\)/);
   assert.match(panel, /const mutationLock = useRef\(false\)/);
-  assert.equal((panel.match(/if \(mutationLock\.current/g) || []).length, 2);
+  assert.match(panel, /if \(!canEdit \|\| mutationLock\.current/);
+  assert.match(panel, /if \(mutationLock\.current \|\| \(path === 'decision' \? !canApprove : !canEdit\)\) return/);
   assert.equal((panel.match(/mutationLock\.current = true/g) || []).length, 2);
   assert.equal((panel.match(/mutationLock\.current = false/g) || []).length, 2);
   assert.match(panel, /const capturedControlId = controlId/);
@@ -77,7 +97,7 @@ test('control effectiveness mutations serialize captured reviewed values', () =>
   assert.match(panel, /const payload = JSON\.stringify/);
   assert.match(panel, /<fieldset disabled=\{busy\} aria-busy=\{mutationKey === 'create'\}/);
   assert.match(panel, /role="alert"/);
-  assert.match(panel, /disabled=\{busy\}/);
+  assert.match(panel, /disabled=\{busy \|\| !canApprove\}/);
   assert.match(panel, /apiCall<Api<EvidenceItem\[\]>>\('\/api\/v1\/evidence'\)/);
   assert.match(panel, /workspaceId !== currentWorkspace\.id/);
   assert.match(panel, /type="checkbox" checked=\{form\.evidenceIds\.includes\(item\.id\)\}/);
