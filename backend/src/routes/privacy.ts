@@ -14,6 +14,7 @@ import {
   createDsarRecord,
   createPrivacyAuditRecord,
   createPrivacyBreachRecord,
+  listPrivacyBreachLifecycleEvents,
   createPrivacyReportRecord,
   createPrivacyRiskRecord,
   createRetentionRecord,
@@ -27,6 +28,7 @@ import {
   getPrivacyState,
   submitDpia,
   transitionDsarRecord,
+  transitionPrivacyBreachRecord,
   withdrawConsentRecord,
 } from '../repositories/privacyRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
@@ -397,6 +399,44 @@ router.post('/breaches', requirePermission('Audits', 'create'), async (req, res)
   } catch (error) {
     const validation = error instanceof PrivacyBreachValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_BREACH_CREATE_FAILED', message: validation ? error.message : 'Failed to create breach record' } });
+  }
+});
+
+router.get('/breaches/:id/history', requirePermission('Audits', 'view'), async (req, res) => {
+  try {
+    if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid privacy breach identifier is required.' } });
+    const data = await listPrivacyBreachLifecycleEvents(getWorkspaceId(req), req.params.id);
+    res.json({ data, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load privacy breach history';
+    const unavailable = message === 'Privacy breach is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_BREACH_NOT_FOUND' : 'PRIVACY_BREACH_HISTORY_FAILED', message: unavailable ? message : 'Failed to load privacy breach history' } });
+  }
+});
+
+router.post('/breaches/:id/transition', requirePermission('Audits', 'edit'), async (req, res) => {
+  try {
+    if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid privacy breach identifier is required.' } });
+    const action = req.body?.action;
+    if (action !== 'investigate' && action !== 'remediate' && action !== 'close') return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Privacy breach action must be investigate, remediate, or close.' } });
+    const record = await transitionPrivacyBreachRecord(getWorkspaceId(req), req.params.id, action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: action === 'close' ? 'Privacy breach closed' : action === 'remediate' ? 'Privacy breach remediation started' : 'Privacy breach investigation started',
+      category: 'issue',
+      targetType: 'privacy_breach',
+      targetId: record.id,
+      targetName: record.breachType,
+      newValue: record,
+      outcome: 'success',
+      severity: record.riskLevel === 'critical' ? 'critical' : record.riskLevel === 'high' ? 'high' : 'medium',
+      notes: 'Reviewed privacy breach lifecycle transition recorded; notification statuses are human-recorded facts, not delivery performed by LAFLO.',
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to transition privacy breach';
+    const unavailable = message === 'Privacy breach is unavailable in this workspace.';
+    const validation = error instanceof PrivacyBreachValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_BREACH_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_BREACH_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to transition privacy breach' } });
   }
 });
 

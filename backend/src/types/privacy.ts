@@ -210,6 +210,23 @@ export interface PrivacyBreachRecord {
   updatedAt: string;
 }
 
+export interface PrivacyBreachLifecycleEvent {
+  id: string;
+  workspaceId: string;
+  breachId: string;
+  action: 'investigate' | 'remediate' | 'close';
+  fromStatus: PrivacyBreachRecord['status'];
+  toStatus: PrivacyBreachRecord['status'];
+  priorRegulatorNotificationStatus: PrivacyBreachRecord['regulatorNotificationStatus'];
+  regulatorNotificationStatus: PrivacyBreachRecord['regulatorNotificationStatus'];
+  priorCustomerNotificationStatus: PrivacyBreachRecord['customerNotificationStatus'];
+  customerNotificationStatus: PrivacyBreachRecord['customerNotificationStatus'];
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface RetentionRecord {
   id: string;
   workspaceId: string;

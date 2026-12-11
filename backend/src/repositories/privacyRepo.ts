@@ -1,7 +1,7 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
-import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
+import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
 import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
@@ -28,6 +28,7 @@ import type {
   DsarRecord,
   PrivacyAuditRecord,
   PrivacyBreachRecord,
+  PrivacyBreachLifecycleEvent,
   PrivacyClassification,
   PrivacyComplianceProgramRecord,
   PrivacyControlRecord,
@@ -224,6 +225,24 @@ function mapBreach(row: Row): PrivacyBreachRecord {
     status: row.status as PrivacyBreachRecord['status'],
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapBreachLifecycleEvent(row: Row): PrivacyBreachLifecycleEvent {
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspace_id),
+    breachId: String(row.breach_id),
+    action: row.action as PrivacyBreachLifecycleEvent['action'],
+    fromStatus: row.from_status as PrivacyBreachRecord['status'],
+    toStatus: row.to_status as PrivacyBreachRecord['status'],
+    priorRegulatorNotificationStatus: row.prior_regulator_notification_status as PrivacyBreachRecord['regulatorNotificationStatus'],
+    regulatorNotificationStatus: row.regulator_notification_status as PrivacyBreachRecord['regulatorNotificationStatus'],
+    priorCustomerNotificationStatus: row.prior_customer_notification_status as PrivacyBreachRecord['customerNotificationStatus'],
+    customerNotificationStatus: row.customer_notification_status as PrivacyBreachRecord['customerNotificationStatus'],
+    actorId: String(row.actor_id),
+    rationale: String(row.rationale),
+    evidence: asArray(row.evidence),
+    createdAt: toIso(row.created_at),
   };
 }
 function mapRetention(row: Row): RetentionRecord {
@@ -749,6 +768,63 @@ export async function createPrivacyBreachRecord(workspaceId: string, input: Part
     [generateId('breach'), workspaceId, reviewed.breachType, reviewed.discoveryDate, reviewed.affectedRecords, reviewed.affectedIndividuals, reviewed.rootCause, reviewed.riskLevel, reviewed.regulatorNotificationStatus, reviewed.customerNotificationStatus, reviewed.remediation, reviewed.status],
   );
   return mapBreach(result.rows[0] as Row);
+}
+export async function transitionPrivacyBreachRecord(
+  workspaceId: string,
+  id: string,
+  action: PrivacyBreachLifecycleAction,
+  actorId: string,
+  input: { rationale?: unknown; evidence?: unknown; regulatorNotificationStatus?: unknown; customerNotificationStatus?: unknown },
+) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM privacy_breaches WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Privacy breach is unavailable in this workspace.');
+    const current = mapBreach(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyBreachValidationError('A valid privacy breach decision actor is required.');
+    const reviewed = normalizePrivacyBreachTransition(current, action, input);
+    const result = await client.query(
+      `UPDATE privacy_breaches
+       SET status=$3, regulator_notification_status=$4, customer_notification_status=$5, updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2
+       RETURNING *`,
+      [workspaceId, id, reviewed.nextStatus, reviewed.regulatorNotificationStatus, reviewed.customerNotificationStatus],
+    );
+    await client.query(
+      `INSERT INTO privacy_breach_lifecycle_events
+       (id, workspace_id, breach_id, action, from_status, to_status,
+        prior_regulator_notification_status, regulator_notification_status,
+        prior_customer_notification_status, customer_notification_status,
+        actor_id, rationale, evidence)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)`,
+      [generateId('breach_event'), workspaceId, id, action, current.status, reviewed.nextStatus,
+        current.regulatorNotificationStatus, reviewed.regulatorNotificationStatus,
+        current.customerNotificationStatus, reviewed.customerNotificationStatus,
+        reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapBreach(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listPrivacyBreachLifecycleEvents(workspaceId: string, id: string): Promise<PrivacyBreachLifecycleEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_breaches WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Privacy breach is unavailable in this workspace.');
+  const result = await query(
+    `SELECT * FROM privacy_breach_lifecycle_events
+     WHERE workspace_id=$1 AND breach_id=$2
+     ORDER BY created_at DESC, id DESC
+     LIMIT 100`,
+    [workspaceId, id],
+  );
+  return result.rows.map((row) => mapBreachLifecycleEvent(row as Row));
 }
 export async function createRetentionRecord(workspaceId: string, input: Partial<RetentionRecord>) {
   const reviewed = normalizeRetentionIntake(input);

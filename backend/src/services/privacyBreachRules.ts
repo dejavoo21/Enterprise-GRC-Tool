@@ -2,6 +2,17 @@ import type { PrivacyBreachRecord } from '../types/privacy.js';
 
 export class PrivacyBreachValidationError extends Error {}
 
+export type PrivacyBreachLifecycleAction = 'investigate' | 'remediate' | 'close';
+export type PrivacyBreachNotificationStatus = PrivacyBreachRecord['regulatorNotificationStatus'];
+
+export interface PrivacyBreachTransition {
+  nextStatus: PrivacyBreachRecord['status'];
+  rationale: string;
+  evidence: string[];
+  regulatorNotificationStatus: PrivacyBreachNotificationStatus;
+  customerNotificationStatus: PrivacyBreachNotificationStatus;
+}
+
 type PrivacyBreachIntake = Pick<
   PrivacyBreachRecord,
   | 'breachType'
@@ -30,6 +41,51 @@ function wholeCount(value: unknown, label: string): number {
     throw new PrivacyBreachValidationError(`${label} must be a non-negative whole number no greater than 1000000000.`);
   }
   return value;
+}
+
+function evidenceReferences(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new PrivacyBreachValidationError('Evidence references must be an array.');
+  const normalized = value.map((item) => boundedText(item, 'Evidence reference', 1, 500));
+  if (normalized.length > 20 || new Set(normalized).size !== normalized.length) {
+    throw new PrivacyBreachValidationError('Evidence references must contain no more than 20 unique values.');
+  }
+  return normalized;
+}
+
+export function normalizePrivacyBreachTransition(
+  current: Pick<PrivacyBreachRecord, 'status' | 'regulatorNotificationStatus' | 'customerNotificationStatus'>,
+  action: PrivacyBreachLifecycleAction,
+  input: { rationale?: unknown; evidence?: unknown; regulatorNotificationStatus?: unknown; customerNotificationStatus?: unknown },
+): PrivacyBreachTransition {
+  const transitions = {
+    open: { investigate: 'investigating' },
+    investigating: { remediate: 'remediating' },
+    remediating: { close: 'closed' },
+  } as const;
+  const nextStatus = transitions[current.status as keyof typeof transitions]?.[action as never] as PrivacyBreachRecord['status'] | undefined;
+  if (!nextStatus) throw new PrivacyBreachValidationError(`Privacy breach cannot ${action} from ${current.status}.`);
+  const allowedNotifications = ['required', 'sent', 'not_required'];
+  const regulatorNotificationStatus = String(input.regulatorNotificationStatus || current.regulatorNotificationStatus) as PrivacyBreachNotificationStatus;
+  const customerNotificationStatus = String(input.customerNotificationStatus || current.customerNotificationStatus) as PrivacyBreachNotificationStatus;
+  if (!allowedNotifications.includes(regulatorNotificationStatus) || !allowedNotifications.includes(customerNotificationStatus)) {
+    throw new PrivacyBreachValidationError('Notification decisions must be required, sent, or not_required.');
+  }
+  if (current.regulatorNotificationStatus === 'sent' && regulatorNotificationStatus !== 'sent') throw new PrivacyBreachValidationError('Recorded regulator notification cannot be reversed.');
+  if (current.customerNotificationStatus === 'sent' && customerNotificationStatus !== 'sent') throw new PrivacyBreachValidationError('Recorded customer notification cannot be reversed.');
+  const evidence = evidenceReferences(input.evidence ?? []);
+  if ((regulatorNotificationStatus === 'sent' || customerNotificationStatus === 'sent' || action === 'close') && evidence.length === 0) {
+    throw new PrivacyBreachValidationError('Recorded notifications and closure require at least one evidence reference.');
+  }
+  if (action === 'close' && (regulatorNotificationStatus === 'required' || customerNotificationStatus === 'required')) {
+    throw new PrivacyBreachValidationError('Required notification decisions must be resolved before closure.');
+  }
+  return {
+    nextStatus,
+    rationale: boundedText(input.rationale, 'Transition rationale', 10, 2000),
+    evidence,
+    regulatorNotificationStatus,
+    customerNotificationStatus,
+  };
 }
 
 export function normalizePrivacyBreachIntake(input: Partial<PrivacyBreachRecord>): PrivacyBreachIntake {

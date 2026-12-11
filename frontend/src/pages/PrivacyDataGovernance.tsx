@@ -25,6 +25,8 @@ import {
   fetchDsarHistory,
   transitionDsarEntry,
   createPrivacyBreachEntry,
+  fetchPrivacyBreachHistory,
+  transitionPrivacyBreachEntry,
   createRetentionEntry,
   createTransferEntry,
   createConsentEntry,
@@ -52,6 +54,7 @@ import type {
   DsarLifecycleEvent,
   DsarRecord,
   PrivacyBreachRecord,
+  PrivacyBreachLifecycleEvent,
   RetentionRecord,
   DataTransferRecord,
   ConsentRecord,
@@ -153,6 +156,7 @@ export function PrivacyDataGovernance() {
   const stateRequestSequence = useRef(0);
   const classificationRequestSequence = useRef(0);
   const dsarHistoryRequestSequence = useRef(0);
+  const breachHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -177,6 +181,16 @@ export function PrivacyDataGovernance() {
   const [dsarHistory, setDsarHistory] = useState<DsarLifecycleEvent[]>([]);
   const [dsarHistoryLoading, setDsarHistoryLoading] = useState(false);
   const [dsarHistoryError, setDsarHistoryError] = useState<string | null>(null);
+  const [breachTransition, setBreachTransition] = useState<{ record: PrivacyBreachRecord; action: 'investigate' | 'remediate' | 'close' } | null>(null);
+  const [breachRationale, setBreachRationale] = useState('');
+  const [breachEvidence, setBreachEvidence] = useState('');
+  const [breachRegulatorStatus, setBreachRegulatorStatus] = useState<PrivacyBreachRecord['regulatorNotificationStatus']>('not_required');
+  const [breachCustomerStatus, setBreachCustomerStatus] = useState<PrivacyBreachRecord['customerNotificationStatus']>('not_required');
+  const [breachAcknowledged, setBreachAcknowledged] = useState(false);
+  const [historyBreach, setHistoryBreach] = useState<PrivacyBreachRecord | null>(null);
+  const [breachHistory, setBreachHistory] = useState<PrivacyBreachLifecycleEvent[]>([]);
+  const [breachHistoryLoading, setBreachHistoryLoading] = useState(false);
+  const [breachHistoryError, setBreachHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -216,6 +230,7 @@ export function PrivacyDataGovernance() {
     setWorking(null);
     classificationRequestSequence.current++;
     dsarHistoryRequestSequence.current++;
+    breachHistoryRequestSequence.current++;
     selectedInventoryIdRef.current = null;
     setIsDpiaModalOpen(false);
     setRegisterEntry(null);
@@ -236,6 +251,14 @@ export function PrivacyDataGovernance() {
     setDsarHistory([]);
     setDsarHistoryLoading(false);
     setDsarHistoryError(null);
+    setBreachTransition(null);
+    setBreachRationale('');
+    setBreachEvidence('');
+    setBreachAcknowledged(false);
+    setHistoryBreach(null);
+    setBreachHistory([]);
+    setBreachHistoryLoading(false);
+    setBreachHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -442,6 +465,69 @@ export function PrivacyDataGovernance() {
   const addBreach = async (draft: Partial<PrivacyBreachRecord>) => {
     await createPrivacyBreachEntry(draft);
     await loadState();
+  };
+
+  const openBreachTransition = (record: PrivacyBreachRecord) => {
+    if (working || actionLock.current || record.status === 'closed') return;
+    const action = record.status === 'open' ? 'investigate' : record.status === 'investigating' ? 'remediate' : 'close';
+    setError(null);
+    setBreachTransition({ record, action });
+    setBreachRationale('');
+    setBreachEvidence('');
+    setBreachRegulatorStatus(record.regulatorNotificationStatus);
+    setBreachCustomerStatus(record.customerNotificationStatus);
+    setBreachAcknowledged(false);
+  };
+
+  const closeBreachTransition = () => {
+    if (working || actionLock.current) return;
+    setBreachTransition(null);
+    setBreachRationale('');
+    setBreachEvidence('');
+    setBreachAcknowledged(false);
+  };
+
+  const confirmBreachTransition = async () => {
+    if (!breachTransition) return;
+    const evidence = breachEvidence.split(',').map((item) => item.trim()).filter(Boolean);
+    await handleAction(`breach-${breachTransition.record.id}-${breachTransition.action}`, () => transitionPrivacyBreachEntry(breachTransition.record.id, breachTransition.action, {
+      rationale: breachRationale.trim(),
+      evidence,
+      regulatorNotificationStatus: breachRegulatorStatus,
+      customerNotificationStatus: breachCustomerStatus,
+    }), () => {
+      setBreachTransition(null);
+      setBreachRationale('');
+      setBreachEvidence('');
+      setBreachAcknowledged(false);
+    });
+  };
+
+  const openBreachHistory = async (record: PrivacyBreachRecord) => {
+    const sequence = ++breachHistoryRequestSequence.current;
+    const workspaceId = currentWorkspace.id;
+    setHistoryBreach(record);
+    setBreachHistory([]);
+    setBreachHistoryError(null);
+    setBreachHistoryLoading(true);
+    try {
+      const history = await fetchPrivacyBreachHistory(record.id);
+      if (sequence !== breachHistoryRequestSequence.current || currentWorkspaceIdRef.current !== workspaceId) return;
+      setBreachHistory(history);
+    } catch (requestError) {
+      if (sequence !== breachHistoryRequestSequence.current || currentWorkspaceIdRef.current !== workspaceId) return;
+      setBreachHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load privacy breach history.');
+    } finally {
+      if (sequence === breachHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setBreachHistoryLoading(false);
+    }
+  };
+
+  const closeBreachHistory = () => {
+    breachHistoryRequestSequence.current++;
+    setHistoryBreach(null);
+    setBreachHistory([]);
+    setBreachHistoryLoading(false);
+    setBreachHistoryError(null);
   };
 
   const addRetention = async (draft: Partial<RetentionRecord>) => {
@@ -946,6 +1032,8 @@ export function PrivacyDataGovernance() {
                     </div>
                   </div>
                   <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{item.remediation}</div>
+                  <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Regulator: {item.regulatorNotificationStatus.replace(/_/g, ' ')} · Customer: {item.customerNotificationStatus.replace(/_/g, ' ')}</div>
+                  <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openBreachHistory(item)} disabled={Boolean(working)}>View History</Button>{item.status !== 'closed' ? <Button variant="outline" onClick={() => openBreachTransition(item)} disabled={Boolean(working)}>{item.status === 'open' ? 'Start Investigation' : item.status === 'investigating' ? 'Start Remediation' : 'Close Breach'}</Button> : null}</div>
                 </Card></div>
               ))}
               {displayedRetention.map((item) => (
@@ -1111,6 +1199,28 @@ export function PrivacyDataGovernance() {
           {dsarHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{dsarHistoryError}</div> : null}
           {!dsarHistoryLoading && !dsarHistoryError && dsarHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No lifecycle events are recorded. This may be a legacy request created before governed history was enabled.</div> : null}
           {dsarHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], flexWrap: 'wrap' }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.sm }}>{event.fromStatus.replace(/_/g, ' ')} to {event.toStatus.replace(/_/g, ' ')}</div><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Actor: {event.actorId}</div>{event.rationale ? <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm }}>{event.rationale}</div> : null}{event.evidence.length > 0 ? <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'} recorded</div> : null}</Card>)}
+        </div>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(breachTransition)} onClose={closeBreachTransition} title={breachTransition?.action === 'close' ? 'Close privacy breach' : breachTransition?.action === 'remediate' ? 'Start breach remediation' : 'Start breach investigation'} width="680px" footer={<><Button variant="secondary" onClick={closeBreachTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmBreachTransition()} disabled={Boolean(working) || !breachAcknowledged || breachRationale.trim().length < 10 || ((breachTransition?.action === 'close' || breachRegulatorStatus === 'sent' || breachCustomerStatus === 'sent') && !breachEvidence.trim()) || (breachTransition?.action === 'close' && (breachRegulatorStatus === 'required' || breachCustomerStatus === 'required'))}>{working ? 'Saving...' : 'Confirm Transition'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Review the forward-only lifecycle change for <strong>{breachTransition?.record.breachType}</strong>. Notification values are recorded human decisions; LAFLO does not send regulator or customer notifications.</p>
+          {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Transition rationale<textarea rows={4} minLength={10} maxLength={2000} value={breachRationale} onChange={(event) => setBreachRationale(event.target.value)} required style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: theme.spacing[3] }}>
+            <label style={{ display: 'grid', gap: theme.spacing[1] }}>Regulator notification decision<select value={breachRegulatorStatus} onChange={(event) => setBreachRegulatorStatus(event.target.value as PrivacyBreachRecord['regulatorNotificationStatus'])}><option value="required">Required</option><option value="sent">Recorded as sent</option><option value="not_required">Not required</option></select></label>
+            <label style={{ display: 'grid', gap: theme.spacing[1] }}>Customer notification decision<select value={breachCustomerStatus} onChange={(event) => setBreachCustomerStatus(event.target.value as PrivacyBreachRecord['customerNotificationStatus'])}><option value="required">Required</option><option value="sent">Recorded as sent</option><option value="not_required">Not required</option></select></label>
+          </div>
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={breachEvidence} onChange={(event) => setBreachEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only. Evidence is required when recording a notification as sent and when closing the breach.</span></label>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={breachAcknowledged} onChange={(event) => setBreachAcknowledged(event.target.checked)} /> <span>I confirm these lifecycle and notification decisions reflect the reviewed breach record.</span></label>
+        </fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyBreach)} onClose={closeBreachHistory} title="Privacy breach history" width="720px" footer={<Button variant="secondary" onClick={closeBreachHistory}>Close</Button>}>
+        <div style={{ display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed lifecycle events for <strong>{historyBreach?.breachType}</strong>.</p>
+          {breachHistoryLoading ? <div role="status">Loading breach history...</div> : null}
+          {breachHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{breachHistoryError}</div> : null}
+          {!breachHistoryLoading && !breachHistoryError && breachHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No lifecycle events are recorded. This may be a legacy breach created before governed history was enabled.</div> : null}
+          {breachHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], flexWrap: 'wrap' }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus} to {event.toStatus}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Regulator: {event.priorRegulatorNotificationStatus.replace(/_/g, ' ')} to {event.regulatorNotificationStatus.replace(/_/g, ' ')} · Customer: {event.priorCustomerNotificationStatus.replace(/_/g, ' ')} to {event.customerNotificationStatus.replace(/_/g, ' ')}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}
         </div>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(withdrawingConsent)} onClose={closeConsentWithdrawal} title="Withdraw consent" width="620px" footer={<><Button variant="secondary" onClick={closeConsentWithdrawal} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmConsentWithdrawal()} disabled={Boolean(working) || !consentWithdrawalAcknowledged || consentWithdrawalRationale.trim().length < 10}>{working ? 'Saving...' : 'Withdraw Consent'}</Button></>}>

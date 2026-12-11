@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { PrivacyBreachValidationError, normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
+import { PrivacyBreachValidationError, normalizePrivacyBreachIntake, normalizePrivacyBreachTransition } from '../services/privacyBreachRules.js';
 
 const validInput = {
   breachType: '  Accidental disclosure  ',
@@ -50,4 +50,34 @@ test('privacy breach persistence revalidates intake before database work', () =>
   assert.doesNotMatch(create, /input\.status|input\.regulatorNotificationStatus|input\.customerNotificationStatus/);
   assert.match(routes, /error instanceof PrivacyBreachValidationError/);
   assert.match(routes, /validation \? 400 : 500/);
+});
+
+test('privacy breach lifecycle permits only reviewed forward transitions', () => {
+  const investigating = normalizePrivacyBreachTransition(validInput, 'investigate', { rationale: 'Investigation scope reviewed.', evidence: [] });
+  assert.equal(investigating.nextStatus, 'investigating');
+  const remediating = normalizePrivacyBreachTransition({ ...validInput, status: 'investigating' }, 'remediate', { rationale: 'Remediation plan approved.', evidence: ['EV-001'], regulatorNotificationStatus: 'sent' });
+  assert.equal(remediating.nextStatus, 'remediating');
+  assert.equal(remediating.regulatorNotificationStatus, 'sent');
+  const closed = normalizePrivacyBreachTransition({ ...validInput, status: 'remediating', regulatorNotificationStatus: 'sent' }, 'close', { rationale: 'Closure evidence reviewed.', evidence: ['EV-002'] });
+  assert.equal(closed.nextStatus, 'closed');
+  assert.throws(() => normalizePrivacyBreachTransition(validInput, 'close', { rationale: 'Invalid direct closure.', evidence: ['EV-001'] }), /cannot close from open/);
+});
+
+test('privacy breach closure and recorded notifications require evidence', () => {
+  assert.throws(() => normalizePrivacyBreachTransition({ ...validInput, status: 'investigating' }, 'remediate', { rationale: 'Regulator notice reviewed.', regulatorNotificationStatus: 'sent', evidence: [] }), /require at least one evidence/);
+  assert.throws(() => normalizePrivacyBreachTransition({ ...validInput, status: 'remediating' }, 'close', { rationale: 'Closure reviewed fully.', evidence: ['EV-001'] }), /must be resolved before closure/);
+  assert.throws(() => normalizePrivacyBreachTransition({ ...validInput, status: 'remediating', regulatorNotificationStatus: 'sent' }, 'close', { rationale: 'Closure reviewed fully.', evidence: [] }), /require at least one evidence/);
+  assert.throws(() => normalizePrivacyBreachTransition({ ...validInput, status: 'investigating', regulatorNotificationStatus: 'sent' }, 'remediate', { rationale: 'Attempted reversal reviewed.', regulatorNotificationStatus: 'not_required', evidence: ['EV-001'] }), /cannot be reversed/);
+});
+
+test('privacy breach transitions are workspace scoped, locked, and auditable', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const transition = repository.slice(repository.indexOf('export async function transitionPrivacyBreachRecord'), repository.indexOf('export async function createRetentionRecord'));
+  assert.match(transition, /workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(transition, /normalizePrivacyBreachTransition/);
+  assert.match(transition, /privacy_breach_lifecycle_events/);
+  assert.match(transition, /BEGIN/);
+  assert.match(transition, /COMMIT/);
+  assert.match(transition, /ROLLBACK/);
+  assert.match(transition, /LIMIT 100/);
 });

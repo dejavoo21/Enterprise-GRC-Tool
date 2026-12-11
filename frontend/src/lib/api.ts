@@ -590,6 +590,7 @@ import type {
   DsarRecord,
   PrivacyAuditRecord,
   PrivacyBreachRecord,
+  PrivacyBreachLifecycleEvent,
   PrivacyReportRecord,
   PrivacyReportType,
   PrivacyRiskRecord,
@@ -1486,6 +1487,23 @@ export async function createPrivacyBreachEntry(payload: Partial<PrivacyBreachRec
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function transitionPrivacyBreachEntry(
+  id: string,
+  action: 'investigate' | 'remediate' | 'close',
+  payload: { rationale: string; evidence: string[]; regulatorNotificationStatus: PrivacyBreachRecord['regulatorNotificationStatus']; customerNotificationStatus: PrivacyBreachRecord['customerNotificationStatus'] },
+): Promise<PrivacyBreachRecord> {
+  const result = await apiCall<{ data: PrivacyBreachRecord; error: null }>(
+    `${API_BASE}/privacy/breaches/${encodeURIComponent(id)}/transition`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) },
+  );
+  return result.data;
+}
+
+export async function fetchPrivacyBreachHistory(id: string): Promise<PrivacyBreachLifecycleEvent[]> {
+  const result = await apiCall<{ data: PrivacyBreachLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/breaches/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 
