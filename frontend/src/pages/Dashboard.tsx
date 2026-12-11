@@ -713,7 +713,7 @@ function OverviewCard({
           {icon}
           <span style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold, color: theme.colors.text.main }}>{title}</span>
         </div>
-        <Badge variant={tone === 'critical' ? 'danger' : tone === 'warning' ? 'warning' : 'success'} size="sm">{trend}</Badge>
+        <Badge variant={tone === 'critical' ? 'danger' : tone === 'warning' ? 'warning' : tone === 'success' ? 'success' : 'default'} size="sm">{trend}</Badge>
       </div>
       <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xl, fontWeight: theme.typography.weights.bold, color: theme.colors.text.main }}>{metric}</div>
       <div style={{ marginTop: theme.spacing[3] }}>
@@ -1499,13 +1499,13 @@ function ExecutiveHealthCard({
   confidence,
   onClick,
 }: {
-  score: number;
+  score: number | null;
   trend: string;
   confidence: string;
   onClick?: () => void;
 }) {
-  const tone = getToneFromScore(score);
-  const improving = trend.toLowerCase().includes('improv');
+  const tone: Tone = score === null ? 'default' : getToneFromScore(score);
+  const improving = score !== null && trend.toLowerCase().includes('improv');
 
   return (
     <Card
@@ -1524,28 +1524,30 @@ function ExecutiveHealthCard({
               stroke={toneAccent(tone)}
               strokeWidth="12"
               strokeLinecap="round"
-              strokeDasharray={`${(clamp(score) / 100) * (2 * Math.PI * 44)} ${2 * Math.PI * 44}`}
+              strokeDasharray={`${score === null ? 0 : (clamp(score) / 100) * (2 * Math.PI * 44)} ${2 * Math.PI * 44}`}
               transform="rotate(-90 60 60)"
             />
           </svg>
           <div style={{ marginTop: -74, textAlign: 'center' }}>
-            <div style={{ fontSize: theme.typography.sizes['2xl'], fontWeight: theme.typography.weights.bold, color: theme.colors.text.main }}>{clamp(score)}</div>
+            <div style={{ fontSize: score === null ? theme.typography.sizes.sm : theme.typography.sizes['2xl'], fontWeight: theme.typography.weights.bold, color: theme.colors.text.main }}>{score === null ? 'Not assessed' : clamp(score)}</div>
             <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Health Index</div>
           </div>
         </div>
         <div style={{ display: 'grid', gap: theme.spacing[2] }}>
           <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Enterprise Health Index</div>
           <div style={{ fontSize: theme.typography.sizes.lg, fontWeight: theme.typography.weights.semibold, color: theme.colors.text.main }}>
-            {improving ? 'Improving' : 'Under observation'}
+            {score === null ? 'Awaiting recorded assessments' : improving ? 'Improving' : 'Under observation'}
           </div>
           <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-            <Badge variant={tone === 'critical' ? 'danger' : tone === 'warning' ? 'warning' : 'success'} size="sm">
+            <Badge variant={tone === 'critical' ? 'danger' : tone === 'warning' ? 'warning' : tone === 'success' ? 'success' : 'default'} size="sm">
               {trend}
             </Badge>
-            <Badge variant="default" size="sm">Confidence {confidence}</Badge>
+            <Badge variant="default" size="sm">Confidence {score === null ? 'Unavailable' : confidence}</Badge>
           </div>
           <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary, lineHeight: 1.5 }}>
-            Blended from enterprise risk, compliance, audit readiness, vendor exposure, resilience, and AI governance.
+            {score === null
+              ? 'No recorded Executive Health components are available.'
+              : 'Blended from enterprise risk, compliance, audit readiness, vendor exposure, resilience, and AI governance.'}
           </div>
         </div>
       </div>
@@ -2128,6 +2130,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       ...(resilienceScore === null ? [] : [{ value: resilienceScore, weight: 0.14 }]),
       ...(aiGovernanceScore === null ? [] : [{ value: aiGovernanceScore, weight: 0.12 }]),
     ];
+    if (components.length === 0) return null;
     const totalWeight = components.reduce((sum, component) => sum + component.weight, 0);
     return clamp(components.reduce((sum, component) => sum + component.value * component.weight, 0) / totalWeight);
   },

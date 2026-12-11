@@ -189,3 +189,15 @@ test('executive risk posture remains unassessed without risks in scope', () => {
   assert.match(dashboard, /value: metrics\.priorityRisks\[0\][^\n]*'Risk posture not assessed'/);
   assert.doesNotMatch(dashboard, /No elevated domain|No immediate action|No framework gap'/);
 });
+
+test('executive health remains unassessed when every component is absent', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /if \(components\.length === 0\) return null/);
+  assert.match(dashboard, /score: number \| null/);
+  assert.match(dashboard, /score === null \? 'Not assessed' : clamp\(score\)/);
+  assert.match(dashboard, /score === null \? 'Awaiting recorded assessments'/);
+  assert.match(dashboard, /Confidence \{score === null \? 'Unavailable' : confidence\}/);
+  assert.match(dashboard, /'No recorded Executive Health components are available\.'/);
+  assert.equal((dashboard.match(/tone === 'success' \? 'success' : 'default'/g) || []).length >= 2, true);
+});
