@@ -32,7 +32,7 @@ const defaultWeightedConfig: Config = {
 
 export function RiskMethodology() {
   const { currentWorkspace } = useWorkspace();
-  const { role } = useAuth();
+  const { role, hasPermission } = useAuth();
   const [versions, setVersions] = useState<Version[]>([]);
   const [config, setConfig] = useState<Config | null>(null);
   const [selected, setSelected] = useState<Version | null>(null);
@@ -204,7 +204,11 @@ export function RiskMethodology() {
       }
     }
   };
-  const canActivate = role === 'owner' || role === 'admin';
+  const isMethodologyAdministrator = role === 'owner' || role === 'admin';
+  const canCreate = isMethodologyAdministrator && hasPermission('Risks', 'create');
+  const canEdit = isMethodologyAdministrator && hasPermission('Risks', 'edit');
+  const canActivate = isMethodologyAdministrator && hasPermission('Risks', 'approve');
+  const canSave = selected ? canEdit : canCreate;
   return <section className="methodologyPage" aria-label="Enterprise Risk Methodology">
     <header><p>Risk Management / Configuration</p><h1>Enterprise Risk Methodology</h1><p>Organisation-wide risk scoring, independent of individual compliance frameworks.</p></header>
     <aside role="note"><strong>Configuration preview.</strong> Draft edits do not change existing risks. Activation and enforcement require a controlled, approved rollout.</aside>
@@ -215,7 +219,7 @@ export function RiskMethodology() {
     {config && <>
       <section><h2>Saved versions</h2><p>{versions.some(row => row.status === 'Active') ? 'An active version exists.' : 'No active methodology configured. Existing risks retain legacy scoring.'}</p>
         <div className="methodologyActions">{versions.map(row => <button type="button" disabled={busy} key={row.id} onClick={() => { if (submitLock.current) return; setSelected(row.status === 'Draft' ? row : null); update(structuredClone(row.config)); setNotice(row.status === 'Draft' ? `Editing draft v${row.version}.` : `Settings copied from ${row.status.toLowerCase()} v${row.version}. Saving creates a new draft; the original version and historical risks remain unchanged.`); }}>{row.config.name} v{row.version} ({row.status})</button>)}
-          <button type="button" disabled={busy} onClick={() => { if (submitLock.current) return; setSelected(null); setNotice('Saving will create a new draft version.'); }}>Create new version from current settings</button>
+          <button type="button" disabled={busy || !canCreate} title={canCreate ? undefined : 'Requires methodology administration and Risks.create permission'} onClick={() => { if (submitLock.current) return; setSelected(null); setNotice('Saving will create a new draft version.'); }}>Create new version from current settings</button>
         </div>
       </section>
       <section aria-labelledby="methodology-history-heading"><h2 id="methodology-history-heading">Methodology audit history</h2><p>Recorded draft, activation and enforcement-mode events for this workspace. Configuration snapshots remain protected and are not displayed here.</p>
@@ -251,7 +255,7 @@ export function RiskMethodology() {
           <button type="button" disabled={config.ratingBands.length >= 10} onClick={() => update({ ...config, ratingBands: [...config.ratingBands, { label: '', minScore: 1, maxScore: 1, colour: '#64748b', severityOrder: config.ratingBands.length + 1 }] })}>Add rating band</button>
           <div className="methodologyColumns">{(['appetiteMaxScore', 'treatmentRequiredFromScore', 'escalationRequiredFromScore'] as const).map(key => <label key={key}>{key === 'appetiteMaxScore' ? 'Maximum score within appetite' : key === 'treatmentRequiredFromScore' ? 'Treatment required from score' : 'Escalation required from score'}<input type="number" value={config[key]} onChange={e => update({ ...config, [key]: Number(e.target.value) })} /></label>)}</div>
           <label><input type="checkbox" checked={config.targetRequired} onChange={e => update({ ...config, targetRequired: e.target.checked })} /> Require target risk when scoring</label>
-          <div className="methodologyActions"><button type="button" onClick={() => void submit(false)}>Validate and preview</button><button type="submit">Save draft</button>{canActivate && <button type="button" disabled={!selected || selected.status !== 'Draft'} aria-describedby="methodology-activation-note" onClick={() => { if (!submitLock.current && selected) { setActivationTarget(selected); setActivationConfirmed(false); setError(''); } }}>Activate version</button>}</div>
+          <div className="methodologyActions"><button type="button" onClick={() => void submit(false)}>Validate and preview</button><button type="submit" disabled={!canSave} title={canSave ? undefined : `Requires methodology administration and Risks.${selected ? 'edit' : 'create'} permission`}>Save draft</button>{canActivate && <button type="button" disabled={!selected || selected.status !== 'Draft'} aria-describedby="methodology-activation-note" onClick={() => { if (!submitLock.current && selected) { setActivationTarget(selected); setActivationConfirmed(false); setError(''); } }}>Activate version</button>}</div>
           <p id="methodology-activation-note">Activation requires a saved draft, Risks approval permission, an enabled release gate and explicit confirmation. Historical risks retain their pinned scores and methodology.</p>
         </fieldset>
       </form>

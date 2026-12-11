@@ -83,7 +83,11 @@ test('methodology activation uses the governed endpoint and reviewed confirmatio
   assert.match(page, /confirmPreserveExisting: true/);
   assert.match(page, /confirmPreserveExisting: true, rationale/);
   assert.match(page, /\/activate`/);
-  assert.match(page, /role === 'owner' \|\| role === 'admin'/);
+  assert.match(page, /isMethodologyAdministrator = role === 'owner' \|\| role === 'admin'/);
+  assert.match(page, /hasPermission\('Risks', 'create'\)/);
+  assert.match(page, /hasPermission\('Risks', 'edit'\)/);
+  assert.match(page, /hasPermission\('Risks', 'approve'\)/);
+  assert.match(page, /const canSave = selected \? canEdit : canCreate/);
   assert.match(page, /Existing risks will not be recalculated or silently moved to this version/);
   assert.match(page, /value=\{activationRationale\}/);
   assert.match(page, /Retained in methodology audit history/);
