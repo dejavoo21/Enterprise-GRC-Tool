@@ -223,3 +223,13 @@ test('unavailable business continuity does not render synthetic workload counts'
   assert.match(dashboard, /businessContinuityState[\s\S]*businessContinuityState\.exercises\.filter[\s\S]*: 'Not assessed'/);
   assert.match(dashboard, /businessContinuityState[\s\S]*businessContinuityState\.recoveryPlans\.filter[\s\S]*: 'Not assessed'/);
 });
+
+test('unavailable AI governance does not render synthetic inventory counts', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /aiGovernanceState \? aiGovernanceState\.summary\.aiSystems : 'Not assessed'/);
+  assert.match(dashboard, /aiGovernanceState \? aiGovernanceState\.summary\.highRiskAi : 'Not assessed'/);
+  assert.match(dashboard, /aiGovernanceState[\s\S]*aiGovernanceState\.incidents\.filter[\s\S]*: 'Not assessed'/);
+  assert.match(dashboard, /'AI Governance data is unavailable for assessment\.'/);
+  assert.match(dashboard, /tone: aiGovernanceScore === null \? 'default'/);
+});

@@ -2617,8 +2617,10 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       value: aiGovernanceScore === null
         ? 'AI governance compliance is not assessed'
         : effectiveAi.highRisk > 0 ? `AI governance score is ${aiGovernanceScore}% with elevated systems in scope` : `AI governance score is ${aiGovernanceScore}%`,
-      note: `${effectiveAi.systems} systems in scope with ${effectiveAi.highRisk} high-risk systems.`,
-      tone: aiGovernanceScore === null || effectiveAi.highRisk > 0 ? 'warning' as Tone : 'success' as Tone,
+      note: aiGovernanceState
+        ? `${effectiveAi.systems} systems in scope with ${effectiveAi.highRisk} high-risk systems.`
+        : 'AI Governance data is unavailable for assessment.',
+      tone: aiGovernanceScore === null ? 'default' as Tone : effectiveAi.highRisk > 0 ? 'warning' as Tone : 'success' as Tone,
       routeKey: 'ai-governance',
       trend: aiGovernanceScore === null ? 'Not assessed' : 'Current snapshot',
       action: 'Open AI governance workspace',
@@ -2996,11 +2998,11 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>AI systems</span>
-              <strong>{aiGovernanceState?.summary.aiSystems || 0}</strong>
+              <strong>{aiGovernanceState ? aiGovernanceState.summary.aiSystems : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>High-risk AI</span>
-              <strong>{aiGovernanceState?.summary.highRiskAi || 0}</strong>
+              <strong>{aiGovernanceState ? aiGovernanceState.summary.highRiskAi : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Compliance score</span>
@@ -3008,7 +3010,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Open AI incidents</span>
-              <strong>{aiGovernanceState?.incidents.filter((incident) => incident.status !== 'resolved').length || 0}</strong>
+              <strong>{aiGovernanceState
+                ? aiGovernanceState.incidents.filter((incident) => incident.status !== 'resolved').length
+                : 'Not assessed'}</strong>
             </div>
             <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
               {aiGovernanceState?.compliancePrograms.find((program) => program.frameworkCode === 'EU_AI_ACT')
