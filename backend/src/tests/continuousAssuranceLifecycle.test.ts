@@ -242,9 +242,10 @@ test('assurance notifications are persisted, workspace scoped and limited to tru
 });
 
 test('continuous assurance decisions use reviewed accessible dialogs', async () => {
-  const [frontendPage, decisionModals] = await Promise.all([
+  const [frontendPage, decisionModals, evidenceSelector] = await Promise.all([
     read('frontend/src/pages/ContinuousAssurancePages.tsx'),
     read('frontend/src/components/ContinuousAssuranceDecisionModals.tsx'),
+    read('frontend/src/components/EvidenceMetadataSelector.tsx'),
   ]);
   assert.doesNotMatch(frontendPage, /window\.(prompt|alert|confirm)/);
   assert.match(frontendPage, /<ControlMonitorModal/);
@@ -253,14 +254,17 @@ test('continuous assurance decisions use reviewed accessible dialogs', async () 
   assert.match(decisionModals, /accessibleDialog/);
   assert.match(decisionModals, /role="alert"/);
   assert.match(decisionModals, /Select evidence metadata and enter a resolution rationale/);
-  assert.match(decisionModals, /apiCall<Api<EvidenceItem\[\]>>\('\/api\/v1\/evidence'\)/);
-  assert.match(decisionModals, /workspaceId !== currentWorkspace\.id/);
-  assert.match(decisionModals, /const workspaceRef = useRef\(currentWorkspace\.id\)/);
-  assert.match(decisionModals, /const workspaceChanged = workspaceRef\.current !== workspaceId/);
-  assert.match(decisionModals, /setItems\(\[\]\)[\s\S]*setSearch\(''\)[\s\S]*setError\(''\)[\s\S]*setLoading\(true\)/);
-  assert.match(decisionModals, /if \(workspaceChanged\) onChangeRef\.current\(\[\]\)/);
-  assert.match(decisionModals, /type="checkbox" checked=\{value\.includes\(item\.id\)\}/);
-  assert.match(decisionModals, /Metadata does not prove that a binary attachment is stored/);
+  assert.match(decisionModals, /import \{ EvidenceMetadataSelector \} from '\.\/EvidenceMetadataSelector'/);
+  assert.match(decisionModals, /<EvidenceMetadataSelector value=\{evidence\} onChange=\{setEvidence\} disabled=\{busy\} required=\{false\} \/>/);
+  assert.match(decisionModals, /<EvidenceMetadataSelector value=\{evidence\} onChange=\{setEvidence\} disabled=\{busy\} required \/>/);
+  assert.match(evidenceSelector, /apiCall<Api<EvidenceItem\[\]>>\('\/api\/v1\/evidence'\)/);
+  assert.match(evidenceSelector, /workspaceId !== currentWorkspace\.id/);
+  assert.match(evidenceSelector, /const workspaceRef = useRef\(currentWorkspace\.id\)/);
+  assert.match(evidenceSelector, /const workspaceChanged = workspaceRef\.current !== workspaceId/);
+  assert.match(evidenceSelector, /setItems\(\[\]\); setSearch\(''\); setError\(''\); setLoading\(true\)/);
+  assert.match(evidenceSelector, /if \(workspaceChanged\) onChangeRef\.current\(\[\]\)/);
+  assert.match(evidenceSelector, /type="checkbox" checked=\{value\.includes\(item\.id\)\}/);
+  assert.match(evidenceSelector, /Metadata does not prove that a binary attachment is stored/);
   assert.doesNotMatch(decisionModals, /Evidence IDs \(comma separated/);
   assert.match(decisionModals, /<GovernanceControlSelect/);
   assert.match(decisionModals, /onSelect=\{selectControl\}/);

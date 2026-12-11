@@ -85,7 +85,8 @@ test('ESG enterprise-risk links use canonical workspace records', () => {
   assert.match(modal, /<EsgRiskLinkSelector/);
   assert.match(selector, /apiCall<\{ data: Risk\[\] \}>\('\/api\/v1\/risks'\)/);
   assert.match(selector, /sequence !== requestSequence\.current \|\| workspaceId !== currentWorkspace\.id/);
-  assert.match(selector, /No relationship is inferred from the ESG risk title or score/);
+  assert.match(selector, /contextLabel = 'ESG risk'/);
+  assert.match(selector, /No relationship is inferred from the \{contextLabel\} title or score/);
   assert.match(page, /EsgEntryModal key=\{`\$\{activeWorkspaceId\}-\$\{entryKind \|\| 'closed'\}`\}/);
   assert.match(routes, /assertWorkspaceLinks\(workspaceId, \{ risks: req\.body\?\.linkedEnterpriseRiskId \? \[req\.body\.linkedEnterpriseRiskId\] : undefined \}\)/);
   assert.match(routes, /INVALID_WORKSPACE_LINK/);
