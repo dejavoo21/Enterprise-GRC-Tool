@@ -65,6 +65,10 @@ export type RiskWorkspaceViewProps = {
   onExport: (format?: 'json' | 'csv' | 'pdf', delivery?: 'download' | 'email') => void;
   onRebalanceWeights: () => void;
   onTightenTolerance: (profile: RiskIntelligenceState['toleranceProfiles'][number]) => void;
+  canCreateRisk: boolean;
+  canEditRisk: boolean;
+  canApproveRisk: boolean;
+  canExportRisk: boolean;
 };
 
 type Props = RiskWorkspaceViewProps;
@@ -107,7 +111,7 @@ function Overview({ state, metrics, workspaceId, onNavigate }: Pick<Props, 'stat
 }
 
 export function RiskWorkspaceViews(props: Props) {
-  if (props.state.risks.length === 0 && props.activeTab === 'overview') return <EmptyStatePanel eyebrow="Risk Platform" title="No risks are in scope yet" description="Create the first risk to activate scoring, forecasting, tolerance monitoring, and intelligence." actions={<Button variant="primary" onClick={props.onNewRisk}>Create First Risk</Button>}/>;
+  if (props.state.risks.length === 0 && props.activeTab === 'overview') return <EmptyStatePanel eyebrow="Risk Platform" title="No risks are in scope yet" description="Create the first risk to activate scoring, forecasting, tolerance monitoring, and intelligence." actions={<Button variant="primary" disabled={!props.canCreateRisk} title={!props.canCreateRisk ? 'Risk creation requires Risks.create permission.' : undefined} onClick={props.onNewRisk}>Create First Risk</Button>}/>;
   if (props.activeTab === 'overview') return <Overview {...props}/>;
   if (props.activeTab === 'register') return <RiskRegisterView key={props.workspaceId} {...props}/>;
   if (props.activeTab === 'intelligence') return <RiskIntelligenceWorkspace {...props}/>;

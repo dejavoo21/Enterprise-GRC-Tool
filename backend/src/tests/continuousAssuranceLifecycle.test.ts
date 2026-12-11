@@ -343,6 +343,32 @@ test('risk assurance decisions persist through the governed risk lifecycle', asy
   assert.match(riskRoute, /action: isStatusChange \? 'status_change' : 'update'/);
 });
 
+test('risk register actions use exact effective permissions', async () => {
+  const [page, views, register, treatments, treatmentEvidence, reports, intelligence, routes] = await Promise.all([
+    read('frontend/src/pages/Risks.tsx'),
+    read('frontend/src/pages/RiskWorkspaceViews.tsx'),
+    read('frontend/src/pages/RiskRegisterView.tsx'),
+    read('frontend/src/pages/RiskTreatmentWorkspace.tsx'),
+    read('frontend/src/pages/TreatmentEvidencePanel.tsx'),
+    read('frontend/src/pages/RiskReportsWorkspace.tsx'),
+    read('frontend/src/pages/RiskIntelligenceWorkspace.tsx'),
+    read('backend/src/routes/riskIntelligence.ts'),
+  ]);
+  assert.match(page, /const canCreateRisk = hasPermission\('Risks', 'create'\)/);
+  assert.match(page, /const canEditRisk = hasPermission\('Risks', 'edit'\)/);
+  assert.match(page, /const canApproveRisk = hasPermission\('Risks', 'approve'\)/);
+  assert.match(page, /const canExportRisk = hasPermission\('Risks', 'export'\)/);
+  assert.match(page, /action === 'accepted' \? !canApproveRisk : !canEditRisk/);
+  assert.match(views, /canCreateRisk: boolean/);
+  assert.match(register, /disabled=\{!props\.canEditRisk\}/);
+  assert.match(treatments, /disabled=\{saving\|\|!canApproveRisk\}/);
+  assert.match(treatmentEvidence, /const canEditLinks = canViewEvidence && hasPermission\('Risks', 'edit'\)/);
+  assert.match(reports, /disabled=\{saving \|\| !props\.canExportRisk\}/);
+  assert.match(intelligence, /disabled=\{saving\|\|!canEditRisk\}/);
+  assert.match(routes, /router\.patch\('\/tolerance\/:category', requirePermission\('Risks', 'edit'\)/);
+  assert.match(routes, /router\.patch\('\/weights', requirePermission\('Risks', 'edit'\)/);
+});
+
 test('cross-module assurance summaries remain truthful before cache hydration', async () => {
   const [frontendService, riskPage, riskWorkspace] = await Promise.all([
     read('frontend/src/services/continuousAssurance/continuousAssurance.ts'),

@@ -127,7 +127,7 @@ router.get('/state', async (req, res) => {
   }
 });
 
-router.patch('/tolerance/:category', async (req, res) => {
+router.patch('/tolerance/:category', requirePermission('Risks', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const profile = await updateToleranceProfile(workspaceId, req.params.category, req.body);
@@ -242,7 +242,7 @@ router.patch('/kris/:id', async (req, res) => {
   }
 });
 
-router.patch('/weights', async (req, res) => {
+router.patch('/weights', requirePermission('Risks', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const weights = await updateWeightSet(workspaceId, req.body);

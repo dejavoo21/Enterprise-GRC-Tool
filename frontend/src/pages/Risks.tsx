@@ -90,7 +90,11 @@ function trendLabel(direction: RiskTrendDirection) {
 
 export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { role } = useAuth();
+  const { role, hasPermission } = useAuth();
+  const canCreateRisk = hasPermission('Risks', 'create');
+  const canEditRisk = hasPermission('Risks', 'edit');
+  const canApproveRisk = hasPermission('Risks', 'approve');
+  const canExportRisk = hasPermission('Risks', 'export');
   const { workspaceId } = useWorkspace();
   const [state, setState] = useState<RiskIntelligenceState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
@@ -281,6 +285,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   }, [requestedRisk, selectedRisk?.id]);
 
   const handleSaveRisk = async (input: CreateRiskInput) => {
+    if (editingRisk ? !canEditRisk : !canCreateRisk) throw new Error(`Risk ${editingRisk ? 'editing requires Risks.edit' : 'creation requires Risks.create'} permission.`);
     const result = await apiCall<ApiResponse<Risk>>(editingRisk ? `${API_BASE}/risks/${editingRisk.id}` : `${API_BASE}/risks`, {
       method: editingRisk ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -292,6 +297,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   };
 
   const handleExport = async (format: 'json' | 'csv' | 'pdf' = 'json', delivery: 'download' | 'email' = 'download') => {
+    if (!canExportRisk) { setActionFeedback({ tone: 'error', message: 'Risk report export requires Risks.export permission.' }); return; }
     if (reportLock.current) return;
     reportLock.current = true;
     const request = ++reportRequest.current;
@@ -329,10 +335,10 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
     }
   };
 
-  const handleEditRisk = (risk: RiskIntelligenceRiskSummary) => { clearRequestedRisk(); setEditingRisk(risk); setSelectedRisk(null); setIsRiskModalOpen(true); };
-  const handleCreateTreatment = (risk: RiskIntelligenceRiskSummary, treatment?: RiskTreatmentPlan) => { clearRequestedRisk(); setTreatmentProgressFocus(false); setSelectedRisk(null); setTreatmentRisk(risk); setEditingTreatment(treatment || null); setTreatmentError(null); };
+  const handleEditRisk = (risk: RiskIntelligenceRiskSummary) => { if (!canEditRisk) return; clearRequestedRisk(); setEditingRisk(risk); setSelectedRisk(null); setIsRiskModalOpen(true); };
+  const handleCreateTreatment = (risk: RiskIntelligenceRiskSummary, treatment?: RiskTreatmentPlan) => { if (!canEditRisk) return; clearRequestedRisk(); setTreatmentProgressFocus(false); setSelectedRisk(null); setTreatmentRisk(risk); setEditingTreatment(treatment || null); setTreatmentError(null); };
   const handleSaveTreatment = async (input: RiskTreatmentPlanInput) => {
-    if (!treatmentRisk || treatmentMutationLock.current) return;
+    if (!canEditRisk || !treatmentRisk || treatmentMutationLock.current) return;
     treatmentMutationLock.current = true;
     const generation = treatmentMutationGeneration.current;
     const operation = ++treatmentMutationOperation.current;
@@ -364,12 +370,12 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
       }
     }
   };
-  const handleSubmitTreatmentApproval = async (plan:RiskTreatmentPlan) => { if(treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);setTreatmentError(null);try{await submitRiskTreatmentApproval(plan.id);await fetchState(true);setActionFeedback({tone:'success',message:'Treatment submitted for independent approval.'});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to submit treatment approval.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);} };
-  const handleDecideTreatmentApproval = async (plan:RiskTreatmentPlan,decision:'approved'|'rejected',rationale:string) => { if(treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);try{await decideRiskTreatmentApproval(plan.id,decision,rationale);await fetchState(true);setActionFeedback({tone:'success',message:`Treatment ${decision}.`});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to record approval decision.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);} };
-  const handleCompleteTreatment = async (plan:RiskTreatmentPlan) => {if(treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);try{await completeRiskTreatmentPlan(plan.id);await fetchState(true);setActionFeedback({tone:'success',message:'Approved treatment completed.'});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to complete treatment.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);}};
+  const handleSubmitTreatmentApproval = async (plan:RiskTreatmentPlan) => { if(!canEditRisk||treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);setTreatmentError(null);try{await submitRiskTreatmentApproval(plan.id);await fetchState(true);setActionFeedback({tone:'success',message:'Treatment submitted for independent approval.'});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to submit treatment approval.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);} };
+  const handleDecideTreatmentApproval = async (plan:RiskTreatmentPlan,decision:'approved'|'rejected',rationale:string) => { if(!canApproveRisk||treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);try{await decideRiskTreatmentApproval(plan.id,decision,rationale);await fetchState(true);setActionFeedback({tone:'success',message:`Treatment ${decision}.`});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to record approval decision.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);} };
+  const handleCompleteTreatment = async (plan:RiskTreatmentPlan) => {if(!canEditRisk||treatmentMutationLock.current)return false;treatmentMutationLock.current=true;setSaving(true);try{await completeRiskTreatmentPlan(plan.id);await fetchState(true);setActionFeedback({tone:'success',message:'Approved treatment completed.'});return true;}catch(error){setActionFeedback({tone:'error',message:error instanceof Error?error.message:'Unable to complete treatment.'});return false;}finally{treatmentMutationLock.current=false;setSaving(false);}};
 
   const handleTightenTolerance = async (review: Extract<IntelligenceConfigReview, { kind: 'tolerance' }>) => {
-    if (intelligenceConfigLock.current) return false;
+    if (!canEditRisk || intelligenceConfigLock.current) return false;
     intelligenceConfigLock.current = true;
     const generation = intelligenceConfigGeneration.current;
     const operation = ++intelligenceConfigOperation.current;
@@ -396,7 +402,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   };
 
   const handleRebalanceWeights = async (review: Extract<IntelligenceConfigReview, { kind: 'weights' }>) => {
-    if (intelligenceConfigLock.current) return false;
+    if (!canEditRisk || intelligenceConfigLock.current) return false;
     intelligenceConfigLock.current = true;
     const generation = intelligenceConfigGeneration.current;
     const operation = ++intelligenceConfigOperation.current;
@@ -422,7 +428,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   };
 
   const requestTightenTolerance = (profile: RiskToleranceProfile) => {
-    if (intelligenceConfigLock.current) return;
+    if (!canEditRisk || intelligenceConfigLock.current) return;
     setIntelligenceConfigAcknowledged(false);
     setIntelligenceConfigReview({
       kind: 'tolerance',
@@ -436,7 +442,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   };
 
   const requestRebalanceWeights = () => {
-    if (!state || intelligenceConfigLock.current) return;
+    if (!canEditRisk || !state || intelligenceConfigLock.current) return;
     const current = state.weights;
     setIntelligenceConfigAcknowledged(false);
     setIntelligenceConfigReview({
@@ -503,7 +509,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
   }, [state]);
 
   const openRiskAction = (action: RiskAssuranceAction) => {
-    if (!selectedRisk || riskActionLock.current) return;
+    if (!selectedRisk || riskActionLock.current || (action === 'accepted' ? !canApproveRisk : !canEditRisk)) return;
     setRiskActionTarget(selectedRisk);
     setSelectedRisk(null);
     setRiskAction(action);
@@ -522,6 +528,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
 
   const submitRiskAction = async () => {
     if (!riskActionTarget || !riskAction || riskActionLock.current) return;
+    if (riskAction === 'accepted' ? !canApproveRisk : !canEditRisk) { setRiskActionError(`This decision requires Risks.${riskAction === 'accepted' ? 'approve' : 'edit'} permission.`); return; }
     if (riskActionRationale.trim().length < 10 || riskActionRationale.trim().length > 1000) { setRiskActionError('Decision rationale must be between 10 and 1000 characters.'); return; }
     if (riskAction === 'transferred' && (!riskActionOwner.trim() || !riskActionDueDate)) { setRiskActionError('Transfer owner and due date are required.'); return; }
     if (!workspaceId) { setRiskActionError('Select a workspace before updating this risk.'); return; }
@@ -593,7 +600,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
         breadcrumb="Risk Management / Risk Register"
         title="Enterprise Risk Intelligence"
         description="Manage enterprise risks, appetite position, treatment progress, and review readiness."
-        action={activeTab === 'treatments' ? <Button variant="primary" onClick={() => { setTreatmentPickerRiskId(''); setTreatmentPickerOpen(true); }}>New Treatment Plan</Button> : <Button variant="primary" onClick={() => { setEditingRisk(null); setActiveTab('register'); setIsRiskModalOpen(true); }}>New Risk</Button>}
+        action={activeTab === 'treatments' ? <Button variant="primary" disabled={!canEditRisk} title={!canEditRisk ? 'Treatment creation requires Risks.edit permission.' : undefined} onClick={() => { setTreatmentPickerRiskId(''); setTreatmentPickerOpen(true); }}>New Treatment Plan</Button> : <Button variant="primary" disabled={!canCreateRisk} title={!canCreateRisk ? 'Risk creation requires Risks.create permission.' : undefined} onClick={() => { setEditingRisk(null); setActiveTab('register'); setIsRiskModalOpen(true); }}>New Risk</Button>}
       />
       {activeTab === 'register' ? <RiskRegisterKpis risks={state.risks} openPlans={treatmentSummary.open} onSelect={openRegisterKpi} /> : null}
       </section>
@@ -700,7 +707,7 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
           preparedReport={preparedReport?.workspaceId === workspaceId ? preparedReport : null}
           setReportType={setReportType}
           onNavigate={setActiveTab}
-          onNewRisk={() => { setEditingRisk(null); setIsRiskModalOpen(true); }}
+          onNewRisk={() => { if (!canCreateRisk) return; setEditingRisk(null); setIsRiskModalOpen(true); }}
           onSelectRisk={(risk) => { clearRequestedRisk(); setSelectedRisk(risk); }}
           onCreateTreatment={handleCreateTreatment}
           onEditRisk={handleEditRisk}
@@ -714,6 +721,10 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
           onExport={handleExport}
           onRebalanceWeights={requestRebalanceWeights}
           onTightenTolerance={requestTightenTolerance}
+          canCreateRisk={canCreateRisk}
+          canEditRisk={canEditRisk}
+          canApproveRisk={canApproveRisk}
+          canExportRisk={canExportRisk}
         /></>
       </section>
     </section>
@@ -787,8 +798,8 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
 
                   <Card style={{ padding: theme.spacing[4] }}>
                     <RiskScoreProfile risk={selectedRisk} />
-                    <div className="riskTreatmentDetailHeader"><div><strong>Treatment Plans</strong><span>{treatments.filter((plan)=>plan.riskId===selectedRisk.id).length} linked plan(s)</span></div><Button variant="primary" onClick={()=>handleCreateTreatment(selectedRisk)}>Record Treatment</Button></div>
-                    {treatments.filter((plan)=>plan.riskId===selectedRisk.id).length===0 ? <div className="riskTreatmentEmpty">No treatment plans recorded for this risk.</div> : <div className="riskTreatmentDetailList">{treatments.filter((plan)=>plan.riskId===selectedRisk.id).map((plan)=><button type="button" key={plan.id} className="riskTreatmentDetailItem" onClick={()=>handleCreateTreatment(selectedRisk,plan)}><span><strong>{plan.title}</strong><small>{plan.strategy.replaceAll('_',' ')} · {plan.owner}</small></span><span><Badge variant={plan.status==='overdue'?'danger':plan.status==='completed'?'success':'warning'} size="sm">{plan.status.replaceAll('_',' ')}</Badge><small>{plan.progressPercent}% · {new Date(plan.dueDate).toLocaleDateString()}</small></span></button>)}</div>}
+                    <div className="riskTreatmentDetailHeader"><div><strong>Treatment Plans</strong><span>{treatments.filter((plan)=>plan.riskId===selectedRisk.id).length} linked plan(s)</span></div><Button variant="primary" disabled={!canEditRisk} title={!canEditRisk ? 'Treatment creation requires Risks.edit permission.' : undefined} onClick={()=>handleCreateTreatment(selectedRisk)}>Record Treatment</Button></div>
+                    {treatments.filter((plan)=>plan.riskId===selectedRisk.id).length===0 ? <div className="riskTreatmentEmpty">No treatment plans recorded for this risk.</div> : <div className="riskTreatmentDetailList">{treatments.filter((plan)=>plan.riskId===selectedRisk.id).map((plan)=><button type="button" key={plan.id} className="riskTreatmentDetailItem" disabled={!canEditRisk} title={!canEditRisk ? 'Treatment editing requires Risks.edit permission.' : undefined} onClick={()=>handleCreateTreatment(selectedRisk,plan)}><span><strong>{plan.title}</strong><small>{plan.strategy.replaceAll('_',' ')} · {plan.owner}</small></span><span><Badge variant={plan.status==='overdue'?'danger':plan.status==='completed'?'success':'warning'} size="sm">{plan.status.replaceAll('_',' ')}</Badge><small>{plan.progressPercent}% · {new Date(plan.dueDate).toLocaleDateString()}</small></span></button>)}</div>}
                   </Card>
 
                   <div ref={relationshipExplorerRef} tabIndex={-1}><RelationshipExplorer entityType="risk" entityId={selectedRisk.id} onNavigate={onNavigate} /></div>
@@ -855,12 +866,12 @@ export function Risks({ onNavigate }: { onNavigate?: (key: string) => void } = {
                   </Card>
 
                   <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                    <Button variant="primary" onClick={() => { setEditingRisk(selectedRisk); setSelectedRisk(null); setIsRiskModalOpen(true); }}>Edit Risk</Button>
-                    <Button variant="secondary" onClick={() => handleCreateTreatment(selectedRisk)}>Record Treatment</Button>
-                    <Button variant="secondary" disabled={!canEscalateRisk} title={canEscalateRisk ? 'Move this risk into review' : `Cannot escalate a ${selectedRisk.status.replace(/_/g, ' ')} risk`} onClick={() => openRiskAction('escalated')}>Escalate</Button>
-                    <Button variant="secondary" disabled={!canAcceptRisk} title={canAcceptRisk ? 'Record a governed risk acceptance' : `Cannot accept a ${selectedRisk.status.replace(/_/g, ' ')} risk`} onClick={() => openRiskAction('accepted')}>Accept</Button>
-                    <Button variant="secondary" disabled={!canTransferRisk} title={canTransferRisk ? 'Plan transfer treatment with an owner and due date' : `Cannot transfer a ${selectedRisk.status.replace(/_/g, ' ')} risk`} onClick={() => openRiskAction('transferred')}>Transfer</Button>
-                    <Button variant="secondary" onClick={() => handleCreateTreatment(selectedRisk, selectedPlans[0])}>Link Controls via Treatment</Button>
+                    <Button variant="primary" disabled={!canEditRisk} title={!canEditRisk ? 'Risk editing requires Risks.edit permission.' : undefined} onClick={() => { setEditingRisk(selectedRisk); setSelectedRisk(null); setIsRiskModalOpen(true); }}>Edit Risk</Button>
+                    <Button variant="secondary" disabled={!canEditRisk} title={!canEditRisk ? 'Treatment creation requires Risks.edit permission.' : undefined} onClick={() => handleCreateTreatment(selectedRisk)}>Record Treatment</Button>
+                    <Button variant="secondary" disabled={!canEditRisk || !canEscalateRisk} title={!canEditRisk ? 'Risk escalation requires Risks.edit permission.' : canEscalateRisk ? 'Move this risk into review' : `Cannot escalate a ${selectedRisk.status.replace(/_/g, ' ')} risk`} onClick={() => openRiskAction('escalated')}>Escalate</Button>
+                    <Button variant="secondary" disabled={!canApproveRisk || !canAcceptRisk} title={!canApproveRisk ? 'Risk acceptance requires Risks.approve permission.' : canAcceptRisk ? 'Record a governed risk acceptance' : `Cannot accept a ${selectedRisk.status.replace(/_/g, ' ')} risk`} onClick={() => openRiskAction('accepted')}>Accept</Button>
+                    <Button variant="secondary" disabled={!canEditRisk || !canTransferRisk} title={!canEditRisk ? 'Risk transfer requires Risks.edit permission.' : canTransferRisk ? 'Plan transfer treatment with an owner and due date' : `Cannot transfer a ${selectedRisk.status.replace(/_/g, ' ')} risk`} onClick={() => openRiskAction('transferred')}>Transfer</Button>
+                    <Button variant="secondary" disabled={!canEditRisk} title={!canEditRisk ? 'Treatment control linking requires Risks.edit permission.' : undefined} onClick={() => handleCreateTreatment(selectedRisk, selectedPlans[0])}>Link Controls via Treatment</Button>
                     <Button variant="secondary" onClick={() => { relationshipExplorerRef.current?.scrollIntoView({ block: 'start' }); relationshipExplorerRef.current?.focus(); }}>Manage Relationships</Button>
                   </div>
                 </>

@@ -66,10 +66,10 @@ export function RiskReportsWorkspace(props: RiskWorkspaceViewProps) {
       <label>Audience<input aria-label="Report audience" readOnly value={selected[2]}/></label>
       <label>Period<input aria-label="Report period" readOnly value="Current snapshot"/></label>
       <label>Format<select aria-label="Report format" value={format} onChange={event => { setFormat(event.target.value as typeof format); setConfirmed(false); }}><option value="pdf">PDF document</option><option value="csv">CSV report summary</option><option value="json">JSON report data</option></select></label>
-      <div className="rdReportDownloadField"><span aria-hidden="true">Action</span><Button className="rdReportDownload" variant="primary" onClick={() => onExport(format)} disabled={saving}>{saving ? 'Preparing report...' : `Download ${format.toUpperCase()}`}</Button></div>
+      <div className="rdReportDownloadField"><span aria-hidden="true">Action</span><Button className="rdReportDownload" variant="primary" onClick={() => onExport(format)} disabled={saving || !props.canExportRisk} title={!props.canExportRisk ? 'Risk report export requires Risks.export permission.' : undefined}>{saving ? 'Preparing report...' : `Download ${format.toUpperCase()}`}</Button></div>
       <details className="rdExportScope"><summary>Export scope and formats</summary><p>Current snapshot only; historical period filtering is not available. Committee packs include structured tables and a full-register appendix. CSV uses section, record, field and value columns. Word and PowerPoint are not implemented.</p></details>
       <label className="rdReportEmailConsent"><input type="checkbox" checked={confirmed} disabled={!emailEnabled || saving} onChange={event => setConfirmed(event.target.checked)}/> Email this confidential report to my signed-in account address.</label>
-      <Button variant="secondary" disabled={!emailEnabled || !confirmed || saving} onClick={() => { setConfirmed(false); onExport(format, 'email'); }}>Email me a copy</Button>
+      <Button variant="secondary" disabled={!emailEnabled || !confirmed || saving || !props.canExportRisk} title={!props.canExportRisk ? 'Risk report delivery requires Risks.export permission.' : undefined} onClick={() => { setConfirmed(false); onExport(format, 'email'); }}>Email me a copy</Button>
       {!emailEnabled && <p role="status">Email is unavailable: configured mail delivery and report-export access are required.</p>}
     </section>
     {preparedReport && <section className="rdCard" aria-label="Prepared report">
