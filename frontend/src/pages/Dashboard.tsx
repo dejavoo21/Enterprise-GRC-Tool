@@ -2153,6 +2153,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const regulatoryComplianceUnavailable = unavailableDataSources.includes('Regulatory compliance');
   const riskIntelligenceUnavailable = unavailableDataSources.includes('Risk intelligence');
   const reportingCenterUnavailable = unavailableDataSources.includes('Reporting Center');
+  const trainingUnavailable = unavailableDataSources.includes('Training');
+  const businessContinuityUnavailable = unavailableDataSources.includes('Business Continuity');
+  const aiGovernanceUnavailable = unavailableDataSources.includes('AI Governance');
   const vendorTiers = useMemo(
     () => ({
       critical: executiveData.vendors.filter((vendor) => vendor.riskTier === 'critical').length,
@@ -2418,18 +2421,18 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       label: 'Resilience Score',
       value: resilienceScore === null ? 'Not assessed' : Math.round(resilienceScore),
       tone: resilienceScore === null ? 'default' : getToneFromScore(resilienceScore),
-      statusLabel: resilienceScore === null ? 'No recorded resilience assessment' : getKpiStatusLabel('Resilience Score', resilienceScore, getToneFromScore(resilienceScore)),
+      statusLabel: businessContinuityUnavailable ? 'Business Continuity data unavailable' : resilienceScore === null ? 'No recorded resilience assessment' : getKpiStatusLabel('Resilience Score', resilienceScore, getToneFromScore(resilienceScore)),
       path: 'business-continuity',
-      delta: 'No trend',
+      delta: businessContinuityUnavailable ? 'Data unavailable' : 'No trend',
       trendPoints: resilienceKpiTrend,
     },
     {
       label: 'AI Governance Score',
       value: aiGovernanceScore === null ? 'Not assessed' : Math.round(aiGovernanceScore),
       tone: aiGovernanceScore === null ? 'default' : getToneFromScore(aiGovernanceScore),
-      statusLabel: aiGovernanceScore === null ? 'No recorded compliance assessment' : getKpiStatusLabel('AI Governance Score', aiGovernanceScore, getToneFromScore(aiGovernanceScore)),
+      statusLabel: aiGovernanceUnavailable ? 'AI Governance data unavailable' : aiGovernanceScore === null ? 'No recorded compliance assessment' : getKpiStatusLabel('AI Governance Score', aiGovernanceScore, getToneFromScore(aiGovernanceScore)),
       path: 'ai-governance',
-      delta: 'No trend',
+      delta: aiGovernanceUnavailable ? 'Data unavailable' : 'No trend',
       trendPoints: aiGovernanceKpiTrend,
     },
   ];
@@ -3259,7 +3262,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <LineTrendChart points={vendorTrendPoints} color="#f97316" emptyMessage={suppliersUnavailable ? 'Supplier data unavailable for trend analysis' : 'No vendor exposure trend available yet'} />
         </ChartPanel>
         <ChartPanel title="AI Governance Trend" subtitle="12-month posture trend" summary={<Button variant="secondary" onClick={() => navigateTo('ai-governance')}>Open AI Governance</Button>}>
-          <LineTrendChart points={aiTrendPoints} color={theme.colors.primary} emptyMessage="No AI governance trend available yet" />
+          <LineTrendChart points={aiTrendPoints} color={theme.colors.primary} emptyMessage={aiGovernanceUnavailable ? 'AI Governance data unavailable for trend analysis' : 'No AI governance trend available yet'} />
         </ChartPanel>
       </section>
 
@@ -3268,7 +3271,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <LineTrendChart points={evidenceTrendPoints} color="#8b5cf6" emptyMessage={evidenceUnavailable ? 'Evidence data unavailable for activity analysis' : 'No recent evidence record activity available yet'} ariaLabel="Twelve month evidence record activity by collection or latest review date" valueLabel="Records" />
         </ChartPanel>
         <ChartPanel title="Training Trend" subtitle="12-month completion trend" summary={<Button variant="secondary" onClick={() => navigateTo('training-workspace')}>Open Training</Button>}>
-          <LineTrendChart points={trainingTrendPoints} color={theme.colors.semantic.success} emptyMessage="No training trend available yet" />
+          <LineTrendChart points={trainingTrendPoints} color={theme.colors.semantic.success} emptyMessage={trainingUnavailable ? 'Training data unavailable for trend analysis' : 'No training trend available yet'} />
         </ChartPanel>
         <ChartPanel title="Incident Due Dates" subtitle="12-month due-date distribution" summary={<Button variant="secondary" onClick={() => navigateTo('issues')}>Open Incidents</Button>}>
           <LineTrendChart points={incidentTrendPoints} color={theme.colors.semantic.danger} emptyMessage={issuesUnavailable ? 'Issue data unavailable for due-date analysis' : 'No incident due dates available yet'} />

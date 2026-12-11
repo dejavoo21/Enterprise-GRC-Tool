@@ -449,3 +449,19 @@ test('executive reporting panel preserves unavailable and recorded-zero states',
   assert.match(dashboard, /reportingCenterUnavailable \|\| !reportingCenterState\s*\? 'Reporting Center data unavailable'/);
   assert.doesNotMatch(dashboard, /reportingCenterState\?\.summary\.(?:generatedThisMonth|awaitingAttestation|scheduledReports) \|\| 0/);
 });
+
+test('executive KPIs and trends distinguish unavailable module data from empty history', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const trainingUnavailable = unavailableDataSources\.includes\('Training'\)/);
+  assert.match(dashboard, /const businessContinuityUnavailable = unavailableDataSources\.includes\('Business Continuity'\)/);
+  assert.match(dashboard, /const aiGovernanceUnavailable = unavailableDataSources\.includes\('AI Governance'\)/);
+  assert.match(dashboard, /businessContinuityUnavailable \? 'Business Continuity data unavailable' : resilienceScore === null \? 'No recorded resilience assessment'/);
+  assert.match(dashboard, /aiGovernanceUnavailable \? 'AI Governance data unavailable' : aiGovernanceScore === null \? 'No recorded compliance assessment'/);
+  assert.match(dashboard, /label: 'Resilience Score'[\s\S]*?path: 'business-continuity',\s*delta: businessContinuityUnavailable \? 'Data unavailable' : 'No trend'/);
+  assert.match(dashboard, /label: 'AI Governance Score'[\s\S]*?path: 'ai-governance',\s*delta: aiGovernanceUnavailable \? 'Data unavailable' : 'No trend'/);
+  assert.match(dashboard, /label: 'Enterprise Risk Score'[\s\S]*?path: 'risks',\s*delta: 'No trend'/);
+  assert.match(dashboard, /label: 'Compliance Score'[\s\S]*?path: 'compliance-workspace',\s*delta: 'No trend'/);
+  assert.match(dashboard, /aiGovernanceUnavailable \? 'AI Governance data unavailable for trend analysis' : 'No AI governance trend available yet'/);
+  assert.match(dashboard, /trainingUnavailable \? 'Training data unavailable for trend analysis' : 'No training trend available yet'/);
+});
