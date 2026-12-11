@@ -3,6 +3,7 @@ import { theme } from '../theme';
 import { PageHeader, Card, Button, Modal } from '../components';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useFrameworks } from '../context/FrameworkContext';
+import { useAuth } from '../context/AuthContext';
 import { apiCall } from '../lib/api';
 import type {
   AwarenessContent,
@@ -346,6 +347,8 @@ function ContentModal({
 export function AwarenessLibrary() {
   const { currentWorkspace } = useWorkspace();
   const { frameworks, getFrameworkName, getFrameworkColor } = useFrameworks();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Training', 'create');
   const [content, setContent] = useState<AwarenessContent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -382,6 +385,8 @@ export function AwarenessLibrary() {
   }, [fetchContent]);
 
   const handleCreateContent = async (input: CreateAwarenessContentInput) => {
+    if (!canCreate) throw new Error('Training.create permission is required.');
+
     const result = await apiCall<ApiResponse<AwarenessContent>>(`${API_BASE}/awareness-content`, {
       method: 'POST',
       headers: {
@@ -584,7 +589,14 @@ export function AwarenessLibrary() {
         )}
 
         <div style={{ marginLeft: 'auto' }}>
-          <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+          <Button
+            variant="primary"
+            disabled={!canCreate}
+            title={!canCreate ? 'Requires Training.create permission.' : undefined}
+            onClick={() => {
+              if (canCreate) setIsModalOpen(true);
+            }}
+          >
             Add Library Item
           </Button>
         </div>
