@@ -16,6 +16,7 @@ import {
 import { apiCall } from '../lib/api';
 import { RelationshipExplorer } from '../components/RelationshipExplorer';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { theme } from '../theme';
 import type { Risk } from '../types/risk';
 import type {
@@ -492,6 +493,11 @@ function EventRow({ event }: { event: AssetLifecycleEvent }) {
 
 export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = {}) {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Controls', 'create');
+  const canEdit = hasPermission('Controls', 'edit');
+  const canApprove = hasPermission('Controls', 'approve');
+  const canViewRisks = hasPermission('Risks', 'view');
   const [searchParams, setSearchParams] = useSearchParams();
   const [dashboard, setDashboard] = useState<AssetDashboardData | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -593,6 +599,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const createAsset = async (payload: CreateAssetInput) => {
+    if (!canCreate) throw new Error('Controls.create permission is required.');
     await apiCall<ApiResponse<AssetDetailResponse>>(API_BASE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -602,6 +609,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const bulkUpdate = async (payload: Omit<BulkAssetUpdateInput, 'assetIds'>) => {
+    if (!canEdit) throw new Error('Controls.edit permission is required.');
     if (selectedIds.length === 0) throw new Error('Select at least one asset before applying a bulk update.');
     if (!Object.values(payload).some((value) => value !== undefined && value !== '')) throw new Error('Enter at least one bulk update change.');
     await apiCall<ApiResponse<Asset[]>>(`${API_BASE}/bulk`, {
@@ -614,6 +622,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const updateAsset = async (assetId: string, payload: UpdateAssetInput) => {
+    if (!canEdit) throw new Error('Controls.edit permission is required.');
     await apiCall<ApiResponse<AssetDetailResponse>>(`${API_BASE}/${assetId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -623,7 +632,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const captureLocation = async () => {
-    if (!selectedAsset || !navigator.geolocation) return;
+    if (!canEdit || !selectedAsset || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(async (position) => {
       const payload: CaptureAssetLocationInput = {
         latitude: position.coords.latitude,
@@ -642,7 +651,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const completeReview = async (payload: CreateAssetReviewInput) => {
-    if (!selectedAsset) return;
+    if (!canApprove || !selectedAsset) return;
     await apiCall<ApiResponse<AssetReviewRecord>>(`${API_BASE}/${selectedAsset.asset.id}/reviews`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -652,7 +661,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const verifyAsset = async () => {
-    if (!selectedAsset) return;
+    if (!canApprove || !selectedAsset) return;
     await apiCall<ApiResponse<AssetDetailResponse>>(`${API_BASE}/${selectedAsset.asset.id}/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -662,7 +671,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const regenerateQr = async () => {
-    if (!selectedAsset) return;
+    if (!canEdit || !selectedAsset) return;
     await apiCall<ApiResponse<Asset>>(`${API_BASE}/${selectedAsset.asset.id}/qrcode/regenerate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -672,7 +681,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const regenerateBarcode = async () => {
-    if (!selectedAsset) return;
+    if (!canEdit || !selectedAsset) return;
     await apiCall<ApiResponse<Asset>>(`${API_BASE}/${selectedAsset.asset.id}/barcode/regenerate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -682,6 +691,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   };
 
   const addRelationship = async (targetId: string) => {
+    if (!canEdit || !canViewRisks) throw new Error('Controls.edit and Risks.view permissions are required.');
     if (!selectedAsset) throw new Error('Select an asset before linking a risk.');
     const payload: CreateAssetRelationshipInput = {
       relationshipType: 'risk',
@@ -742,8 +752,8 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
         description="Enterprise asset register, lifecycle management, ownership, QR/barcode tracking, and integrated GRC relationships."
         action={
           <>
-            <Button variant="outline" onClick={() => setIsBulkModalOpen(true)} disabled={selectedIds.length === 0}>Bulk Update</Button>
-            <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>Add Asset</Button>
+            <Button variant="outline" onClick={() => { if (canEdit) setIsBulkModalOpen(true); }} disabled={selectedIds.length === 0 || !canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined}>Bulk Update</Button>
+            <Button variant="primary" onClick={() => { if (canCreate) setIsCreateModalOpen(true); }} disabled={!canCreate} title={!canCreate ? 'Requires Controls.create permission.' : undefined}>Add Asset</Button>
           </>
         }
       />
@@ -783,7 +793,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
           title="No assets in the register yet"
           description="Start with manual entry or use the bulk update flow later for imported records. QR, barcode, reviews, and compliance mappings become available as soon as the first asset exists."
           actions={
-            <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>Add Asset</Button>
+            <Button variant="primary" onClick={() => { if (canCreate) setIsCreateModalOpen(true); }} disabled={!canCreate} title={!canCreate ? 'Requires Controls.create permission.' : undefined}>Add Asset</Button>
           }
         />
       ) : (
@@ -913,7 +923,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
                         <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[3], justifyItems: 'start' }}>
                           <img src={selectedAsset.asset.qrCodeDataUrl} alt={selectedAsset.asset.assetTag} style={{ width: 170, height: 170, borderRadius: theme.borderRadius.md, border: `1px solid ${theme.colors.border}` }} />
                           <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                            <Button variant="secondary" onClick={regenerateQr}>Generate QR</Button>
+                            <Button variant="secondary" onClick={regenerateQr} disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined}>Generate QR</Button>
                             <Button variant="outline" onClick={() => window.open(selectedAsset.asset.qrCodeDataUrl, '_blank')}>Download QR</Button>
                           </div>
                         </div>
@@ -925,7 +935,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
                         <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[3], justifyItems: 'start' }}>
                           <img src={selectedAsset.asset.barcodeDataUrl} alt={selectedAsset.asset.assetTag} style={{ width: '100%', maxWidth: 260, height: 100, objectFit: 'contain', borderRadius: theme.borderRadius.md, border: `1px solid ${theme.colors.border}` }} />
                           <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                            <Button variant="secondary" onClick={regenerateBarcode}>Generate Barcode</Button>
+                            <Button variant="secondary" onClick={regenerateBarcode} disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined}>Generate Barcode</Button>
                             <Button variant="outline" onClick={() => window.open(selectedAsset.asset.barcodeDataUrl, '_blank')}>Print Barcode</Button>
                           </div>
                         </div>
@@ -934,13 +944,13 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
                   </div>
 
                   <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                    <Button variant="primary" onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'assigned', status: 'assigned' })}>Assign</Button>
-                    <Button variant="secondary" onClick={captureLocation}>Capture Location</Button>
-                    <Button variant="secondary" onClick={verifyAsset}>Verify Asset</Button>
-                    <Button variant="outline" onClick={() => setIsReviewModalOpen(true)}>Complete Review</Button>
-                    <Button variant="outline" onClick={() => setIsLinkRiskModalOpen(true)}>Link Risk</Button>
-                    <Button variant="outline" onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'retired', status: 'retired' })}>Retire</Button>
-                    <Button variant="outline" onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'disposed', status: 'disposed' })}>Dispose</Button>
+                    <Button variant="primary" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'assigned', status: 'assigned' })}>Assign</Button>
+                    <Button variant="secondary" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={captureLocation}>Capture Location</Button>
+                    <Button variant="secondary" disabled={!canApprove} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={verifyAsset}>Verify Asset</Button>
+                    <Button variant="outline" disabled={!canApprove} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={() => { if (canApprove) setIsReviewModalOpen(true); }}>Complete Review</Button>
+                    <Button variant="outline" disabled={!canEdit || !canViewRisks} title={!canEdit ? 'Requires Controls.edit permission.' : !canViewRisks ? 'Requires Risks.view permission.' : undefined} onClick={() => { if (canEdit && canViewRisks) setIsLinkRiskModalOpen(true); }}>Link Risk</Button>
+                    <Button variant="outline" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'retired', status: 'retired' })}>Retire</Button>
+                    <Button variant="outline" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'disposed', status: 'disposed' })}>Dispose</Button>
                   </div>
 
                   <Card style={{ padding: theme.spacing[4], minWidth: 0 }}>

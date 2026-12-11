@@ -16,6 +16,19 @@ test('asset routes apply action-specific permissions', () => {
   assert.doesNotMatch(index, /assets'.*requireModulePermissions\('Controls'\)/);
 });
 
+test('asset workspace actions consume the effective permission snapshot', () => {
+  const page = read('../frontend/src/pages/Assets.tsx');
+  assert.match(page, /useAuth/);
+  assert.match(page, /hasPermission\('Controls', 'create'\)/);
+  assert.match(page, /hasPermission\('Controls', 'edit'\)/);
+  assert.match(page, /hasPermission\('Controls', 'approve'\)/);
+  assert.match(page, /hasPermission\('Risks', 'view'\)/);
+  assert.match(page, /if \(!canCreate\) throw new Error\('Controls\.create permission is required\.'\)/);
+  assert.match(page, /if \(!canEdit\) throw new Error\('Controls\.edit permission is required\.'\)/);
+  assert.match(page, /if \(!canApprove \|\| !selectedAsset\) return/);
+  assert.match(page, /disabled=\{!canEdit \|\| !canViewRisks\}/);
+});
+
 test('asset relationships derive target labels from workspace-scoped records', () => {
   const repository = read('src/repositories/assetsRepo.ts');
   const routes = read('src/routes/assets.ts');
