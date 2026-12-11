@@ -1568,6 +1568,11 @@ export function PrivacyDataGovernance() {
               action={<Badge variant={stateData.summary.complianceScore === null ? 'default' : stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore === null ? 'Readiness not assessed' : `${stateData.summary.complianceScore}% readiness`}</Badge>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
+                {stateData.compliancePrograms.length === 0 ? (
+                  <div role="status" style={{ padding: theme.spacing[3], borderRadius: theme.borderRadius.md, backgroundColor: theme.colors.surfaceHover, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>
+                    No privacy compliance assessments are recorded. Readiness remains not assessed until a governed assessment workflow records reviewed evidence.
+                  </div>
+                ) : null}
                 {stateData.compliancePrograms.map((item) => (
                   <Card key={item.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>

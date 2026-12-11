@@ -17,8 +17,18 @@ test('Privacy analytics expose current recorded snapshots without fabricated his
   assert.match(analytics, /retentionTrend: summary\.retentionCompliance === null \? \[\] : \[/);
   assert.match(page, /Historical privacy trend is unavailable\. This chart shows the current recorded workspace snapshot only\./);
   assert.match(page, /No current privacy score is recorded\. Historical trend is unavailable\./);
+  assert.match(page, /No privacy compliance assessments are recorded\. Readiness remains not assessed/);
   assert.match(dashboard, /Retention compliance not assessed/);
   assert.doesNotMatch(dashboard, /summary\.retentionCompliance \|\| 0/);
+});
+
+test('Privacy compliance programs have no ungoverned repository write boundary', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const routes = readFileSync('src/routes/privacy.ts', 'utf8');
+
+  assert.doesNotMatch(repository, /upsertPrivacyComplianceProgram/);
+  assert.doesNotMatch(repository, /INSERT INTO privacy_compliance_programs/);
+  assert.doesNotMatch(routes, /compliance-programs/);
 });
 
 test('Privacy percentages distinguish unassessed evidence from a measured zero', () => {

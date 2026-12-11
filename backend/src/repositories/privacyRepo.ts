@@ -1385,20 +1385,6 @@ export async function listDataDiscoveryLifecycleEvents(workspaceId: string, id: 
   const result = await query('SELECT * FROM privacy_discovery_lifecycle_events WHERE workspace_id=$1 AND discovery_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
   return result.rows.map((row) => mapDiscoveryLifecycleEvent(row as Row));
 }
-export async function upsertPrivacyComplianceProgram(workspaceId: string, input: Partial<PrivacyComplianceProgramRecord>) {
-  const result = await query(
-    `INSERT INTO privacy_compliance_programs
-     (id, workspace_id, framework_code, framework_name, score, target_score, gap_count, evidence_coverage_percent, risk_exposure_score, control_coverage_percent, readiness_percent, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-     ON CONFLICT (workspace_id, framework_code)
-     DO UPDATE SET framework_name = EXCLUDED.framework_name, score = EXCLUDED.score, target_score = EXCLUDED.target_score, gap_count = EXCLUDED.gap_count,
-                   evidence_coverage_percent = EXCLUDED.evidence_coverage_percent, risk_exposure_score = EXCLUDED.risk_exposure_score, control_coverage_percent = EXCLUDED.control_coverage_percent,
-                   readiness_percent = EXCLUDED.readiness_percent, status = EXCLUDED.status, updated_at = NOW()
-     RETURNING *`,
-    [generateId('pcmp'), workspaceId, input.frameworkCode, input.frameworkName, input.score || 0, input.targetScore || 0, input.gapCount || 0, input.evidenceCoveragePercent || 0, input.riskExposureScore || 0, input.controlCoveragePercent || 0, input.readinessPercent || 0, input.status || 'watch'],
-  );
-  return mapCompliance(result.rows[0] as Row);
-}
 export async function createPrivacyAuditRecord(workspaceId: string, input: Partial<PrivacyAuditRecord>) {
   const reviewed = normalizePrivacyAuditIntake(input);
   const result = await query(
