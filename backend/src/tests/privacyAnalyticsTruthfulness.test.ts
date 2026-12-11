@@ -8,6 +8,7 @@ test('Privacy analytics expose current recorded snapshots without fabricated his
   const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
   const analytics = repository.slice(repository.indexOf('analytics: {'), repository.indexOf('maturity: {'));
   const page = readFileSync('../frontend/src/pages/PrivacyDataGovernance.tsx', 'utf8');
+  const dashboard = readFileSync('../frontend/src/pages/Dashboard.tsx', 'utf8');
 
   assert.doesNotMatch(analytics, /month: '(?:Jan|Feb|Mar|Apr|May|Jun)'/);
   assert.match(analytics, /privacyTrend: summary\.complianceScore === null \? \[\] : \[/);
@@ -16,6 +17,8 @@ test('Privacy analytics expose current recorded snapshots without fabricated his
   assert.match(analytics, /retentionTrend: summary\.retentionCompliance === null \? \[\] : \[/);
   assert.match(page, /Historical privacy trend is unavailable\. This chart shows the current recorded workspace snapshot only\./);
   assert.match(page, /No current privacy score is recorded\. Historical trend is unavailable\./);
+  assert.match(dashboard, /Retention compliance not assessed/);
+  assert.doesNotMatch(dashboard, /summary\.retentionCompliance \|\| 0/);
 });
 
 test('Privacy percentages distinguish unassessed evidence from a measured zero', () => {

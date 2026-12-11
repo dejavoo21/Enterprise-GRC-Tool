@@ -63,7 +63,7 @@ import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
 import { PrivacyGovernanceValidationError, type PrivacyGovernanceAction } from '../services/privacyGovernanceRules.js';
 import { PrivacyLineageValidationError } from '../services/privacyLineageRules.js';
 import { PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
-import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
+import { buildPrivacyReportSummary, PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
 import { PrivacyRopaValidationError, type PrivacyRopaAction } from '../services/privacyRopaRules.js';
 import { PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
@@ -958,7 +958,7 @@ router.post('/reports/:reportType', requirePermission('Reports', 'export'), asyn
       title: reportTitle(reportType),
       actorUserId: req.authUser?.userId,
       actorName: req.authUser?.email || 'System',
-      summary: reportSummary(reportType, state),
+      summary: buildPrivacyReportSummary(reportType, state),
     });
     await recordActivity(buildActivityFromRequest(req, {
       action: 'Privacy report generated',
@@ -1001,15 +1001,6 @@ function reportTitle(reportType: PrivacyReportType) {
     default:
       return 'Privacy Report';
   }
-}
-
-function reportSummary(reportType: PrivacyReportType, state: Awaited<ReturnType<typeof getPrivacyState>>) {
-  return [
-    `${state.summary.complianceScore}% privacy compliance across ${state.compliancePrograms.length} recorded programs.`,
-    `${state.summary.openDpias} open DPIAs, ${state.summary.openPrivacyRisks} open privacy risks, and ${state.summary.dataBreaches} open breach records.`,
-    `${state.summary.dsarRequests} DSAR records and ${state.summary.retentionCompliance}% retention compliance in the current workspace snapshot.`,
-    `Report scope: ${reportType.replace(/_/g, ' ')}. No distribution or approval is implied.`,
-  ];
 }
 
 export default router;

@@ -69,10 +69,12 @@ test('DPIA lifecycle decisions revalidate locked state and append history atomic
 test('privacy report summaries derive from current workspace state', () => {
   const repository = read('src/repositories/privacyRepo.ts');
   const routes = read('src/routes/privacy.ts');
+  const reportRules = read('src/services/privacyReportRules.ts');
   assert.match(routes, /const state = await getPrivacyState\(getWorkspaceId\(req\)\)/);
   assert.match(repository, /normalizePrivacyReportSnapshot\(input\.report\)/);
   assert.doesNotMatch(repository, /export async function createPrivacyReportRecord/);
-  assert.match(routes, /No distribution or approval is implied/);
+  assert.match(routes, /buildPrivacyReportSummary\(reportType, state\)/);
+  assert.match(reportRules, /No distribution or approval is implied/);
   assert.doesNotMatch(routes, /Privacy program posture refreshed/);
 });
 

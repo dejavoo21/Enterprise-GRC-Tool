@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { normalizePrivacyReportSnapshot, PrivacyReportValidationError } from '../services/privacyReportRules.js';
+import { buildPrivacyReportSummary, normalizePrivacyReportSnapshot, PrivacyReportValidationError } from '../services/privacyReportRules.js';
+import type { PrivacySummary } from '../types/privacy.js';
 
 const validInput = {
   reportType: 'executive_summary' as const,
@@ -34,11 +35,43 @@ test('privacy report snapshot rejects unsupported and unbounded content', () => 
   assert.throws(() => normalizePrivacyReportSnapshot({ ...validInput, title: 'x' }), /between 2 and 200/);
 });
 
+const summary = (overrides: Partial<PrivacySummary> = {}): PrivacySummary => ({
+  complianceScore: null,
+  openPrivacyRisks: 2,
+  piiAssets: 0,
+  sensitiveDataAssets: 0,
+  dsarRequests: 3,
+  openDsars: 1,
+  overdueDsars: 0,
+  openDpias: 1,
+  dataBreaches: 0,
+  thirdPartyProcessors: 0,
+  consentCoverage: null,
+  retentionCompliance: null,
+  privacyAuditStatus: null,
+  ...overrides,
+});
+
+test('privacy report summary distinguishes unassessed metrics from measured zero', () => {
+  const unassessed = buildPrivacyReportSummary('executive_summary', { summary: summary(), compliancePrograms: [] });
+  assert.match(unassessed[0], /Privacy compliance is not assessed/);
+  assert.match(unassessed[2], /retention compliance is not assessed/);
+  assert.doesNotMatch(unassessed.join(' '), /null%/);
+
+  const measuredZero = buildPrivacyReportSummary('executive_summary', {
+    summary: summary({ complianceScore: 0, retentionCompliance: 0 }),
+    compliancePrograms: [{}],
+  });
+  assert.match(measuredZero[0], /^0% privacy compliance/);
+  assert.match(measuredZero[2], /0% retention compliance/);
+});
+
 test('privacy report route preserves server-owned validation handling', () => {
   const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
   const routes = readFileSync('src/routes/privacy.ts', 'utf8');
   assert.doesNotMatch(repository, /export async function createPrivacyReportRecord/);
   assert.match(routes, /error instanceof PrivacyReportValidationError/);
+  assert.match(routes, /buildPrivacyReportSummary\(reportType, state\)/);
 });
 
 test('governed privacy report generation atomically links the canonical Reporting Center record', () => {

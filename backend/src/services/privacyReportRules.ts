@@ -1,4 +1,4 @@
-import type { PrivacyReportRecord, PrivacyReportType } from '../types/privacy.js';
+import type { PrivacyReportRecord, PrivacyReportType, PrivacySummary } from '../types/privacy.js';
 
 export class PrivacyReportValidationError extends Error {}
 
@@ -47,4 +47,23 @@ export function normalizePrivacyReportSnapshot(input: Partial<PrivacyReportRecor
     summary: input.summary.map((item) => boundedText(item, 'Report summary statement', 1, 1000)),
     generatedAt: now.toISOString(),
   };
+}
+
+export function buildPrivacyReportSummary(
+  reportType: PrivacyReportType,
+  state: { summary: PrivacySummary; compliancePrograms: readonly unknown[] },
+): string[] {
+  const compliance = state.summary.complianceScore === null
+    ? `Privacy compliance is not assessed; ${state.compliancePrograms.length} recorded programs are in scope.`
+    : `${state.summary.complianceScore}% privacy compliance across ${state.compliancePrograms.length} recorded programs.`;
+  const retention = state.summary.retentionCompliance === null
+    ? `${state.summary.dsarRequests} DSAR records; retention compliance is not assessed in the current workspace snapshot.`
+    : `${state.summary.dsarRequests} DSAR records and ${state.summary.retentionCompliance}% retention compliance in the current workspace snapshot.`;
+
+  return [
+    compliance,
+    `${state.summary.openDpias} open DPIAs, ${state.summary.openPrivacyRisks} open privacy risks, and ${state.summary.dataBreaches} open breach records.`,
+    retention,
+    `Report scope: ${reportType.replace(/_/g, ' ')}. No distribution or approval is implied.`,
+  ];
 }
