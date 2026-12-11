@@ -1,5 +1,5 @@
 import { generateId, pool, query } from '../db.js';
-import { assertDataClassificationTransition, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
+import { assertDataClassificationTransition, buildPrivacyClassificationDistribution, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAuditValidationError, type PrivacyAuditAction } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
 import { deriveEffectiveConsentStatus, normalizeConsentDecision, normalizeConsentIntake, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
@@ -1619,11 +1619,7 @@ export async function getPrivacyState(workspaceId: string): Promise<PrivacyState
         { label: 'Watch', value: thirdParties.filter((item) => item.privacyAssessmentStatus === 'watch').length },
         { label: 'Healthy', value: thirdParties.filter((item) => item.privacyAssessmentStatus === 'healthy').length },
       ],
-      classificationDistribution: [
-        { label: 'PII', value: summary.piiAssets },
-        { label: 'Sensitive', value: summary.sensitiveDataAssets },
-        { label: 'Other', value: Math.max(dataInventory.length - summary.piiAssets, 0) },
-      ],
+      classificationDistribution: buildPrivacyClassificationDistribution(dataInventory),
       riskHeatmap: risks.map((risk) => ({ category: risk.category.replace(/_/g, ' '), riskScore: risk.riskScore })),
     },
     executiveView,

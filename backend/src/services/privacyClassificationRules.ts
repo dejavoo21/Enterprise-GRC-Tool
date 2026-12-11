@@ -23,6 +23,27 @@ const CLASSIFICATIONS: PrivacyClassification[] = [
   'Protected Health Information', 'Payment Card Data',
 ];
 
+const SENSITIVE_OR_REGULATED_CLASSIFICATIONS = new Set<PrivacyClassification>([
+  'Highly Restricted',
+  'Sensitive Personal Data',
+  'Special Category Data',
+  'Regulated Data',
+  'Protected Health Information',
+  'Payment Card Data',
+]);
+
+export function buildPrivacyClassificationDistribution(
+  records: Array<Pick<DataInventoryRecord, 'classification'>>,
+): Array<{ label: string; value: number }> {
+  const personalData = records.filter((item) => item.classification === 'Personal Data').length;
+  const sensitiveOrRegulated = records.filter((item) => SENSITIVE_OR_REGULATED_CLASSIFICATIONS.has(item.classification)).length;
+  return [
+    { label: 'Personal data', value: personalData },
+    { label: 'Sensitive / regulated', value: sensitiveOrRegulated },
+    { label: 'Other', value: records.length - personalData - sensitiveOrRegulated },
+  ];
+}
+
 function boundedText(value: unknown, label: string, min: number, max: number): string {
   if (typeof value !== 'string') throw new PrivacyInventoryValidationError(`${label} must be between ${min} and ${max} characters.`);
   const normalized = value.trim();
