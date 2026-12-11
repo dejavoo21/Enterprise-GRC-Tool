@@ -1,7 +1,7 @@
 ALTER TABLE data_quality_records
   DROP CONSTRAINT IF EXISTS data_quality_records_status_check;
 ALTER TABLE data_quality_records
-  ADD CONSTRAINT data_quality_records_status_check CHECK (status IN ('planned', 'in_progress', 'complete'));
+  ADD CONSTRAINT data_quality_records_status_check CHECK (status IN ('planned', 'in_progress', 'complete')) NOT VALID;
 
 ALTER TABLE data_quality_records
   DROP CONSTRAINT IF EXISTS data_quality_records_dimensions_check;
@@ -10,7 +10,7 @@ ALTER TABLE data_quality_records
     completeness BETWEEN 0 AND 100 AND accuracy BETWEEN 0 AND 100 AND consistency BETWEEN 0 AND 100
     AND timeliness BETWEEN 0 AND 100 AND validity BETWEEN 0 AND 100 AND uniqueness BETWEEN 0 AND 100
     AND quality_score BETWEEN 0 AND 100
-  );
+  ) NOT VALID;
 
 CREATE UNIQUE INDEX IF NOT EXISTS data_quality_records_workspace_id_id_uidx
   ON data_quality_records(workspace_id, id);

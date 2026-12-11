@@ -2,7 +2,7 @@ ALTER TABLE data_discovery_records
   DROP CONSTRAINT IF EXISTS data_discovery_records_status_check;
 ALTER TABLE data_discovery_records
   ADD CONSTRAINT data_discovery_records_status_check
-  CHECK (status IN ('planned', 'in_progress', 'complete'));
+  CHECK (status IN ('planned', 'in_progress', 'complete')) NOT VALID;
 
 CREATE UNIQUE INDEX IF NOT EXISTS data_discovery_records_workspace_id_id_uidx
   ON data_discovery_records(workspace_id, id);

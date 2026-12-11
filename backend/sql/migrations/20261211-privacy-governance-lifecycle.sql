@@ -1,7 +1,7 @@
 ALTER TABLE data_governance_center
   DROP CONSTRAINT IF EXISTS data_governance_center_status_check;
 ALTER TABLE data_governance_center
-  ADD CONSTRAINT data_governance_center_status_check CHECK (status IN ('planned', 'in_progress', 'complete'));
+  ADD CONSTRAINT data_governance_center_status_check CHECK (status IN ('planned', 'in_progress', 'complete')) NOT VALID;
 
 CREATE UNIQUE INDEX IF NOT EXISTS data_governance_center_workspace_id_id_uidx
   ON data_governance_center(workspace_id, id);
