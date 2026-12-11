@@ -50,3 +50,13 @@ test('workspace invitation route applies summaries, bounded expiry and scoped re
   assert.match(source, /role === 'owner' && membership\.role !== 'owner'/);
   assert.match(source, /Only the current workspace owner can invite another owner/);
 });
+
+test('workspace archival requires the destructive Users permission in addition to ownership', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/routes/workspaces.ts'), 'utf8');
+  const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/WorkspaceManagement.tsx'), 'utf8');
+
+  assert.match(source, /router\.post\('\/:id\/archive', requireAuth, requirePermission\('Users', 'delete'\)/);
+  assert.match(source, /membership\.role !== 'owner'/);
+  assert.match(page, /hasPermission\('Users', 'delete'\)/);
+  assert.match(page, /Requires Users\.delete permission/);
+});

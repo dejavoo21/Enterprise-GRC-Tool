@@ -12,6 +12,7 @@ import * as authRepo from '../repositories/authRepo.js';
 import { seedWorkspaceData, getSeedProfileDescription } from '../services/workspaceSeedingService.js';
 import { WorkspaceRole } from '../types/models.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 const router = Router();
 
@@ -276,7 +277,7 @@ router.patch('/:id', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/:id/archive', requireAuth, async (req: Request, res: Response) => {
+router.post('/:id/archive', requireAuth, requirePermission('Users', 'delete'), async (req: Request, res: Response) => {
   try {
     if (!req.authUser) {
       return res.status(401).json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
