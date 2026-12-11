@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { ApiResponse, KpiDefinition, KpiSnapshot } from '../types/models.js';
 import * as kpiRepo from '../repositories/kpiRepo.js';
 import { getWorkspaceId } from '../workspace.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 const router = Router();
 
@@ -141,7 +142,7 @@ router.get('/snapshots/summary/:engagementId', async (req, res) => {
 });
 
 // POST /api/v1/kpi-snapshots
-router.post('/snapshots', async (req, res) => {
+router.post('/snapshots', requirePermission('Reports', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const input = req.body;

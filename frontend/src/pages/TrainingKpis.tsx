@@ -3,6 +3,7 @@ import { theme } from '../theme';
 import { PageHeader, Card, Badge, Button, Modal } from '../components';
 import { DataTable } from '../components/DataTable';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { apiCall, API_BASE } from '../lib/api';
 import type {
   KpiDefinition,
@@ -264,6 +265,8 @@ function SnapshotModal({
 
 export function TrainingKpis() {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Reports', 'create');
   const [kpiDefinitions, setKpiDefinitions] = useState<KpiDefinition[]>([]);
   const [snapshots, setSnapshots] = useState<KpiSnapshot[]>([]);
   const [engagements, setEngagements] = useState<TrainingEngagement[]>([]);
@@ -333,6 +336,8 @@ export function TrainingKpis() {
   }, [fetchData]);
 
   const handleCreateSnapshot = async (input: CreateKpiSnapshotInput) => {
+    if (!canCreate) throw new Error('Reports.create permission is required.');
+
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
     const result = await apiCall<ApiResponse<KpiSnapshot>>(`${API_BASE}/kpi/snapshots`, {
       method: 'POST',
@@ -637,7 +642,14 @@ export function TrainingKpis() {
         )}
 
         <div style={{ marginLeft: 'auto' }}>
-          <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+          <Button
+            variant="primary"
+            disabled={!canCreate}
+            title={!canCreate ? 'Requires Reports.create permission.' : undefined}
+            onClick={() => {
+              if (canCreate) setIsModalOpen(true);
+            }}
+          >
             Record Snapshot
           </Button>
         </div>

@@ -19,7 +19,14 @@ test('KPI repository exposes no snapshot deletion path', () => {
 });
 
 test('KPI snapshot creation remains workspace scoped', () => {
+  const routes = read('src/routes/kpi.ts');
   const repository = read('src/repositories/kpiRepo.ts');
+  const page = read('../frontend/src/pages/TrainingKpis.tsx');
+  assert.match(routes, /router\.post\('\/snapshots', requirePermission\('Reports', 'create'\)/);
   assert.match(repository, /INSERT INTO kpi_snapshots[\s\S]*SELECT \$1,\$2,\$3,\$4,\$5,\$6,\$7/);
   assert.match(repository, /training_engagements WHERE workspace_id=\$2 AND id=\$3/);
+  assert.match(page, /hasPermission\('Reports', 'create'\)/);
+  assert.match(page, /if \(!canCreate\) throw new Error\('Reports\.create permission is required\.'\)/);
+  assert.match(page, /disabled=\{!canCreate\}/);
+  assert.match(page, /Requires Reports\.create permission/);
 });
