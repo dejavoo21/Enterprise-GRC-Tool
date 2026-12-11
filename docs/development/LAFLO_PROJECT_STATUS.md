@@ -1900,3 +1900,7 @@ Exact local candidate `d9722148aa764cfc2893f275da84deb45cd68c42` passes the comp
 ### Executive Issue Availability Truthfulness (11 December 2026)
 
 `f8df06e6` (`Disclose unavailable executive issues`) carries rejected Issue-source state through the Executive secondary indicator, assurance footer and due-date chart. These surfaces report neutral `Not assessed` or an explicit unavailable message instead of green zero workload; successfully loaded empty responses remain factual zero, and recorded open Issues use adverse rather than success styling. Frontend production build PASS (257 modules); full frontend ESLint PASS; 27/27 focused Executive truthfulness tests and whitespace checks PASS. No backend behavior, schema or migration changed. Authenticated unavailable/empty/populated Issue reconciliation, responsive browser acceptance, source publication and deployment remain unverified. No production operation occurred.
+
+### Executive Action Neutral Rendering (11 December 2026)
+
+`37d9b376` (`Render neutral executive action states`) completes Action Center source awareness by mapping the `default` tone to a neutral badge rather than the success variant. Critical, warning and success mappings are unchanged. Frontend production build PASS (257 modules); full frontend ESLint PASS; 27/27 focused Executive truthfulness tests and whitespace checks PASS. No backend behavior, schema or migration changed. Authenticated unavailable-state styling, responsive browser acceptance, source publication and deployment remain unverified. No production operation occurred.
