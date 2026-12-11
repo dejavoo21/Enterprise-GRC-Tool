@@ -365,8 +365,13 @@ test('risk register actions use exact effective permissions', async () => {
   assert.match(treatmentEvidence, /const canEditLinks = canViewEvidence && hasPermission\('Risks', 'edit'\)/);
   assert.match(reports, /disabled=\{saving \|\| !props\.canExportRisk\}/);
   assert.match(intelligence, /disabled=\{saving\|\|!canEditRisk\}/);
+  assert.match(intelligence, /if\(!canCreate \|\| requestLock\.current\) return/);
+  assert.equal((intelligence.match(/canCreate=\{canCreateRisk\}/g) || []).length, 4);
   assert.match(routes, /router\.patch\('\/tolerance\/:category', requirePermission\('Risks', 'edit'\)/);
   assert.match(routes, /router\.patch\('\/weights', requirePermission\('Risks', 'edit'\)/);
+  assert.match(routes, /router\.patch\('\/capacity\/:capacityType', requirePermission\('Risks', 'edit'\)/);
+  assert.match(routes, /router\.patch\('\/kris\/:id', requirePermission\('Risks', 'edit'\)/);
+  assert.equal((routes.match(/router\.post\('\/(?:kris|loss-events|near-misses|emerging-risks|treatments)', requirePermission\('Risks', 'create'\)/g) || []).length, 5);
 });
 
 test('cross-module assurance summaries remain truthful before cache hydration', async () => {

@@ -155,7 +155,7 @@ router.patch('/tolerance/:category', requirePermission('Risks', 'edit'), async (
   }
 });
 
-router.patch('/capacity/:capacityType', async (req, res) => {
+router.patch('/capacity/:capacityType', requirePermission('Risks', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const capacity = await updateCapacityProfile(workspaceId, req.params.capacityType as any, req.body);
@@ -183,7 +183,7 @@ router.patch('/capacity/:capacityType', async (req, res) => {
   }
 });
 
-router.post('/kris', async (req, res) => {
+router.post('/kris', requirePermission('Risks', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const kri = await createKri(workspaceId, req.body);
@@ -211,7 +211,7 @@ router.post('/kris', async (req, res) => {
   }
 });
 
-router.patch('/kris/:id', async (req, res) => {
+router.patch('/kris/:id', requirePermission('Risks', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const kri = await updateKri(workspaceId, req.params.id, req.body);
@@ -270,7 +270,7 @@ router.patch('/weights', requirePermission('Risks', 'edit'), async (req, res) =>
   }
 });
 
-router.post('/loss-events', async (req, res) => {
+router.post('/loss-events', requirePermission('Risks', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const event = await createLossEvent(workspaceId, req.body);
@@ -298,7 +298,7 @@ router.post('/loss-events', async (req, res) => {
   }
 });
 
-router.post('/near-misses', async (req, res) => {
+router.post('/near-misses', requirePermission('Risks', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const event = await createNearMiss(workspaceId, req.body);
@@ -326,7 +326,7 @@ router.post('/near-misses', async (req, res) => {
   }
 });
 
-router.post('/emerging-risks', async (req, res) => {
+router.post('/emerging-risks', requirePermission('Risks', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const emergingRisk = await createEmergingRisk(workspaceId, req.body);
@@ -354,7 +354,7 @@ router.post('/emerging-risks', async (req, res) => {
   }
 });
 
-router.post('/treatments', async (req, res) => {
+router.post('/treatments', requirePermission('Risks', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const treatment = await createTreatment(workspaceId, req.body);
