@@ -21,6 +21,14 @@ test('executive dashboard source does not backfill absent live values with seed 
   assert.doesNotMatch(dashboard, /Seeded executive evidence artifact|Seeded vendor review posture/);
 });
 
+test('executive dashboard does not request an unused Data Protection overview', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.doesNotMatch(dashboard, /DataProtectionOverview/);
+  assert.doesNotMatch(dashboard, /\/api\/v1\/reports\/data-protection\/overview/);
+  assert.doesNotMatch(dashboard, /'Data protection'/);
+});
+
 test('executive analytics do not manufacture historical score or severity trends', () => {
   const dashboard = read('../frontend/src/pages/Dashboard.tsx');
   const metrics = read('../frontend/src/services/dashboard/dashboardMetrics.ts');

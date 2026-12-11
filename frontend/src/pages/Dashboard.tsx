@@ -83,12 +83,6 @@ interface AuditSummaryItem {
   openItems: number;
 }
 
-interface DataProtectionOverview {
-  totalRelevantControls?: number;
-  totalEvidenceItems?: number;
-  totalRelatedRisks?: number;
-}
-
 type DashboardRegulatorySummary = RegulatoryDashboardSummary;
 
 interface DashboardRiskIntelligenceSummary {
@@ -1826,7 +1820,6 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           apiCall<{ data: DashboardIssue[] }>('/api/v1/issues'),
           apiCall<{ data: TrainingDashboardSummary }>('/api/v1/training/dashboard'),
           apiCall<{ data: AuditSummaryItem[] }>('/api/v1/audit-readiness/summary'),
-          apiCall<{ data: DataProtectionOverview }>('/api/v1/reports/data-protection/overview'),
           apiCall<{ data: DashboardRegulatorySummary }>('/api/v1/regulatory/dashboard'),
           apiCall<{ data: DashboardRiskIntelligenceResponse }>('/api/v1/risk-intelligence/state'),
           fetchReportingCenterState(),
@@ -1847,7 +1840,6 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           issuesResult,
           trainingResult,
           auditResult,
-          ,
           regulatoryResult,
           riskIntelligenceResult,
           reportingCenterResult,
@@ -1868,7 +1860,6 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           'Issues',
           'Training',
           'Audit readiness',
-          'Data protection',
           'Regulatory compliance',
           'Risk intelligence',
           'Reporting Center',
