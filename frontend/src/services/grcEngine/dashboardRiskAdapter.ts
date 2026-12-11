@@ -27,6 +27,8 @@ export type DashboardVendor = {
   name?: string;
   riskTier?: 'critical' | 'high' | 'medium' | 'low';
   riskScore?: number;
+  status?: string | null;
+  nextReviewDate?: string | null;
 };
 
 export const DASHBOARD_ISSUE_FALLBACK: DashboardIssue[] = [

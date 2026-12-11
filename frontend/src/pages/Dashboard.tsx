@@ -31,6 +31,7 @@ import {
   type Snapshot,
 } from '@/services/dashboard/dashboardMetrics';
 import { buildUpcomingReviews, calculateEvidenceHealth } from '@/services/dashboard/shellSummary';
+import { countOverdueSupplierReviews } from '@/lib/supplierReviewMetrics';
 import { getExecutiveContinuousAssuranceWidgets } from '@/services/continuousAssurance/continuousAssurance';
 import type { ControlWithFrameworks } from '@/types/control';
 import './Dashboard.css';
@@ -2460,6 +2461,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       path: 'tprm-dashboard',
     },
   ];
+  const overdueSupplierReviews = countOverdueSupplierReviews(executiveData.vendors);
 
   const complianceBreakdown = useMemo(() => {
     const totalControls = Math.max(scopedControls.length, 0);
@@ -2954,7 +2956,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Vendors tracked</span><strong>{data.vendors.length}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>High-risk vendors</span><strong>{enterprisePosture.exceptions.highRiskVendors}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Assessments overdue</span><strong>{enterprisePosture.exceptions.highRiskVendors}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Supplier reviews overdue</span><strong>{overdueSupplierReviews}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Training completion</span><strong>{formatOptionalPercent(trainingSummary.overallCompletionRate)}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Overdue training</span><strong>{trainingSummary.overdueAssignments || 0}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Active campaigns</span><strong>{trainingSummary.activeCampaigns || 0}</strong></div>

@@ -589,9 +589,9 @@ export function buildChangeSignals(input: {
           : 'success',
     },
     {
-      label: 'Vendor assessment overdue',
+      label: 'High-risk vendors changed',
       delta: input.enterprisePosture.exceptions.highRiskVendors - (previous?.highRiskVendors || 0),
-      action: 'Reassess vendor',
+      action: 'Review vendors',
       tone:
         input.enterprisePosture.exceptions.highRiskVendors > (previous?.highRiskVendors || 0)
           ? 'warning'

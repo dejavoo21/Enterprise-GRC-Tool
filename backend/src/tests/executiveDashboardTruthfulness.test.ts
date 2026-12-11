@@ -22,6 +22,7 @@ test('executive dashboard source does not backfill absent live values with seed 
 
 test('executive analytics do not manufacture historical score or severity trends', () => {
   const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+  const metrics = read('../frontend/src/services/dashboard/dashboardMetrics.ts');
 
   assert.doesNotMatch(dashboard, /buildScoreTrend|buildFlatTrend|buildComplianceCoverageTrend/);
   assert.doesNotMatch(dashboard, /buildSeverityCountTrend|buildKpiSparklineSeries/);
@@ -36,6 +37,10 @@ test('executive analytics do not manufacture historical score or severity trends
   assert.match(dashboard, /Records collected or last reviewed each month/);
   assert.match(dashboard, /Twelve month evidence record activity by collection or latest review date/);
   assert.doesNotMatch(dashboard, /title="Evidence Trend"/);
+  assert.match(dashboard, /Supplier reviews overdue[\s\S]*overdueSupplierReviews/);
+  assert.doesNotMatch(dashboard, /Assessments overdue[\s\S]*highRiskVendors/);
+  assert.match(metrics, /label: 'High-risk vendors changed'/);
+  assert.doesNotMatch(metrics, /label: 'Vendor assessment overdue'/);
   assert.match(dashboard, /return points\.some\(\(point\) => point\.value > 0\) \? points : \[\]/);
 });
 
