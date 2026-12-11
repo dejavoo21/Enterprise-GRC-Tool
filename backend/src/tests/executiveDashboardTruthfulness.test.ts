@@ -155,8 +155,24 @@ test('evidence posture remains unassessed without evidence records', () => {
 test('control posture remains unassessed without control records', () => {
   const dashboard = read('../frontend/src/pages/Dashboard.tsx');
 
-  assert.match(dashboard, /label: 'Risk ↔ Controls'[^\n]*status: executiveData\.controls\.length === 0 \? 'default'/);
-  assert.match(dashboard, /'No Control records available for linkage assessment'/);
+  assert.match(dashboard, /label: 'Risk and Control posture'[^\n]*status: executiveData\.controls\.length === 0 \? 'default'/);
+  assert.match(dashboard, /'No Control records available for assessment'/);
   assert.match(dashboard, /title: 'Controls & Assurance'[^\n]*'Not assessed'[^\n]*'No Control records'/);
   assert.doesNotMatch(dashboard, /risks mapped into control coverage/);
+});
+
+test('cross-domain cards do not claim canonical relationships from workload counts', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /title="Cross-Domain Posture"/);
+  assert.match(dashboard, /subtitle="Current module posture and recorded workload"/);
+  assert.match(dashboard, /\{crossDomainLinks\.length\} signals/);
+  assert.match(dashboard, /label: 'Audit assurance workload'[^\n]*effectiveAuditSummary\.length === 0 \? 'default'/);
+  assert.match(dashboard, /label: 'Reporting attestation workload'[^\n]*!reportingCenterState \? 'default'/);
+  assert.match(dashboard, /label: 'Supplier risk posture'[^\n]*count: executiveData\.vendors\.length/);
+  assert.match(dashboard, /label: 'AI governance posture'[^\n]*effectiveAi\.score === null \? 'default'/);
+  assert.match(dashboard, /label: 'Privacy governance posture'[^\n]*!privacyState \? 'default'/);
+  assert.match(dashboard, /item\.status === 'success' \? 'success' : 'default'/);
+  assert.doesNotMatch(dashboard, /label: '[^']*↔[^']*'/);
+  assert.doesNotMatch(dashboard, /Relationship health across domains/);
 });
