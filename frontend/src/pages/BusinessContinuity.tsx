@@ -34,6 +34,7 @@ import {
   transitionBcmCorrectiveAction,
 } from '../lib/api';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { theme } from '../theme';
 import type {
   BcmCriticality,
@@ -87,6 +88,11 @@ function formatPercent(value: number | null) {
 
 export function BusinessContinuity() {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Resilience', 'create');
+  const canEdit = hasPermission('Resilience', 'edit');
+  const canApprove = hasPermission('Resilience', 'approve');
+  const canExport = hasPermission('Resilience', 'export') && hasPermission('Reports', 'export');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const pageRef = useRef<HTMLDivElement | null>(null);
@@ -199,6 +205,7 @@ export function BusinessContinuity() {
   };
 
   const createEntry = async (kind: BcmEntryKind, payload: Record<string, unknown>) => {
+    if ((['bia', 'service', 'plan', 'exercise', 'corrective'] as BcmEntryKind[]).includes(kind) ? !canCreate : !canEdit) return;
     await handleAction(`create-${kind}`, async () => {
       if (kind === 'bia') await createBcmBiaProcess(payload);
       else if (kind === 'service') await createBcmCriticalService(payload);
@@ -212,20 +219,22 @@ export function BusinessContinuity() {
   };
 
   const transitionCorrective = async (action: BcmCorrectiveActionRecord, status: BcmCorrectiveActionRecord['status']) => {
+    if (!canEdit) return;
     await handleAction(`corrective-${action.id}-${status}`, async () => { await transitionBcmCorrectiveAction(action.id, status); });
   };
 
   const closeCorrective = async (evidenceIds: string[], closureNotes: string) => {
-    if (!closureTarget) return;
+    if (!canApprove || !closureTarget) return;
     await handleAction(`corrective-${closureTarget.id}-close`, async () => { await closeBcmCorrectiveAction(closureTarget.id, evidenceIds, closureNotes); }, true);
   };
 
   const generateReport = async (reportType: BcmReportType) => {
+    if (!canExport) return;
     await generateBcmReport(reportType);
   };
 
   const handleApprovePlan = async (stepUpToken?: string) => {
-    if (!approvalTarget) return;
+    if (!canApprove || !approvalTarget) return;
     const approved = await handleAction(`approve-${approvalTarget.id}`, async () => {
       await approveBcmRecoveryPlan(approvalTarget.id, stepUpToken);
     }, true);
@@ -233,8 +242,15 @@ export function BusinessContinuity() {
   };
 
   const submitPlan = async (plan: RecoveryPlanRecord) => {
+    if (!canEdit) return;
     await handleAction(`submit-${plan.id}`, async () => { await submitBcmRecoveryPlan(plan.id); });
   };
+
+  const entryRequiresCreate = (kind: BcmEntryKind) => (['bia', 'service', 'plan', 'exercise', 'corrective'] as BcmEntryKind[]).includes(kind);
+  const canOpenEntry = (kind: BcmEntryKind) => entryRequiresCreate(kind) ? canCreate : canEdit;
+  const openEntry = (kind: BcmEntryKind) => { if (canOpenEntry(kind)) setEntryKind(kind); };
+  const entryAllowed = entryKind ? canOpenEntry(entryKind) : false;
+  const entryPermissionMessage = entryKind && entryRequiresCreate(entryKind) ? 'Requires Resilience.create permission.' : 'Requires Resilience.edit permission.';
 
   const dependencyCoverage = useMemo(() => {
     if (!state) return [];
@@ -320,7 +336,7 @@ export function BusinessContinuity() {
       <PageHeader
         title="Business Continuity Dashboard"
         description="Coordinate BCM, disaster recovery, DORA resilience, crisis response, and testing from one integrated operating console."
-        action={<Button variant="primary" disabled={Boolean(working)} onClick={() => void handleAction('report-board', () => generateReport('board_bcm_pack'))}>{working === 'report-board' ? 'Generating...' : 'Generate Board BCM Pack'}</Button>}
+        action={<Button variant="primary" disabled={Boolean(working) || !canExport} title={!canExport ? 'Requires Resilience.export and Reports.export permissions.' : undefined} onClick={() => void handleAction('report-board', () => generateReport('board_bcm_pack'))}>{working === 'report-board' ? 'Generating...' : 'Generate Board BCM Pack'}</Button>}
       />
 
       <SummaryMetricStrip metrics={metrics} />
@@ -329,17 +345,17 @@ export function BusinessContinuity() {
         actions={
           <>
             <Button variant="outline" onClick={() => void loadState()}>Refresh</Button>
-            <Button variant="secondary" onClick={() => setEntryKind('scenario')} disabled={Boolean(working) || !state?.criticalServices.length}>New Resilience Scenario</Button>
+            <Button variant="secondary" onClick={() => openEntry('scenario')} disabled={Boolean(working) || !state?.criticalServices.length || !canEdit} title={!canEdit ? 'Requires Resilience.edit permission.' : undefined}>New Resilience Scenario</Button>
           </>
         }
       >
-        <Button variant="primary" onClick={() => setEntryKind('bia')} disabled={Boolean(working)}>Add BIA Process</Button>
-        <Button variant="outline" onClick={() => setEntryKind('service')} disabled={Boolean(working)}>Register Critical Service</Button>
-        <Button variant="outline" onClick={() => setEntryKind('plan')} disabled={Boolean(working)}>Create Recovery Plan</Button>
-        <Button variant="outline" onClick={() => setEntryKind('exercise')} disabled={Boolean(working) || !state?.recoveryPlans.length}>Log Exercise</Button>
-        <Button variant="outline" onClick={() => setEntryKind('corrective')} disabled={Boolean(working) || !state?.exercises.length}>Add Corrective Action</Button>
-        <Button variant="outline" onClick={() => setEntryKind('crisis')} disabled={Boolean(working)}>Declare Crisis</Button>
-        <Button variant="outline" onClick={() => setEntryKind('dependency')} disabled={Boolean(working) || !(state?.recoveryPlans.length && (state.biaProcesses.length || state.criticalServices.length))}>Map Dependency</Button>
+        <Button variant="primary" onClick={() => openEntry('bia')} disabled={Boolean(working) || !canCreate} title={!canCreate ? 'Requires Resilience.create permission.' : undefined}>Add BIA Process</Button>
+        <Button variant="outline" onClick={() => openEntry('service')} disabled={Boolean(working) || !canCreate} title={!canCreate ? 'Requires Resilience.create permission.' : undefined}>Register Critical Service</Button>
+        <Button variant="outline" onClick={() => openEntry('plan')} disabled={Boolean(working) || !canCreate} title={!canCreate ? 'Requires Resilience.create permission.' : undefined}>Create Recovery Plan</Button>
+        <Button variant="outline" onClick={() => openEntry('exercise')} disabled={Boolean(working) || !state?.recoveryPlans.length || !canCreate} title={!canCreate ? 'Requires Resilience.create permission.' : undefined}>Log Exercise</Button>
+        <Button variant="outline" onClick={() => openEntry('corrective')} disabled={Boolean(working) || !state?.exercises.length || !canCreate} title={!canCreate ? 'Requires Resilience.create permission.' : undefined}>Add Corrective Action</Button>
+        <Button variant="outline" onClick={() => openEntry('crisis')} disabled={Boolean(working) || !canEdit} title={!canEdit ? 'Requires Resilience.edit permission.' : undefined}>Declare Crisis</Button>
+        <Button variant="outline" onClick={() => openEntry('dependency')} disabled={Boolean(working) || !(state?.recoveryPlans.length && (state.biaProcesses.length || state.criticalServices.length)) || !canEdit} title={!canEdit ? 'Requires Resilience.edit permission.' : undefined}>Map Dependency</Button>
       </PageToolbar>
 
       {error ? (
@@ -553,10 +569,10 @@ export function BusinessContinuity() {
                     </div>
                     {plan.status === 'draft' ? (
                       <div style={{ marginTop: theme.spacing[3] }}>
-                        <Button variant="outline" onClick={() => void submitPlan(plan)} disabled={Boolean(working)}>Submit for review</Button>
+                        <Button variant="outline" onClick={() => void submitPlan(plan)} disabled={Boolean(working) || !canEdit} title={!canEdit ? 'Requires Resilience.edit permission.' : undefined}>Submit for review</Button>
                       </div>
                     ) : null}
-                    {plan.status === 'in_review' ? <div style={{ marginTop: theme.spacing[3] }}><Button variant="outline" onClick={() => setApprovalTarget(plan)}>Approve Plan</Button></div> : null}
+                    {plan.status === 'in_review' ? <div style={{ marginTop: theme.spacing[3] }}><Button variant="outline" onClick={() => { if (canApprove) setApprovalTarget(plan); }} disabled={!canApprove} title={!canApprove ? 'Requires Resilience.approve permission.' : undefined}>Approve Plan</Button></div> : null}
                   </Card>
                 ))}
               </div>
@@ -585,9 +601,9 @@ export function BusinessContinuity() {
                   </div>
                   <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{action.description}</div>
                   {action.status !== 'closed' ? <div style={{ marginTop: theme.spacing[2], display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                    {action.status === 'open' || action.status === 'blocked' ? <Button variant="outline" onClick={() => void transitionCorrective(action, 'in_progress')} disabled={Boolean(working)}>Start work</Button> : null}
-                    {action.status === 'in_progress' ? <><Button variant="outline" onClick={() => void transitionCorrective(action, 'blocked')} disabled={Boolean(working)}>Mark blocked</Button><Button variant="outline" onClick={() => void transitionCorrective(action, 'awaiting_review')} disabled={Boolean(working)}>Submit for closure</Button></> : null}
-                    {action.status === 'awaiting_review' ? <><Button variant="outline" onClick={() => void transitionCorrective(action, 'in_progress')} disabled={Boolean(working)}>Return for work</Button><Button variant="primary" onClick={() => setClosureTarget(action)} disabled={Boolean(working)}>Verify closure</Button></> : null}
+                    {action.status === 'open' || action.status === 'blocked' ? <Button variant="outline" onClick={() => void transitionCorrective(action, 'in_progress')} disabled={Boolean(working) || !canEdit} title={!canEdit ? 'Requires Resilience.edit permission.' : undefined}>Start work</Button> : null}
+                    {action.status === 'in_progress' ? <><Button variant="outline" onClick={() => void transitionCorrective(action, 'blocked')} disabled={Boolean(working) || !canEdit} title={!canEdit ? 'Requires Resilience.edit permission.' : undefined}>Mark blocked</Button><Button variant="outline" onClick={() => void transitionCorrective(action, 'awaiting_review')} disabled={Boolean(working) || !canEdit} title={!canEdit ? 'Requires Resilience.edit permission.' : undefined}>Submit for closure</Button></> : null}
+                    {action.status === 'awaiting_review' ? <><Button variant="outline" onClick={() => void transitionCorrective(action, 'in_progress')} disabled={Boolean(working) || !canEdit} title={!canEdit ? 'Requires Resilience.edit permission.' : undefined}>Return for work</Button><Button variant="primary" onClick={() => { if (canApprove) setClosureTarget(action); }} disabled={Boolean(working) || !canApprove} title={!canApprove ? 'Requires Resilience.approve permission.' : undefined}>Verify closure</Button></> : null}
                   </div> : <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Closed with {action.evidenceIds.length} evidence reference(s).</div>}
                 </Card>
               ))}
@@ -658,10 +674,10 @@ export function BusinessContinuity() {
                 <Button variant="secondary" onClick={() => navigate('/reports')}>Open Reporting Center</Button>
               </div>
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', marginBottom: theme.spacing[3] }}>
-                <Button variant="outline" onClick={() => void handleAction('rpt-bcm', () => generateReport('business_continuity_report'))}>Business Continuity Report</Button>
-                <Button variant="outline" onClick={() => void handleAction('rpt-ready', () => generateReport('recovery_readiness_report'))}>Recovery Readiness</Button>
-                <Button variant="outline" onClick={() => void handleAction('rpt-dora', () => generateReport('dora_report'))}>DORA Report</Button>
-                <Button variant="outline" onClick={() => void handleAction('rpt-res', () => generateReport('operational_resilience_report'))}>Resilience Report</Button>
+                <Button variant="outline" disabled={!canExport} title={!canExport ? 'Requires Resilience.export and Reports.export permissions.' : undefined} onClick={() => void handleAction('rpt-bcm', () => generateReport('business_continuity_report'))}>Business Continuity Report</Button>
+                <Button variant="outline" disabled={!canExport} title={!canExport ? 'Requires Resilience.export and Reports.export permissions.' : undefined} onClick={() => void handleAction('rpt-ready', () => generateReport('recovery_readiness_report'))}>Recovery Readiness</Button>
+                <Button variant="outline" disabled={!canExport} title={!canExport ? 'Requires Resilience.export and Reports.export permissions.' : undefined} onClick={() => void handleAction('rpt-dora', () => generateReport('dora_report'))}>DORA Report</Button>
+                <Button variant="outline" disabled={!canExport} title={!canExport ? 'Requires Resilience.export and Reports.export permissions.' : undefined} onClick={() => void handleAction('rpt-res', () => generateReport('operational_resilience_report'))}>Resilience Report</Button>
               </div>
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {state.reports.map((report) => (
@@ -689,7 +705,7 @@ export function BusinessContinuity() {
           eyebrow="Business Continuity"
           title="No continuity program data available"
           description="Create the first BIA process, recovery plan, or exercise to start the operational resilience program."
-          actions={<Button variant="primary" onClick={() => setEntryKind('bia')}>Create First BIA Process</Button>}
+          actions={<Button variant="primary" onClick={() => openEntry('bia')} disabled={!canCreate} title={!canCreate ? 'Requires Resilience.create permission.' : undefined}>Create First BIA Process</Button>}
         />
       )}
 
@@ -701,8 +717,8 @@ export function BusinessContinuity() {
         description="Verify your identity before approving this recovery plan for operational use."
         purpose="change_permissions"
       />
-      <BcmEntryModal kind={entryKind} state={state || { summary: { criticalProcesses: 0, recoveryPlans: 0, recoveryExercises: 0, recoveryReadiness: null, openRisks: 0, criticalDependencies: 0, thirdPartyDependencies: 0, testingStatus: null, resilienceScore: null, recoveryCoverage: null }, biaProcesses: [], criticalServices: [], recoveryPlans: [], exercises: [], correctiveActions: [], crisisEvents: [], dependencies: [], resilienceScenarios: [], complianceMappings: [], reports: [] }} onClose={() => setEntryKind(null)} onSubmit={createEntry} />
-      <BcmCorrectiveActionClosureModal key={`${currentWorkspace.id}-${closureTarget?.id || 'closed'}`} action={closureTarget} onClose={() => setClosureTarget(null)} onSubmit={closeCorrective} />
+      <BcmEntryModal kind={entryKind} state={state || { summary: { criticalProcesses: 0, recoveryPlans: 0, recoveryExercises: 0, recoveryReadiness: null, openRisks: 0, criticalDependencies: 0, thirdPartyDependencies: 0, testingStatus: null, resilienceScore: null, recoveryCoverage: null }, biaProcesses: [], criticalServices: [], recoveryPlans: [], exercises: [], correctiveActions: [], crisisEvents: [], dependencies: [], resilienceScenarios: [], complianceMappings: [], reports: [] }} allowed={entryAllowed} permissionMessage={entryPermissionMessage} onClose={() => setEntryKind(null)} onSubmit={createEntry} />
+      <BcmCorrectiveActionClosureModal key={`${currentWorkspace.id}-${closureTarget?.id || 'closed'}`} action={closureTarget} canApprove={canApprove} onClose={() => setClosureTarget(null)} onSubmit={closeCorrective} />
     </div>
   );
 }

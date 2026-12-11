@@ -47,7 +47,7 @@ test('business continuity retains its canonical workspace and incomplete entry g
   assert.match(shell.slice(complianceStart, controlsStart), /key: 'business-continuity'/);
   assert.match(modal, /const canSubmit = \(\(\) => \{/);
   assert.match(modal, /if \(kind === 'corrective'\) return hasText\('exerciseId'\) && hasText\('owner'\)/);
-  assert.match(modal, /disabled=\{busy \|\| !canSubmit\}/);
+  assert.match(modal, /disabled=\{busy \|\| !canSubmit \|\| !allowed\}/);
   assert.match(modal, /if \(!canSubmit\) \{/);
 });
 
@@ -166,11 +166,13 @@ test('BCM mutations reject duplicate requests and lock reviewed values', () => {
   const closureModal = read('../frontend/src/components/BcmCorrectiveActionClosureModal.tsx');
   for (const modal of [entryModal, closureModal]) {
     assert.match(modal, /const submitLock = useRef\(false\)/);
-    assert.match(modal, /if \(submitLock\.current\) return;/);
     assert.match(modal, /submitLock\.current = true/);
     assert.match(modal, /submitLock\.current = false/);
-    assert.match(modal, /<fieldset disabled=\{busy\} aria-busy=\{busy\}/);
   }
+  assert.match(entryModal, /if \(!allowed \|\| submitLock\.current\) return;/);
+  assert.match(entryModal, /<fieldset disabled=\{busy \|\| !allowed\} aria-busy=\{busy\}/);
+  assert.match(closureModal, /if \(!canApprove \|\| submitLock\.current\) return;/);
+  assert.match(closureModal, /<fieldset disabled=\{busy \|\| !canApprove\} aria-busy=\{busy\}/);
   assert.match(page, /const actionLock = useRef\(false\)/);
   assert.match(page, /const actionSequence = useRef\(0\)/);
   assert.equal((page.match(/actionSequence\.current \+= 1/g) || []).length, 1);
@@ -188,7 +190,24 @@ test('Business Continuity layouts reflow and board reporting exposes its operati
   assert.match(page, /repeat\(auto-fit, minmax\(min\(100%, 420px\), 1fr\)\)/);
   assert.match(page, /repeat\(auto-fit, minmax\(min\(100%, 320px\), 1fr\)\)/);
   assert.match(page, /working === 'report-board' \? 'Generating\.\.\.' : 'Generate Board BCM Pack'/);
-  assert.match(page, /disabled=\{Boolean\(working\)\} onClick=\{\(\) => void handleAction\('report-board'/);
+  assert.match(page, /disabled=\{Boolean\(working\) \|\| !canExport\}[^>]+onClick=\{\(\) => void handleAction\('report-board'/);
+});
+
+test('BCM actions consume exact effective permissions', () => {
+  const page = read('../frontend/src/pages/BusinessContinuity.tsx');
+  const entryModal = read('../frontend/src/components/BcmEntryModal.tsx');
+  const closureModal = read('../frontend/src/components/BcmCorrectiveActionClosureModal.tsx');
+  assert.match(page, /const canCreate = hasPermission\('Resilience', 'create'\)/);
+  assert.match(page, /const canEdit = hasPermission\('Resilience', 'edit'\)/);
+  assert.match(page, /const canApprove = hasPermission\('Resilience', 'approve'\)/);
+  assert.match(page, /const canExport = hasPermission\('Resilience', 'export'\) && hasPermission\('Reports', 'export'\)/);
+  assert.match(page, /if \(\(\['bia', 'service', 'plan', 'exercise', 'corrective'\]/);
+  assert.match(page, /if \(!canApprove \|\| !closureTarget\) return;/);
+  assert.match(page, /if \(!canExport\) return;/);
+  assert.match(page, /if \(!canApprove \|\| !approvalTarget\) return;/);
+  assert.match(page, /if \(!canEdit\) return;/);
+  assert.match(entryModal, /disabled=\{busy \|\| !canSubmit \|\| !allowed\}/);
+  assert.match(closureModal, /disabled=\{busy \|\| !canApprove\}/);
 });
 
 test('BCM reports use canonical Reporting Center governance', () => {

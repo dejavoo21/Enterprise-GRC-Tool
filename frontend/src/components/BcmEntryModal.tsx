@@ -9,6 +9,8 @@ export type BcmEntryKind = 'bia' | 'service' | 'plan' | 'exercise' | 'corrective
 interface Props {
   kind: BcmEntryKind | null;
   state: BusinessContinuityState;
+  allowed: boolean;
+  permissionMessage: string;
   onClose: () => void;
   onSubmit: (kind: BcmEntryKind, payload: Record<string, unknown>) => Promise<void>;
 }
@@ -25,7 +27,7 @@ function Text({ label, value, onChange, required, type = 'text' }: { label: stri
   return <Field label={label}><input aria-label={label} style={inputStyle} type={type} required={required} value={value} onChange={(event) => onChange(event.target.value)} /></Field>;
 }
 
-export function BcmEntryModal({ kind, state, onClose, onSubmit }: Props) {
+export function BcmEntryModal({ kind, state, allowed, permissionMessage, onClose, onSubmit }: Props) {
   const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const submitLock = useRef(false);
@@ -49,7 +51,7 @@ export function BcmEntryModal({ kind, state, onClose, onSubmit }: Props) {
   })();
 
   const submit = async () => {
-    if (submitLock.current) return;
+    if (!allowed || submitLock.current) return;
     setError(null);
     const number = (key: string) => Number(form[key] || 0);
     if (!canSubmit) {
@@ -72,8 +74,8 @@ export function BcmEntryModal({ kind, state, onClose, onSubmit }: Props) {
   const title = ({ bia: 'Add BIA process', service: 'Register critical service', plan: 'Create recovery plan', exercise: 'Log recovery exercise', corrective: 'Create exercise corrective action', crisis: 'Declare crisis event', dependency: 'Map recovery dependency', scenario: 'Create resilience scenario' } as const)[kind];
   const select = (label: string, key: string, options: Array<[string, string]>) => <Field label={label}><select aria-label={label} style={inputStyle} value={form[key] || ''} onChange={(event) => set(key, event.target.value)}><option value="">Select</option>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></Field>;
 
-  return <Modal accessibleDialog isOpen onClose={requestClose} title={title} width="760px" footer={<><Button variant="secondary" onClick={requestClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={busy || !canSubmit}>{busy ? 'Saving...' : 'Save record'}</Button></>}>
-    <fieldset disabled={busy} aria-busy={busy} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+  return <Modal accessibleDialog isOpen onClose={requestClose} title={title} width="760px" footer={<><Button variant="secondary" onClick={requestClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={busy || !canSubmit || !allowed} title={!allowed ? permissionMessage : undefined}>{busy ? 'Saving...' : 'Save record'}</Button></>}>
+    <fieldset disabled={busy || !allowed} aria-busy={busy} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
       {kind !== 'dependency' ? <Text label={kind === 'bia' || kind === 'service' ? 'Name' : 'Title'} value={form.name || ''} onChange={(value) => set('name', value)} required /> : null}
       {kind === 'bia' ? <><div style={gridStyle}><Text label="Process owner" value={form.owner || ''} onChange={(value) => set('owner', value)} required /><Text label="Business unit" value={form.businessUnit || ''} onChange={(value) => set('businessUnit', value)} required />{select('Criticality', 'criticality', [['critical','Critical'],['high','High'],['medium','Medium'],['low','Low']])}{select('Recovery priority', 'recoveryPriority', [['tier_1','Tier 1'],['tier_2','Tier 2'],['tier_3','Tier 3'],['tier_4','Tier 4']])}</div><Text label="Products/services (comma separated)" value={form.productsServices || ''} onChange={(value) => set('productsServices', value)} /><Text label="Dependencies (comma separated)" value={form.dependencies || ''} onChange={(value) => set('dependencies', value)} /><div style={gridStyle}><Text label="RTO hours" type="number" value={form.rto || ''} onChange={(value) => set('rto', value)} /><Text label="RPO hours" type="number" value={form.rpo || ''} onChange={(value) => set('rpo', value)} /><Text label="Maximum tolerable downtime hours" type="number" value={form.mtd || ''} onChange={(value) => set('mtd', value)} /><Text label="Maximum data loss hours" type="number" value={form.mdl || ''} onChange={(value) => set('mdl', value)} /></div></> : null}
       {kind === 'service' ? <><div style={gridStyle}><Text label="Owner" value={form.owner || ''} onChange={(value) => set('owner', value)} required /><Text label="Business unit" value={form.businessUnit || ''} onChange={(value) => set('businessUnit', value)} required />{select('Criticality', 'criticality', [['critical','Critical'],['high','High'],['medium','Medium'],['low','Low']])}<Text label="Impact tolerance hours" type="number" value={form.impactTolerance || ''} onChange={(value) => set('impactTolerance', value)} /></div><div style={gridStyle}>{select('Source BIA process', 'biaProcessId', state.biaProcesses.map((item) => [item.id, item.processName]))}{select('Recovery plan (optional)', 'recoveryPlanId', state.recoveryPlans.map((item) => [item.id, item.title]))}</div></> : null}
