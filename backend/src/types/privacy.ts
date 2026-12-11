@@ -143,6 +143,13 @@ export interface PrivacyRiskRecord {
   updatedAt: string;
 }
 
+export interface PrivacyRiskLifecycleEvent {
+  id: string; workspaceId: string; privacyRiskId: string; action: 'assess' | 'mitigate' | 'accept' | 'close';
+  fromStatus: PrivacyRiskRecord['status']; toStatus: PrivacyRiskRecord['status']; priorRiskScore: number; riskScore: number;
+  priorMitigation: string; mitigation: string; priorLinkedEnterpriseRiskId?: string | null; linkedEnterpriseRiskId?: string | null;
+  actorId: string; rationale: string; evidence: string[]; createdAt: string;
+}
+
 export interface ConsentRecord {
   id: string;
   workspaceId: string;

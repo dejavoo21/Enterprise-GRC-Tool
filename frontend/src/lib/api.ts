@@ -595,6 +595,7 @@ import type {
   PrivacyReportRecord,
   PrivacyReportType,
   PrivacyRiskRecord,
+  PrivacyRiskLifecycleEvent,
   PrivacyState,
   RetentionRecord,
   PrivacyRetentionDecisionEvent,
@@ -1433,6 +1434,16 @@ export async function createPrivacyRiskEntry(payload: Partial<PrivacyRiskRecord>
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function transitionPrivacyRiskEntry(id: string, action: PrivacyRiskLifecycleEvent['action'], payload: { riskScore: number; mitigation: string; linkedEnterpriseRiskId: string | null; rationale: string; evidence: string[] }): Promise<PrivacyRiskRecord> {
+  const result = await apiCall<{ data: PrivacyRiskRecord; error: null }>(`${API_BASE}/privacy/risks/${encodeURIComponent(id)}/transition`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) });
+  return result.data;
+}
+
+export async function fetchPrivacyRiskHistory(id: string): Promise<PrivacyRiskLifecycleEvent[]> {
+  const result = await apiCall<{ data: PrivacyRiskLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/risks/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

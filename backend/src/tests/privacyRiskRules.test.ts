@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { normalizePrivacyRiskIntake, PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
+import { normalizePrivacyRiskDecision, normalizePrivacyRiskIntake, PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
 
 const validInput = {
   title: '  Unauthorised disclosure of customer records  ',
@@ -46,4 +46,23 @@ test('privacy risk persistence revalidates intake before database work', () => {
   assert.match(create, /normalizePrivacyRiskIntake\(input\)/);
   assert.doesNotMatch(create, /input\.title|input\.riskScore|input\.linkedEnterpriseRiskId/);
   assert.match(routes, /error instanceof PrivacyRiskValidationError/);
+});
+
+test('privacy risk decisions enforce forward lifecycle, score bounds and closure evidence', () => {
+  const identified = { ...validInput, id: 'pr-1', workspaceId: 'workspace-a', createdAt: '', updatedAt: '' };
+  const assessed = normalizePrivacyRiskDecision(identified, 'assess', { riskScore: 65, mitigation: 'Implement reviewed access controls.', linkedEnterpriseRiskId: 'risk-1', rationale: 'Assessment reviewed by the privacy office.', evidence: [] });
+  assert.equal(assessed.nextStatus, 'assessed'); assert.equal(assessed.linkedEnterpriseRiskId, 'risk-1');
+  assert.throws(() => normalizePrivacyRiskDecision(identified, 'close', { riskScore: 0, mitigation: 'Closed.', rationale: 'Closure was reviewed and approved.', evidence: ['e-1'] }), /cannot close from identified/);
+  const mitigating = { ...identified, status: 'mitigating' as const, riskScore: 40 };
+  assert.throws(() => normalizePrivacyRiskDecision(mitigating, 'close', { riskScore: 10, mitigation: 'Controls implemented.', rationale: 'Closure was reviewed and approved.', evidence: [] }), /between 1 and 20/);
+  assert.equal(normalizePrivacyRiskDecision(mitigating, 'close', { riskScore: 10, mitigation: 'Controls implemented.', rationale: 'Closure was reviewed and approved.', evidence: ['e-1'] }).nextStatus, 'closed');
+});
+
+test('privacy risk transition persistence is workspace locked, linked and permission gated', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8'); const routes = readFileSync('src/routes/privacy.ts', 'utf8');
+  assert.match(repository, /privacy_risks WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(repository, /privacy_risk_lifecycle_events/);
+  assert.match(routes, /risks\/:id\/transition', requirePermission\('Risks', 'edit'\)/);
+  assert.match(routes, /assertWorkspaceLinks\(workspaceId, \{ risks: req\.body\?\.linkedEnterpriseRiskId/);
+  assert.match(routes, /no relationship was inferred/);
 });

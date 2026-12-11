@@ -3,10 +3,11 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { apiCall } from '../lib/api';
 import type { Risk } from '../types/risk';
 
-export function EsgRiskLinkSelector({ value, onChange, disabled = false }: {
+export function EsgRiskLinkSelector({ value, onChange, disabled = false, contextLabel = 'ESG risk' }: {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  contextLabel?: string;
 }) {
   const { currentWorkspace } = useWorkspace();
   const [risks, setRisks] = useState<Risk[]>([]);
@@ -44,7 +45,7 @@ export function EsgRiskLinkSelector({ value, onChange, disabled = false }: {
 
   return <div className="esgEntryWide" style={{ display: 'grid', gap: 8 }}>
     <strong>Linked enterprise risk (optional)</strong>
-    <span style={{ fontSize: 12 }}>Select an existing current-workspace Risk Register record. No relationship is inferred from the ESG risk title or score.</span>
+    <span style={{ fontSize: 12 }}>Select an existing current-workspace Risk Register record. No relationship is inferred from the {contextLabel} title or score.</span>
     <input aria-label="Search enterprise risks" type="search" value={search} onChange={(event) => setSearch(event.target.value)} disabled={disabled || loading || Boolean(error)} placeholder="Search risk reference, title, owner or category" />
     {loading ? <span role="status">Loading Risk Register...</span> : error ? <span role="alert">{error}</span> : <select aria-label="Linked enterprise risk" value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
       <option value="">No enterprise risk linked</option>

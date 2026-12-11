@@ -9,7 +9,7 @@ import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
-import { normalizePrivacyRiskIntake } from '../services/privacyRiskRules.js';
+import { normalizePrivacyRiskDecision, normalizePrivacyRiskIntake, PrivacyRiskValidationError, type PrivacyRiskAction } from '../services/privacyRiskRules.js';
 import { normalizeRopaIntake } from '../services/privacyRopaRules.js';
 import { normalizeRetentionDecision, normalizeRetentionIntake, PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
 import { normalizeThirdPartyPrivacyAssessment, normalizeThirdPartyPrivacyIntake, PrivacyThirdPartyValidationError, type ThirdPartyPrivacyAssessmentAction } from '../services/privacyThirdPartyRules.js';
@@ -38,6 +38,7 @@ import type {
   PrivacyReportRecord,
   PrivacyReportType,
   PrivacyRiskRecord,
+  PrivacyRiskLifecycleEvent,
   PrivacyState,
   PrivacyStatus,
   PrivacySummary,
@@ -157,6 +158,9 @@ function mapRisk(row: Row): PrivacyRiskRecord {
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
+}
+function mapPrivacyRiskLifecycleEvent(row: Row): PrivacyRiskLifecycleEvent {
+  return { id: String(row.id), workspaceId: String(row.workspace_id), privacyRiskId: String(row.privacy_risk_id), action: row.action as PrivacyRiskLifecycleEvent['action'], fromStatus: row.from_status as PrivacyRiskRecord['status'], toStatus: row.to_status as PrivacyRiskRecord['status'], priorRiskScore: num(row.prior_risk_score), riskScore: num(row.risk_score), priorMitigation: String(row.prior_mitigation), mitigation: String(row.mitigation), priorLinkedEnterpriseRiskId: row.prior_linked_enterprise_risk_id ? String(row.prior_linked_enterprise_risk_id) : null, linkedEnterpriseRiskId: row.linked_enterprise_risk_id ? String(row.linked_enterprise_risk_id) : null, actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at) };
 }
 function mapConsent(row: Row): ConsentRecord {
   return {
@@ -677,6 +681,28 @@ export async function createPrivacyRiskRecord(workspaceId: string, input: Partia
     [generateId('prrisk'), workspaceId, reviewed.title, reviewed.category, reviewed.severity, reviewed.status, reviewed.owner, reviewed.riskScore, reviewed.mitigation, reviewed.linkedEnterpriseRiskId],
   );
   return mapRisk(result.rows[0] as Row);
+}
+export async function transitionPrivacyRiskRecord(workspaceId: string, id: string, action: PrivacyRiskAction, actorId: string, input: { riskScore?: unknown; mitigation?: unknown; linkedEnterpriseRiskId?: unknown; rationale?: unknown; evidence?: unknown }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM privacy_risks WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Privacy risk is unavailable in this workspace.');
+    const current = mapRisk(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyRiskValidationError('A valid privacy risk actor is required.');
+    const reviewed = normalizePrivacyRiskDecision(current, action, input);
+    const result = await client.query('UPDATE privacy_risks SET status=$3,risk_score=$4,mitigation=$5,linked_enterprise_risk_id=$6,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *', [workspaceId, id, reviewed.nextStatus, reviewed.riskScore, reviewed.mitigation, reviewed.linkedEnterpriseRiskId]);
+    await client.query(`INSERT INTO privacy_risk_lifecycle_events(id,workspace_id,privacy_risk_id,action,from_status,to_status,prior_risk_score,risk_score,prior_mitigation,mitigation,prior_linked_enterprise_risk_id,linked_enterprise_risk_id,actor_id,rationale,evidence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`, [generateId('privacy_risk_event'), workspaceId, id, action, current.status, reviewed.nextStatus, current.riskScore, reviewed.riskScore, current.mitigation, reviewed.mitigation, current.linkedEnterpriseRiskId, reviewed.linkedEnterpriseRiskId, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)]);
+    await client.query('COMMIT'); return mapRisk(result.rows[0] as Row);
+  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+}
+
+export async function listPrivacyRiskLifecycleEvents(workspaceId: string, id: string): Promise<PrivacyRiskLifecycleEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_risks WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Privacy risk is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_risk_lifecycle_events WHERE workspace_id=$1 AND privacy_risk_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapPrivacyRiskLifecycleEvent(row as Row));
 }
 export async function createConsentRecord(workspaceId: string, input: Partial<ConsentRecord>) {
   const reviewed = normalizeConsentIntake(input);

@@ -19,6 +19,8 @@ import {
   listPrivacyBreachLifecycleEvents,
   createPrivacyReportRecord,
   createPrivacyRiskRecord,
+  transitionPrivacyRiskRecord,
+  listPrivacyRiskLifecycleEvents,
   createRetentionRecord,
   decideRetentionRecord,
   listRetentionDecisionEvents,
@@ -263,6 +265,22 @@ router.post('/risks', requirePermission('Risks', 'create'), async (req, res) => 
     const validation = error instanceof PrivacyRiskValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_RISK_CREATE_FAILED', message: validation ? error.message : 'Failed to create privacy risk' } });
   }
+});
+
+router.get('/risks/:id/history', requirePermission('Risks', 'view'), async (req, res) => {
+  try { res.json({ data: await listPrivacyRiskLifecycleEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) { const message = error instanceof Error ? error.message : 'Failed to load privacy risk history'; const unavailable = message === 'Privacy risk is unavailable in this workspace.'; res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_RISK_NOT_FOUND' : 'PRIVACY_RISK_HISTORY_FAILED', message: unavailable ? message : 'Failed to load privacy risk history' } }); }
+});
+
+router.post('/risks/:id/transition', requirePermission('Risks', 'edit'), async (req, res) => {
+  try {
+    if (!['assess','mitigate','accept','close'].includes(req.body?.action)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported privacy risk action.' } });
+    const workspaceId = getWorkspaceId(req);
+    await assertWorkspaceLinks(workspaceId, { risks: req.body?.linkedEnterpriseRiskId ? [req.body.linkedEnterpriseRiskId] : undefined });
+    const record = await transitionPrivacyRiskRecord(workspaceId, req.params.id, req.body.action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, { action: 'Privacy risk decision recorded', category: 'risk', targetType: 'privacy_risk', targetId: record.id, targetName: record.title, newValue: record, outcome: 'success', severity: record.severity === 'critical' ? 'critical' : record.severity === 'high' ? 'high' : 'medium', notes: 'Reviewed privacy risk assessment, treatment and optional canonical Risk linkage recorded; no relationship was inferred.' }));
+    res.json({ data: record, error: null });
+  } catch (error) { const message = error instanceof Error ? error.message : 'Failed to transition privacy risk'; const unavailable = message === 'Privacy risk is unavailable in this workspace.'; const validation = error instanceof PrivacyRiskValidationError || error instanceof WorkspaceLinkValidationError; res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_RISK_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_RISK_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to transition privacy risk' } }); }
 });
 
 router.post('/consents', requirePermission('Users', 'edit'), async (req, res) => {

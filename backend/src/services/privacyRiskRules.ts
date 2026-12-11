@@ -1,6 +1,16 @@
 import type { PrivacyRiskRecord, PrivacySeverity } from '../types/privacy.js';
 
 export class PrivacyRiskValidationError extends Error {}
+export type PrivacyRiskAction = 'assess' | 'mitigate' | 'accept' | 'close';
+
+export interface PrivacyRiskDecision {
+  nextStatus: PrivacyRiskRecord['status'];
+  riskScore: number;
+  mitigation: string;
+  linkedEnterpriseRiskId: string | null;
+  rationale: string;
+  evidence: string[];
+}
 
 type RiskIntake = Pick<
   PrivacyRiskRecord,
@@ -28,6 +38,23 @@ function boundedText(value: unknown, label: string, min: number, max: number): s
     throw new PrivacyRiskValidationError(`${label} must be between ${min} and ${max} characters.`);
   }
   return normalized;
+}
+
+function evidenceReferences(value: unknown, required: boolean): string[] {
+  if (!Array.isArray(value)) throw new PrivacyRiskValidationError('Evidence references must be an array.');
+  const normalized = value.map((item) => boundedText(item, 'Evidence reference', 1, 500));
+  if ((required && normalized.length === 0) || normalized.length > 20 || new Set(normalized).size !== normalized.length) throw new PrivacyRiskValidationError(`Evidence references must contain ${required ? 'between 1 and 20' : 'no more than 20'} unique values.`);
+  return normalized;
+}
+
+export function normalizePrivacyRiskDecision(current: PrivacyRiskRecord, action: PrivacyRiskAction, input: { riskScore?: unknown; mitigation?: unknown; linkedEnterpriseRiskId?: unknown; rationale?: unknown; evidence?: unknown }): PrivacyRiskDecision {
+  const allowed: Record<PrivacyRiskAction, PrivacyRiskRecord['status'][]> = { assess: ['identified'], mitigate: ['assessed'], accept: ['assessed', 'mitigating'], close: ['mitigating', 'accepted'] };
+  if (!allowed[action].includes(current.status)) throw new PrivacyRiskValidationError(`Privacy risk cannot ${action} from ${current.status}.`);
+  const riskScore = Number(input.riskScore);
+  if (!Number.isFinite(riskScore) || riskScore < 0 || riskScore > 100) throw new PrivacyRiskValidationError('Risk score must be between 0 and 100.');
+  const link = input.linkedEnterpriseRiskId == null || String(input.linkedEnterpriseRiskId).trim() === '' ? null : boundedText(input.linkedEnterpriseRiskId, 'Enterprise Risk link', 1, 200);
+  const nextStatus = action === 'assess' ? 'assessed' : action === 'mitigate' ? 'mitigating' : action === 'accept' ? 'accepted' : 'closed';
+  return { nextStatus, riskScore, mitigation: boundedText(input.mitigation, 'Mitigation', 2, 2000), linkedEnterpriseRiskId: link, rationale: boundedText(input.rationale, 'Risk decision rationale', 10, 2000), evidence: evidenceReferences(input.evidence ?? [], action === 'close') };
 }
 
 export function normalizePrivacyRiskIntake(input: Partial<PrivacyRiskRecord>): RiskIntake {

@@ -43,6 +43,8 @@ import {
   transitionPrivacyAuditEntry,
   fetchPrivacyAuditHistory,
   createPrivacyRiskEntry,
+  transitionPrivacyRiskEntry,
+  fetchPrivacyRiskHistory,
   createDataDiscoveryEntry,
   decideDpiaEntry,
   fetchDpiaHistory,
@@ -73,6 +75,7 @@ import type {
   PrivacyAuditRecord,
   PrivacyAuditLifecycleEvent,
   PrivacyRiskRecord,
+  PrivacyRiskLifecycleEvent,
   DataDiscoveryRecord,
   DataInventoryRecord,
   DataClassificationEvent,
@@ -81,6 +84,7 @@ import type {
   PrivacyState,
   RopaRecord,
 } from '../types/privacy';
+import { EsgRiskLinkSelector } from '../components/EsgRiskLinkSelector';
 
 const pageStyle = {
   maxWidth: '1400px',
@@ -169,6 +173,7 @@ export function PrivacyDataGovernance() {
   const processorHistoryRequestSequence = useRef(0);
   const retentionHistoryRequestSequence = useRef(0);
   const auditHistoryRequestSequence = useRef(0);
+  const privacyRiskHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -233,6 +238,17 @@ export function PrivacyDataGovernance() {
   const [auditHistory, setAuditHistory] = useState<PrivacyAuditLifecycleEvent[]>([]);
   const [auditHistoryLoading, setAuditHistoryLoading] = useState(false);
   const [auditHistoryError, setAuditHistoryError] = useState<string | null>(null);
+  const [privacyRiskTransition, setPrivacyRiskTransition] = useState<{ record: PrivacyRiskRecord; action: PrivacyRiskLifecycleEvent['action'] } | null>(null);
+  const [privacyRiskScore, setPrivacyRiskScore] = useState(0);
+  const [privacyRiskMitigation, setPrivacyRiskMitigation] = useState('');
+  const [privacyRiskLink, setPrivacyRiskLink] = useState('');
+  const [privacyRiskRationale, setPrivacyRiskRationale] = useState('');
+  const [privacyRiskEvidence, setPrivacyRiskEvidence] = useState('');
+  const [privacyRiskAcknowledged, setPrivacyRiskAcknowledged] = useState(false);
+  const [historyPrivacyRisk, setHistoryPrivacyRisk] = useState<PrivacyRiskRecord | null>(null);
+  const [privacyRiskHistory, setPrivacyRiskHistory] = useState<PrivacyRiskLifecycleEvent[]>([]);
+  const [privacyRiskHistoryLoading, setPrivacyRiskHistoryLoading] = useState(false);
+  const [privacyRiskHistoryError, setPrivacyRiskHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -276,6 +292,7 @@ export function PrivacyDataGovernance() {
     processorHistoryRequestSequence.current++;
     retentionHistoryRequestSequence.current++;
     auditHistoryRequestSequence.current++;
+    privacyRiskHistoryRequestSequence.current++;
     selectedInventoryIdRef.current = null;
     setIsDpiaModalOpen(false);
     setRegisterEntry(null);
@@ -321,6 +338,7 @@ export function PrivacyDataGovernance() {
     setRetentionHistoryLoading(false);
     setRetentionHistoryError(null);
     setAuditTransition(null); setAuditRationale(''); setAuditEvidence(''); setAuditAcknowledged(false); setHistoryAudit(null); setAuditHistory([]); setAuditHistoryLoading(false); setAuditHistoryError(null);
+    setPrivacyRiskTransition(null); setPrivacyRiskRationale(''); setPrivacyRiskEvidence(''); setPrivacyRiskAcknowledged(false); setHistoryPrivacyRisk(null); setPrivacyRiskHistory([]); setPrivacyRiskHistoryLoading(false); setPrivacyRiskHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -767,6 +785,25 @@ export function PrivacyDataGovernance() {
     await loadState();
   };
 
+  const openPrivacyRiskTransition = (record: PrivacyRiskRecord, action?: PrivacyRiskLifecycleEvent['action']) => {
+    if (working || actionLock.current || record.status === 'closed') return;
+    const nextAction = action || (record.status === 'identified' ? 'assess' : record.status === 'assessed' ? 'mitigate' : 'close');
+    setError(null); setPrivacyRiskTransition({ record, action: nextAction }); setPrivacyRiskScore(record.riskScore); setPrivacyRiskMitigation(record.mitigation); setPrivacyRiskLink(record.linkedEnterpriseRiskId || ''); setPrivacyRiskRationale(''); setPrivacyRiskEvidence(''); setPrivacyRiskAcknowledged(false);
+  };
+  const closePrivacyRiskTransition = () => { if (!working && !actionLock.current) { setPrivacyRiskTransition(null); setPrivacyRiskRationale(''); setPrivacyRiskEvidence(''); setPrivacyRiskAcknowledged(false); } };
+  const confirmPrivacyRiskTransition = async () => {
+    if (!privacyRiskTransition) return;
+    await handleAction(`privacy-risk-${privacyRiskTransition.record.id}-${privacyRiskTransition.action}`, () => transitionPrivacyRiskEntry(privacyRiskTransition.record.id, privacyRiskTransition.action, { riskScore: privacyRiskScore, mitigation: privacyRiskMitigation.trim(), linkedEnterpriseRiskId: privacyRiskLink || null, rationale: privacyRiskRationale.trim(), evidence: privacyRiskEvidence.split(',').map((item) => item.trim()).filter(Boolean) }), () => { setPrivacyRiskTransition(null); setPrivacyRiskRationale(''); setPrivacyRiskEvidence(''); setPrivacyRiskAcknowledged(false); });
+  };
+  const openPrivacyRiskHistory = async (record: PrivacyRiskRecord) => {
+    const sequence = ++privacyRiskHistoryRequestSequence.current; const workspaceId = currentWorkspace.id;
+    setHistoryPrivacyRisk(record); setPrivacyRiskHistory([]); setPrivacyRiskHistoryError(null); setPrivacyRiskHistoryLoading(true);
+    try { const history = await fetchPrivacyRiskHistory(record.id); if (sequence === privacyRiskHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setPrivacyRiskHistory(history); }
+    catch (requestError) { if (sequence === privacyRiskHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setPrivacyRiskHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load privacy risk history.'); }
+    finally { if (sequence === privacyRiskHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setPrivacyRiskHistoryLoading(false); }
+  };
+  const closePrivacyRiskHistory = () => { privacyRiskHistoryRequestSequence.current++; setHistoryPrivacyRisk(null); setPrivacyRiskHistory([]); setPrivacyRiskHistoryLoading(false); setPrivacyRiskHistoryError(null); };
+
   const addDiscovery = async (draft: Partial<DataDiscoveryRecord>) => {
     await createDataDiscoveryEntry(draft);
     await loadState();
@@ -1102,12 +1139,13 @@ export function PrivacyDataGovernance() {
             >
               <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                 <colgroup>
-                  <col style={{ width: '32%' }} />
+                  <col style={{ width: '26%' }} />
                   <col style={{ width: '14%' }} />
                   <col style={{ width: '12%' }} />
                   <col style={{ width: '12%' }} />
                   <col style={{ width: '14%' }} />
-                  <col style={{ width: '16%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '10%' }} />
                 </colgroup>
                 <thead>
                   <tr style={{ textAlign: 'left', fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>
@@ -1117,6 +1155,7 @@ export function PrivacyDataGovernance() {
                     <th style={{ padding: `${theme.spacing[2]} ${theme.spacing[3]}` }}>Score</th>
                     <th style={{ padding: `${theme.spacing[2]} ${theme.spacing[3]}` }}>Owner</th>
                     <th style={{ padding: `${theme.spacing[2]} ${theme.spacing[3]}` }}>Status</th>
+                    <th style={{ padding: `${theme.spacing[2]} ${theme.spacing[3]}` }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1131,6 +1170,7 @@ export function PrivacyDataGovernance() {
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={riskBadge(risk.riskScore)} size="sm">{risk.riskScore}</Badge></td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{risk.owner}</td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={statusVariant(risk.status)} size="sm">{risk.status}</Badge></td>
+                      <td style={{ padding: theme.spacing[2] }}><div style={{ display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}><Button size="sm" variant="outline" onClick={() => void openPrivacyRiskHistory(risk)} disabled={Boolean(working)}>History</Button>{risk.status !== 'closed' ? <Button size="sm" variant="outline" onClick={() => openPrivacyRiskTransition(risk)} disabled={Boolean(working)}>{risk.status === 'identified' ? 'Assess' : risk.status === 'assessed' ? 'Mitigate' : 'Close'}</Button> : null}{(risk.status === 'assessed' || risk.status === 'mitigating') ? <Button size="sm" variant="outline" onClick={() => openPrivacyRiskTransition(risk, 'accept')} disabled={Boolean(working)}>Accept</Button> : null}</div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1440,6 +1480,10 @@ export function PrivacyDataGovernance() {
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={consentWithdrawalAcknowledged} onChange={(event) => setConsentWithdrawalAcknowledged(event.target.checked)} /> <span>I confirm the withdrawal reflects a reviewed consent instruction.</span></label>
         </fieldset>
       </Modal>
+      <Modal accessibleDialog isOpen={Boolean(privacyRiskTransition)} onClose={closePrivacyRiskTransition} title="Record privacy risk decision" width="720px" footer={<><Button variant="secondary" onClick={closePrivacyRiskTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmPrivacyRiskTransition()} disabled={Boolean(working) || !privacyRiskAcknowledged || privacyRiskRationale.trim().length < 10 || privacyRiskMitigation.trim().length < 2 || privacyRiskScore < 0 || privacyRiskScore > 100 || (privacyRiskTransition?.action === 'close' && !privacyRiskEvidence.trim())}>{working ? 'Saving...' : 'Confirm Risk Decision'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record <strong>{privacyRiskTransition?.action}</strong> for <strong>{privacyRiskTransition?.record.title}</strong>. Score, treatment and optional enterprise Risk linkage are reviewed facts; LAFLO does not infer a relationship.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Risk score<input type="number" min="0" max="100" step="0.01" value={privacyRiskScore} onChange={(event) => setPrivacyRiskScore(Number(event.target.value))} /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Mitigation<textarea rows={3} minLength={2} maxLength={2000} value={privacyRiskMitigation} onChange={(event) => setPrivacyRiskMitigation(event.target.value)} required /></label><EsgRiskLinkSelector value={privacyRiskLink} onChange={setPrivacyRiskLink} disabled={Boolean(working)} contextLabel="Privacy risk" /><label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={2000} value={privacyRiskRationale} onChange={(event) => setPrivacyRiskRationale(event.target.value)} required /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={privacyRiskEvidence} onChange={(event) => setPrivacyRiskEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only. Evidence is required for closure.</span></label><label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={privacyRiskAcknowledged} onChange={(event) => setPrivacyRiskAcknowledged(event.target.checked)} /> <span>I confirm this assessment, treatment and linkage decision reflects reviewed records.</span></label></fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyPrivacyRisk)} onClose={closePrivacyRiskHistory} title="Privacy risk history" width="720px" footer={<Button variant="secondary" onClick={closePrivacyRiskHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed decisions for <strong>{historyPrivacyRisk?.title}</strong>.</p>{privacyRiskHistoryLoading ? <div role="status">Loading risk history...</div> : null}{privacyRiskHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{privacyRiskHistoryError}</div> : null}{!privacyRiskHistoryLoading && !privacyRiskHistoryError && privacyRiskHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No lifecycle events are recorded. This may be a legacy risk created before governed history was enabled.</div> : null}{privacyRiskHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus} to {event.toStatus} · Score {event.priorRiskScore} to {event.riskScore}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}{event.linkedEnterpriseRiskId ? ` · Linked Risk ${event.linkedEnterpriseRiskId}` : ''}</div></Card>)}</div></Modal>
       <Modal accessibleDialog isOpen={Boolean(auditTransition)} onClose={closeAuditTransition} title={auditTransition?.action === 'complete' ? 'Complete privacy audit' : 'Start privacy audit'} width="680px" footer={<><Button variant="secondary" onClick={closeAuditTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmAuditTransition()} disabled={Boolean(working) || !auditAcknowledged || auditRationale.trim().length < 10 || auditFindingsCount < 0 || auditRecommendationsCount < 0 || (auditTransition?.action === 'complete' && !auditEvidence.trim())}>{working ? 'Saving...' : 'Confirm Audit Decision'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record the reviewed audit decision for <strong>{auditTransition?.record.auditName}</strong>. Completion records outcome counts and evidence references; it does not constitute an independent assurance opinion.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: theme.spacing[3] }}><label style={{ display: 'grid', gap: theme.spacing[1] }}>Findings count<input type="number" min="0" max="100000" step="1" value={auditFindingsCount} onChange={(event) => setAuditFindingsCount(Number(event.target.value))} /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Recommendations count<input type="number" min="0" max="100000" step="1" value={auditRecommendationsCount} onChange={(event) => setAuditRecommendationsCount(Number(event.target.value))} /></label></div><label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={2000} value={auditRationale} onChange={(event) => setAuditRationale(event.target.value)} required /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={auditEvidence} onChange={(event) => setAuditEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only. Evidence is required to complete the audit.</span></label><label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={auditAcknowledged} onChange={(event) => setAuditAcknowledged(event.target.checked)} /> <span>I confirm the lifecycle and outcome counts reflect the reviewed audit record.</span></label></fieldset>
       </Modal>
