@@ -15,6 +15,7 @@ import {
 } from '../components';
 import { AppliedQueryFilter } from '../components/AppliedQueryFilter';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import {
   attestExecutiveReport,
   createReportSchedule,
@@ -122,6 +123,8 @@ function TemplateCard({
   onSaveSections,
   onGenerate,
   onSchedule,
+  canConfigure,
+  canExport,
 }: {
   template: ReportTemplateRecord;
   selected: boolean;
@@ -131,6 +134,8 @@ function TemplateCard({
   onSaveSections: () => void;
   onGenerate: () => void;
   onSchedule: () => void;
+  canConfigure: boolean;
+  canExport: boolean;
 }) {
   return (
     <Card
@@ -170,6 +175,7 @@ function TemplateCard({
                 <input
                   type="checkbox"
                   checked={draftSections.includes(section)}
+                  disabled={!canConfigure}
                   onChange={() => onToggleSection(section)}
                 />
                 {sectionLabels[section]}
@@ -177,9 +183,9 @@ function TemplateCard({
             ))}
           </div>
           <div style={{ marginTop: theme.spacing[3], display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-            <Button variant="outline" onClick={onSaveSections}>Save Layout</Button>
-            <Button variant="primary" onClick={onGenerate}>Generate Pack</Button>
-            <Button variant="secondary" onClick={onSchedule}>Schedule</Button>
+            <Button variant="outline" disabled={!canConfigure} title={!canConfigure ? 'Requires Reports.configure permission.' : undefined} onClick={onSaveSections}>Save Layout</Button>
+            <Button variant="primary" disabled={!canExport} title={!canExport ? 'Requires Reports.export permission.' : undefined} onClick={onGenerate}>Generate Pack</Button>
+            <Button variant="secondary" disabled={!canConfigure} title={!canConfigure ? 'Requires Reports.configure permission.' : undefined} onClick={onSchedule}>Schedule</Button>
           </div>
         </details>
 
@@ -192,6 +198,10 @@ function TemplateCard({
 export function Reports() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canConfigureReports = hasPermission('Reports', 'configure');
+  const canExportReports = hasPermission('Reports', 'export');
+  const canApproveReports = hasPermission('Reports', 'approve');
   const activeWorkspaceId = currentWorkspace?.id || '';
   const requestedType = searchParams.get('recordType') || '';
   const requestedId = searchParams.get('record') || '';
@@ -401,6 +411,7 @@ export function Reports() {
   }, [state]);
 
   const handleToggleSection = (templateId: string, section: ReportSectionKey) => {
+    if (!canConfigureReports) return;
     setDraftSections((current) => {
       const existing = current[templateId] || [];
       const next = existing.includes(section)
@@ -411,6 +422,7 @@ export function Reports() {
   };
 
   const handleSaveSections = async (templateId: string) => {
+    if (!canConfigureReports) { setError('Reports.configure permission is required to save report layouts.'); return; }
     if (mutationLock.current) return;
     mutationLock.current = true;
     const mutationSequence = ++mutationRequestSequence.current;
@@ -428,6 +440,7 @@ export function Reports() {
   };
 
   const openGeneration = (templateId: string) => {
+    if (!canExportReports) { setGenerationError('Reports.export permission is required to generate report snapshots.'); return; }
     if (mutationLock.current) return;
     clearRequestedRecord();
     setGenerationTemplateId(templateId);
@@ -435,6 +448,7 @@ export function Reports() {
   };
 
   const handleGenerate = async (templateId: string) => {
+    if (!canExportReports) { setGenerationError('Reports.export permission is required to generate report snapshots.'); return false; }
     if (mutationLock.current) return false;
     mutationLock.current = true;
     const mutationSequence = ++mutationRequestSequence.current;
@@ -463,6 +477,7 @@ export function Reports() {
   };
 
   const handleSchedule = (templateId: string) => {
+    if (!canConfigureReports) { setScheduleError('Reports.configure permission is required to schedule reports.'); return; }
     if (mutationLock.current) return;
     clearRequestedRecord();
     setScheduleTemplateId(templateId);
@@ -471,6 +486,7 @@ export function Reports() {
   };
 
   const submitSchedule = async () => {
+    if (!canConfigureReports) { setScheduleError('Reports.configure permission is required to schedule reports.'); return; }
     if (mutationLock.current) return;
     if (!scheduleTemplateId || !scheduleDraft.name.trim() || !scheduleDraft.recipient.trim() || !scheduleDraft.nextRunAt) return;
     mutationLock.current = true;
@@ -502,6 +518,7 @@ export function Reports() {
   };
 
   const openPublish = () => {
+    if (!canExportReports) { setPublishError('Reports.export permission is required to publish report snapshots.'); return; }
     if (mutationLock.current) return;
     setPublishRecipient('');
     setPublishError(null);
@@ -509,6 +526,7 @@ export function Reports() {
   };
 
   const handleDistribute = async () => {
+    if (!canExportReports) { setPublishError('Reports.export permission is required to publish report snapshots.'); return; }
     if (mutationLock.current) return;
     if (!selectedReport || !publishRecipient.trim()) return;
     mutationLock.current = true;
@@ -536,6 +554,7 @@ export function Reports() {
   };
 
   const openAttestation = (decision: 'approved' | 'rejected') => {
+    if (!canApproveReports) { setAttestationError('Reports.approve permission is required to attest reports.'); return; }
     if (mutationLock.current) return;
     setAttestationDecision(decision);
     setAttestationComments('');
@@ -543,6 +562,7 @@ export function Reports() {
   };
 
   const handleAttest = async () => {
+    if (!canApproveReports) { setAttestationError('Reports.approve permission is required to attest reports.'); return; }
     if (mutationLock.current) return;
     if (!selectedReport || !attestationDecision || attestationComments.trim().length < 3) return;
     mutationLock.current = true;
@@ -601,7 +621,7 @@ export function Reports() {
         breadcrumb="Enterprise / Reporting & Analytics"
         title="Board Reporting Center"
         description="Generate board packs, executive summaries, committee reporting, and attestation-ready leadership narratives."
-        action={<Button variant="primary" onClick={() => selectedTemplate && openGeneration(selectedTemplate.id)} disabled={!selectedTemplate || Boolean(working)}>Generate Current Pack</Button>}
+        action={<Button variant="primary" onClick={() => selectedTemplate && openGeneration(selectedTemplate.id)} disabled={!canExportReports || !selectedTemplate || Boolean(working)} title={!canExportReports ? 'Requires Reports.export permission.' : undefined}>Generate Current Pack</Button>}
       />
 
       <div aria-label="Reporting workflow summary">
@@ -618,7 +638,7 @@ export function Reports() {
         actions={
           <>
             <Button variant="outline" onClick={() => void loadState()}>Refresh</Button>
-            <Button variant="secondary" onClick={openPublish} disabled={!selectedReport || selectedReport.status !== 'approved' || Boolean(working)}>
+            <Button variant="secondary" onClick={openPublish} disabled={!canExportReports || !selectedReport || selectedReport.status !== 'approved' || Boolean(working)} title={!canExportReports ? 'Requires Reports.export permission.' : undefined}>
               {working?.startsWith('distribute-') ? 'Publishing...' : 'Publish to Portal'}
             </Button>
           </>
@@ -688,6 +708,8 @@ export function Reports() {
                   onSaveSections={() => void handleSaveSections(template.id)}
                   onGenerate={() => openGeneration(template.id)}
                   onSchedule={() => void handleSchedule(template.id)}
+                  canConfigure={canConfigureReports}
+                  canExport={canExportReports}
                 />
               ))}
             </div>
@@ -808,9 +830,9 @@ export function Reports() {
                   </div>
 
                   <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                    <Button variant="primary" onClick={openPublish} disabled={selectedReport.status !== 'approved' || Boolean(working)}>Publish to Portal</Button>
-                    <Button variant="outline" onClick={() => openAttestation('approved')} disabled={selectedReport.status !== 'generated' || Boolean(working)}>Approve</Button>
-                    <Button variant="outline" onClick={() => openAttestation('rejected')} disabled={selectedReport.status !== 'generated' || Boolean(working)}>Reject</Button>
+                    <Button variant="primary" onClick={openPublish} disabled={!canExportReports || selectedReport.status !== 'approved' || Boolean(working)} title={!canExportReports ? 'Requires Reports.export permission.' : undefined}>Publish to Portal</Button>
+                    <Button variant="outline" onClick={() => openAttestation('approved')} disabled={!canApproveReports || selectedReport.status !== 'generated' || Boolean(working)} title={!canApproveReports ? 'Requires Reports.approve permission.' : undefined}>Approve</Button>
+                    <Button variant="outline" onClick={() => openAttestation('rejected')} disabled={!canApproveReports || selectedReport.status !== 'generated' || Boolean(working)} title={!canApproveReports ? 'Requires Reports.approve permission.' : undefined}>Reject</Button>
                   </div>
                 </div>
               ) : (
@@ -821,8 +843,8 @@ export function Reports() {
               )}
             </PageSectionCard>
           </div>
-          <Modal accessibleDialog isOpen={Boolean(generationTemplate)} onClose={closeGeneration} title="Generate report pack" width="620px" footer={<><Button variant="outline" onClick={closeGeneration} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => generationTemplate && void handleGenerate(generationTemplate.id)} disabled={Boolean(working) || !generationTemplate}>{working ? 'Generating...' : 'Generate persisted snapshot'}</Button></>}>
-            {generationTemplate ? <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <Modal accessibleDialog isOpen={Boolean(generationTemplate)} onClose={closeGeneration} title="Generate report pack" width="620px" footer={<><Button variant="outline" onClick={closeGeneration} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => generationTemplate && void handleGenerate(generationTemplate.id)} disabled={!canExportReports || Boolean(working) || !generationTemplate} title={!canExportReports ? 'Requires Reports.export permission.' : undefined}>{working ? 'Generating...' : 'Generate persisted snapshot'}</Button></>}>
+            {generationTemplate ? <fieldset disabled={!canExportReports || Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
               <p style={{ margin: 0, color: theme.colors.text.secondary }}>Review the exact report operation before creating a new persisted snapshot. Generation does not approve, publish, distribute, or attest the report.</p>
               <dl className="reportingReviewSummary">
                 <div><dt>Template</dt><dd>{generationTemplate.title}</dd></div>
@@ -835,8 +857,8 @@ export function Reports() {
               {generationError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{generationError}</div> : null}
             </fieldset> : null}
           </Modal>
-          <Modal accessibleDialog isOpen={Boolean(scheduleTemplateId)} onClose={closeSchedule} title="Schedule report" width="640px" footer={<><Button variant="outline" onClick={closeSchedule} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void submitSchedule()} disabled={Boolean(working) || !scheduleDraft.name.trim() || !scheduleDraft.recipient.trim() || !scheduleDraft.nextRunAt}>{working ? 'Saving...' : 'Create portal schedule'}</Button></>}>
-            <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <Modal accessibleDialog isOpen={Boolean(scheduleTemplateId)} onClose={closeSchedule} title="Schedule report" width="640px" footer={<><Button variant="outline" onClick={closeSchedule} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void submitSchedule()} disabled={!canConfigureReports || Boolean(working) || !scheduleDraft.name.trim() || !scheduleDraft.recipient.trim() || !scheduleDraft.nextRunAt} title={!canConfigureReports ? 'Requires Reports.configure permission.' : undefined}>{working ? 'Saving...' : 'Create portal schedule'}</Button></>}>
+            <fieldset disabled={!canConfigureReports || Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
               <p style={{ margin: 0, color: theme.colors.text.secondary }}>This creates an internal portal schedule only. It does not email or externally distribute a report.</p>
               <label>Schedule name<input value={scheduleDraft.name} onChange={(event) => setScheduleDraft((draft) => ({ ...draft, name: event.target.value }))} /></label>
               <label>Frequency<select value={scheduleDraft.frequency} onChange={(event) => setScheduleDraft((draft) => ({ ...draft, frequency: event.target.value as ScheduleFrequency }))}>{['daily','weekly','monthly','quarterly','annually'].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -845,15 +867,15 @@ export function Reports() {
               {scheduleError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{scheduleError}</div> : null}
             </fieldset>
           </Modal>
-          <Modal accessibleDialog isOpen={Boolean(attestationDecision)} onClose={closeAttestation} title={attestationDecision === 'approved' ? 'Approve report' : 'Reject report'} width="620px" footer={<><Button variant="outline" onClick={closeAttestation} disabled={Boolean(working)}>Cancel</Button><Button variant={attestationDecision === 'rejected' ? 'danger' : 'primary'} onClick={() => void handleAttest()} disabled={Boolean(working) || attestationComments.trim().length < 3}>{working ? 'Saving...' : 'Record attestation'}</Button></>}>
-            <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <Modal accessibleDialog isOpen={Boolean(attestationDecision)} onClose={closeAttestation} title={attestationDecision === 'approved' ? 'Approve report' : 'Reject report'} width="620px" footer={<><Button variant="outline" onClick={closeAttestation} disabled={Boolean(working)}>Cancel</Button><Button variant={attestationDecision === 'rejected' ? 'danger' : 'primary'} onClick={() => void handleAttest()} disabled={!canApproveReports || Boolean(working) || attestationComments.trim().length < 3} title={!canApproveReports ? 'Requires Reports.approve permission.' : undefined}>{working ? 'Saving...' : 'Record attestation'}</Button></>}>
+            <fieldset disabled={!canApproveReports || Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
               <p style={{ margin: 0, color: theme.colors.text.secondary }}>Record the authorised reviewer rationale. The server enforces independent approval.</p>
               <label>Attestation comments<textarea rows={5} value={attestationComments} onChange={(event) => setAttestationComments(event.target.value)} /></label>
               {attestationError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{attestationError}</div> : null}
             </fieldset>
           </Modal>
-          <Modal accessibleDialog isOpen={publishOpen} onClose={closePublish} title="Publish approved report" width="620px" footer={<><Button variant="outline" onClick={closePublish} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void handleDistribute()} disabled={Boolean(working) || !publishRecipient.trim()}>{working ? 'Publishing...' : 'Publish to portal'}</Button></>}>
-            <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <Modal accessibleDialog isOpen={publishOpen} onClose={closePublish} title="Publish approved report" width="620px" footer={<><Button variant="outline" onClick={closePublish} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void handleDistribute()} disabled={!canExportReports || Boolean(working) || !publishRecipient.trim()} title={!canExportReports ? 'Requires Reports.export permission.' : undefined}>{working ? 'Publishing...' : 'Publish to portal'}</Button></>}>
+            <fieldset disabled={!canExportReports || Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
               <p style={{ margin: 0, color: theme.colors.text.secondary }}>Publication is limited to the internal portal. No email, secure link, or external delivery is performed.</p>
               <label>Committee or recipient group<input value={publishRecipient} onChange={(event) => setPublishRecipient(event.target.value)} /></label>
               {publishError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{publishError}</div> : null}

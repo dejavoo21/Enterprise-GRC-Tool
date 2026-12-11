@@ -14,6 +14,20 @@ test('reporting center uses explicit action permissions', () => {
   assert.match(routes, /requirePermission\('Reports', 'approve'\)/);
 });
 
+test('reporting center UI consumes the exact action permissions', () => {
+  const page = read('../frontend/src/pages/Reports.tsx');
+  assert.match(page, /hasPermission\('Reports', 'configure'\)/);
+  assert.match(page, /hasPermission\('Reports', 'export'\)/);
+  assert.match(page, /hasPermission\('Reports', 'approve'\)/);
+  assert.match(page, /if \(!canConfigureReports\) \{ setError/);
+  assert.match(page, /if \(!canExportReports\) \{ setGenerationError/);
+  assert.match(page, /if \(!canExportReports\) \{ setPublishError/);
+  assert.match(page, /if \(!canApproveReports\) \{ setAttestationError/);
+  assert.match(page, /disabled=\{!canConfigureReports/);
+  assert.match(page, /disabled=\{!canExportReports/);
+  assert.match(page, /disabled=\{!canApproveReports/);
+});
+
 test('approval is independent and only approved reports can be distributed', () => {
   const service = read('src/services/reportingCenterService.ts');
   assert.match(service, /report\.generatedByUserId === input\.approverUserId/);
@@ -71,7 +85,7 @@ test('reporting mutation dialogs lock reviewed payloads while saving', () => {
   assert.equal((page.match(/if \(mutationLock\.current\) return;/g) || []).length, 8);
   assert.equal((page.match(/mutationLock\.current = true;/g) || []).length, 5);
   assert.equal((page.match(/mutationLock\.current = false;/g) || []).length, 6);
-  assert.equal((page.match(/<fieldset disabled=\{Boolean\(working\)\} aria-busy=\{Boolean\(working\)\}/g) || []).length, 4);
+  assert.equal((page.match(/<fieldset disabled=\{!can(?:Configure|Export|Approve)Reports \|\| Boolean\(working\)\} aria-busy=\{Boolean\(working\)\}/g) || []).length, 4);
 });
 
 test('reporting center rejects stale workspace reads and mutation completions', () => {
