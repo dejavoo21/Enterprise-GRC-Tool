@@ -1770,6 +1770,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const [aiGovernanceState, setAiGovernanceState] = useState<AiGovernanceState | null>(null);
   const [esgState, setEsgState] = useState<EsgState | null>(null);
   const [privacyState, setPrivacyState] = useState<PrivacyState | null>(null);
+  const [unavailableDataSources, setUnavailableDataSources] = useState<string[]>([]);
   const [selectedFramework, setSelectedFramework] = useState('ALL');
   const [scoringMode, setScoringMode] = useState<'inherent' | 'residual' | 'target' | 'appetite'>('residual');
   const [previousSnapshot, setPreviousSnapshot] = useState<Snapshot | null>(null);
@@ -1844,6 +1845,30 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           esgResult,
           privacyResult,
         ] = results;
+
+        const sourceLabels = [
+          'Controls',
+          'Risks',
+          'Suppliers',
+          'Supplier assessments',
+          'Evidence',
+          'Governance documents',
+          'Review tasks',
+          'Issues',
+          'Training',
+          'Audit readiness',
+          'Data protection',
+          'Regulatory compliance',
+          'Risk intelligence',
+          'Reporting Center',
+          'Business Continuity',
+          'AI Governance',
+          'ESG Management',
+          'Privacy Governance',
+        ];
+        setUnavailableDataSources(results.flatMap((result, index) => (
+          result.status === 'rejected' ? [sourceLabels[index]] : []
+        )));
 
         setData({
           controls: controlsResult.status === 'fulfilled' ? controlsResult.value.data || [] : [],
@@ -2645,6 +2670,23 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         onFrameworkChange={setSelectedFramework}
         onExport={() => navigateTo('reports')}
       />
+
+      {unavailableDataSources.length > 0 ? (
+        <div
+          role="alert"
+          style={{
+            padding: `${theme.spacing[3]} ${theme.spacing[4]}`,
+            border: `1px solid ${theme.colors.semantic.warning}`,
+            borderRadius: theme.borderRadius.md,
+            background: theme.colors.semantic.warningLight,
+            color: theme.colors.text.main,
+            fontSize: theme.typography.sizes.sm,
+          }}
+        >
+          <strong>Some Executive data is unavailable.</strong>{' '}
+          Metrics that depend on {unavailableDataSources.join(', ')} may be incomplete or shown as not assessed.
+        </div>
+      ) : null}
 
       {isExecutiveDashboard ? (
         <div

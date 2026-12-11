@@ -243,3 +243,14 @@ test('unavailable training intake remains distinct from recorded zero workload',
   assert.match(dashboard, /label: 'Overdue training'[^\r\n]*trainingSummary \? effectiveTrainingSummary\.overdueAssignments : 'Not assessed'/);
   assert.match(dashboard, /trainingSummary \? trainingSummary\.activeCampaigns \|\| 0 : 'Not assessed'/);
 });
+
+test('partial executive source failures are disclosed instead of silently collapsed', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const \[unavailableDataSources, setUnavailableDataSources\] = useState<string\[\]>\(\[\]\)/);
+  assert.match(dashboard, /setUnavailableDataSources\(results\.flatMap/);
+  assert.match(dashboard, /result\.status === 'rejected' \? \[sourceLabels\[index\]\] : \[\]/);
+  assert.match(dashboard, /role="alert"/);
+  assert.match(dashboard, /Some Executive data is unavailable\./);
+  assert.match(dashboard, /may be incomplete or shown as not assessed\./);
+});
