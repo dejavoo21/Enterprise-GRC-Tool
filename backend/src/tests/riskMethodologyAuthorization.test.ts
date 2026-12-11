@@ -40,7 +40,7 @@ test('methodology mode changes require active policy, release gate and explicit 
   assert.match(routes, /RISK_METHODOLOGY_ACTIVATION_ENABLED !== 'true'/);
   assert.match(routes, /repo\.setWorkspaceMode\(getWorkspaceId\(req\), req\.authUser!\.userId, mode, rationale\)/);
   assert.match(page, /body: JSON\.stringify\(\{ mode: requestedMode, confirmModeChange: true, rationale \}\)/);
-  assert.match(page, /if \(!modeTarget \|\| !modeConfirmed \|\| rationale\.length < 10 \|\| rationale\.length > 2000 \|\| submitLock\.current\) return/);
+  assert.match(page, /if \(!modeTarget \|\| !modeConfirmed \|\| rationale\.length < 10 \|\| rationale\.length > 2000 \|\| submitLock\.current \|\| !canActivate\) return/);
   assert.match(page, /Existing methodology pins, scores and activation history will remain recorded/);
   assert.match(page, /value=\{modeRationale\}/);
 });
@@ -54,7 +54,7 @@ test('methodology router keeps authentication and workspace scope without method
 test('methodology save and preview serialize captured configuration', () => {
   const page = read('../frontend/src/pages/RiskMethodology.tsx');
   assert.match(page, /const submitLock = useRef\(false\)/);
-  assert.match(page, /if \(!config \|\| submitLock\.current\) return/);
+  assert.match(page, /if \(!config \|\| submitLock\.current \|\| \(save && !canSave\)\) return/);
   assert.match(page, /submitLock\.current = true/);
   assert.match(page, /const capturedConfig = structuredClone\(config\)/);
   assert.match(page, /const selectedId = selected\?\.id/);
@@ -79,7 +79,7 @@ test('methodology template and operation cleanup reject stale workspace outcomes
 test('methodology activation uses the governed endpoint and reviewed confirmation', () => {
   const page = read('../frontend/src/pages/RiskMethodology.tsx');
   assert.match(page, /const \[activationTarget, setActivationTarget\] = useState<Version \| null>\(null\)/);
-  assert.match(page, /if \(!activationTarget \|\| !activationConfirmed \|\| rationale\.length < 10 \|\| rationale\.length > 2000 \|\| submitLock\.current\) return/);
+  assert.match(page, /if \(!activationTarget \|\| !activationConfirmed \|\| rationale\.length < 10 \|\| rationale\.length > 2000 \|\| submitLock\.current \|\| !canActivate\) return/);
   assert.match(page, /confirmPreserveExisting: true/);
   assert.match(page, /confirmPreserveExisting: true, rationale/);
   assert.match(page, /\/activate`/);
@@ -88,6 +88,8 @@ test('methodology activation uses the governed endpoint and reviewed confirmatio
   assert.match(page, /hasPermission\('Risks', 'edit'\)/);
   assert.match(page, /hasPermission\('Risks', 'approve'\)/);
   assert.match(page, /const canSave = selected \? canEdit : canCreate/);
+  assert.equal((page.match(/disabled=\{busy \|\| !canActivate/g) || []).length, 2);
+  assert.equal((page.match(/Requires methodology administration and Risks\.approve permission/g) || []).length, 2);
   assert.match(page, /Existing risks will not be recalculated or silently moved to this version/);
   assert.match(page, /value=\{activationRationale\}/);
   assert.match(page, /Retained in methodology audit history/);

@@ -103,7 +103,7 @@ export function RiskMethodology() {
     }
   };
   const submit = async (save: boolean) => {
-    if (!config || submitLock.current) return;
+    if (!config || submitLock.current || (save && !canSave)) return;
     submitLock.current = true;
     const operation = ++operationSequence.current;
     const generation = workspaceGeneration.current;
@@ -137,7 +137,7 @@ export function RiskMethodology() {
   };
   const activate = async () => {
     const rationale = activationRationale.trim();
-    if (!activationTarget || !activationConfirmed || rationale.length < 10 || rationale.length > 2000 || submitLock.current) return;
+    if (!activationTarget || !activationConfirmed || rationale.length < 10 || rationale.length > 2000 || submitLock.current || !canActivate) return;
     submitLock.current = true;
     const operation = ++operationSequence.current;
     const generation = workspaceGeneration.current;
@@ -180,7 +180,7 @@ export function RiskMethodology() {
   };
   const changeMode = async () => {
     const rationale = modeRationale.trim();
-    if (!modeTarget || !modeConfirmed || rationale.length < 10 || rationale.length > 2000 || submitLock.current) return;
+    if (!modeTarget || !modeConfirmed || rationale.length < 10 || rationale.length > 2000 || submitLock.current || !canActivate) return;
     submitLock.current = true;
     const operation = ++operationSequence.current;
     const generation = workspaceGeneration.current;
@@ -262,10 +262,10 @@ export function RiskMethodology() {
       {cells.length > 0 && <section><h2>Configuration preview (not risk counts)</h2><div className="methodologyMatrix" style={{ gridTemplateColumns: `repeat(${config.impactLevels.length}, minmax(0, 1fr))` }}>{cells.flat().map(cell => <div key={`${cell.likelihood}-${cell.impact}`} style={{ borderColor: cell.colour }} aria-label={`Likelihood ${cell.likelihood}, impact ${cell.impact}, score ${cell.score}, ${cell.rating}`}><strong>{cell.score}</strong><span>{cell.rating}</span><small>L{cell.likelihood} / I{cell.impact}</small></div>)}</div></section>}
       {weightedProfile && <section aria-label="Weighted scoring preview"><h2>Weighted calculation preview</h2>{weightedProfile.residual.breakdown.map(item => <p key={item.key}>{item.label}: {item.score} × {item.weight}% = {item.contribution.toFixed(2)}</p>)}<strong>Weighted score: {weightedProfile.residual.score.toFixed(2)} · {weightedProfile.residual.rating}</strong></section>}
     </>}
-    <Modal accessibleDialog isOpen={Boolean(activationTarget)} onClose={closeActivation} title={activationTarget ? `Activate methodology v${activationTarget.version}` : 'Activate methodology'} footer={<><Button variant="outline" disabled={busy} onClick={closeActivation}>Cancel</Button><Button disabled={busy || !activationConfirmed || activationRationale.trim().length < 10 || activationRationale.trim().length > 2000} onClick={() => void activate()}>{busy ? 'Activating...' : 'Activate reviewed version'}</Button></>}>
+    <Modal accessibleDialog isOpen={Boolean(activationTarget)} onClose={closeActivation} title={activationTarget ? `Activate methodology v${activationTarget.version}` : 'Activate methodology'} footer={<><Button variant="outline" disabled={busy} onClick={closeActivation}>Cancel</Button><Button disabled={busy || !canActivate || !activationConfirmed || activationRationale.trim().length < 10 || activationRationale.trim().length > 2000} title={!canActivate ? 'Requires methodology administration and Risks.approve permission' : undefined} onClick={() => void activate()}>{busy ? 'Activating...' : 'Activate reviewed version'}</Button></>}>
       {activationTarget && <fieldset disabled={busy} aria-busy={busy} className="methodologyActivation"><p><strong>{activationTarget.config.name}</strong> will become the active methodology for newly created risks. Any currently active version will be retired.</p><p>Existing risks will not be recalculated or silently moved to this version. Their scores and methodology pins remain historical records.</p><label className="methodologyRationale">Decision rationale<textarea rows={4} minLength={10} maxLength={2000} required value={activationRationale} onChange={event => setActivationRationale(event.target.value)} /><small>10-2000 characters. Retained in methodology audit history.</small></label><label><input type="checkbox" checked={activationConfirmed} onChange={event => setActivationConfirmed(event.target.checked)} />I confirm this controlled activation and understand that existing risks retain their current methodology and scores.</label><p role="note">The server will reject activation unless the release gate, database pinning safeguards, workspace scope and approval permission are all valid.</p></fieldset>}
     </Modal>
-    <Modal accessibleDialog isOpen={Boolean(modeTarget)} onClose={closeModeChange} title={modeTarget === 'enforced' ? 'Enable enforced methodology mode' : 'Enable legacy compatibility mode'} footer={<><Button variant="outline" disabled={busy} onClick={closeModeChange}>Cancel</Button><Button disabled={busy || !modeConfirmed || modeRationale.trim().length < 10 || modeRationale.trim().length > 2000} onClick={() => void changeMode()}>{busy ? 'Changing mode...' : 'Confirm mode change'}</Button></>}>
+    <Modal accessibleDialog isOpen={Boolean(modeTarget)} onClose={closeModeChange} title={modeTarget === 'enforced' ? 'Enable enforced methodology mode' : 'Enable legacy compatibility mode'} footer={<><Button variant="outline" disabled={busy} onClick={closeModeChange}>Cancel</Button><Button disabled={busy || !canActivate || !modeConfirmed || modeRationale.trim().length < 10 || modeRationale.trim().length > 2000} title={!canActivate ? 'Requires methodology administration and Risks.approve permission' : undefined} onClick={() => void changeMode()}>{busy ? 'Changing mode...' : 'Confirm mode change'}</Button></>}>
       {modeTarget && <fieldset disabled={busy} aria-busy={busy} className="methodologyActivation"><p>{modeTarget === 'enforced' ? 'New risks will require the currently active methodology and will be pinned to its version.' : 'New risks may use legacy compatibility behavior. Existing methodology pins, scores and activation history will remain recorded.'}</p><label className="methodologyRationale">Decision rationale<textarea rows={4} minLength={10} maxLength={2000} required value={modeRationale} onChange={event => setModeRationale(event.target.value)} /><small>10-2000 characters. Retained in methodology audit history.</small></label><label><input type="checkbox" checked={modeConfirmed} onChange={event => setModeConfirmed(event.target.checked)} />I confirm this governed methodology mode change and understand its effect on newly created risks.</label><p role="note">This action requires Risks approval permission. Enforced mode also requires an active methodology and the controlled release gate.</p></fieldset>}
     </Modal>
   </section>;
