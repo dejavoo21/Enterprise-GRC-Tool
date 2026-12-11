@@ -533,3 +533,10 @@ test('executive intelligence panels distinguish rejected module data from empty 
     assert.match(dashboard, new RegExp(`\\{${guard}[\\s\\S]*?\\? '${message.replace('.', '\\.')}'`));
   }
 });
+
+test('executive training and resilience panels disclose rejected source data', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /\{trainingUnavailable \? <div role="status"[^>]*>Training data is unavailable for assessment\.<\/div> : null\}/);
+  assert.match(dashboard, /\{businessContinuityUnavailable \? <div role="status"[^>]*>Business Continuity data is unavailable for assessment\.<\/div> : null\}/);
+});

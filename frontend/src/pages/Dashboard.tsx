@@ -2944,6 +2944,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </ChartPanel>
         <ChartPanel title="Training Compliance" subtitle="Completion" summary={<Button variant="secondary" onClick={() => navigateTo('training-workspace')}>View All</Button>} priority="supporting" compact>
           <div style={{ display: 'flex', minHeight: 92, height: '100%', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+            {trainingUnavailable ? <div role="status" style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.xs }}>Training data is unavailable for assessment.</div> : null}
             <div style={{ display: 'grid', gridTemplateColumns: '148px minmax(0, 1fr)', gap: theme.spacing[2], alignItems: 'center', flex: 1, paddingBottom: 6 }}>
               <MetricRing value={effectiveTrainingSummary.overallCompletionRate} label="Completion" tone={effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate)} />
               <div style={{ display: 'grid', gap: theme.spacing[1], alignContent: 'center' }}>
@@ -3199,6 +3200,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </SectionContainer>
         <SectionContainer title="Resilience & Recovery" subtitle="Compact BCM and operational resilience posture for continuity oversight.">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
+            {businessContinuityUnavailable ? <div role="status" style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm }}>Business Continuity data is unavailable for assessment.</div> : null}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Recovery readiness</span>
               <strong>{businessContinuityState?.summary.recoveryReadiness === null || !businessContinuityState ? 'Not assessed' : `${businessContinuityState.summary.recoveryReadiness}%`}</strong>
