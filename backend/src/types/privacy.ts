@@ -414,6 +414,23 @@ export interface PrivacyAuditRecord {
   updatedAt: string;
 }
 
+export interface PrivacyAuditLifecycleEvent {
+  id: string;
+  workspaceId: string;
+  auditId: string;
+  action: 'start' | 'complete';
+  fromStatus: PrivacyAuditRecord['status'];
+  toStatus: PrivacyAuditRecord['status'];
+  priorFindingsCount: number;
+  findingsCount: number;
+  priorRecommendationsCount: number;
+  recommendationsCount: number;
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface PrivacyReportRecord {
   id: string;
   workspaceId: string;

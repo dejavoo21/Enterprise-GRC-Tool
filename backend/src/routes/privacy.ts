@@ -13,6 +13,8 @@ import {
   createDpiaRecord,
   createDsarRecord,
   createPrivacyAuditRecord,
+  transitionPrivacyAuditRecord,
+  listPrivacyAuditLifecycleEvents,
   createPrivacyBreachRecord,
   listPrivacyBreachLifecycleEvents,
   createPrivacyReportRecord,
@@ -699,6 +701,20 @@ router.post('/audits', requirePermission('Audits', 'create'), async (req, res) =
     const validation = error instanceof PrivacyAuditValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_AUDIT_CREATE_FAILED', message: validation ? error.message : 'Failed to create privacy audit' } });
   }
+});
+
+router.get('/audits/:id/history', requirePermission('Audits', 'view'), async (req, res) => {
+  try { res.json({ data: await listPrivacyAuditLifecycleEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) { const message = error instanceof Error ? error.message : 'Failed to load privacy audit history'; const unavailable = message === 'Privacy audit is unavailable in this workspace.'; res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_AUDIT_NOT_FOUND' : 'PRIVACY_AUDIT_HISTORY_FAILED', message: unavailable ? message : 'Failed to load privacy audit history' } }); }
+});
+
+router.post('/audits/:id/transition', requirePermission('Audits', 'edit'), async (req, res) => {
+  try {
+    if (req.body?.action !== 'start' && req.body?.action !== 'complete') return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Privacy audit action must be start or complete.' } });
+    const record = await transitionPrivacyAuditRecord(getWorkspaceId(req), req.params.id, req.body.action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, { action: req.body.action === 'complete' ? 'Privacy audit completed' : 'Privacy audit started', category: 'issue', targetType: 'privacy_audit', targetId: record.id, targetName: record.auditName, newValue: record, outcome: 'success', severity: record.findingsCount > 0 ? 'high' : 'medium', notes: 'Reviewed privacy audit lifecycle and outcome counts recorded; completion does not imply independent assurance.' }));
+    res.json({ data: record, error: null });
+  } catch (error) { const message = error instanceof Error ? error.message : 'Failed to transition privacy audit'; const unavailable = message === 'Privacy audit is unavailable in this workspace.'; const validation = error instanceof PrivacyAuditValidationError; res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_AUDIT_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_AUDIT_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to transition privacy audit' } }); }
 });
 
 router.post('/reports/:reportType', requirePermission('Reports', 'export'), async (req, res) => {

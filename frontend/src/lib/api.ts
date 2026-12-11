@@ -589,6 +589,7 @@ import type {
   DsarLifecycleEvent,
   DsarRecord,
   PrivacyAuditRecord,
+  PrivacyAuditLifecycleEvent,
   PrivacyBreachRecord,
   PrivacyBreachLifecycleEvent,
   PrivacyReportRecord,
@@ -1629,6 +1630,16 @@ export async function createPrivacyAuditEntry(payload: Partial<PrivacyAuditRecor
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function transitionPrivacyAuditEntry(id: string, action: 'start' | 'complete', payload: { findingsCount: number; recommendationsCount: number; rationale: string; evidence: string[] }): Promise<PrivacyAuditRecord> {
+  const result = await apiCall<{ data: PrivacyAuditRecord; error: null }>(`${API_BASE}/privacy/audits/${encodeURIComponent(id)}/transition`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) });
+  return result.data;
+}
+
+export async function fetchPrivacyAuditHistory(id: string): Promise<PrivacyAuditLifecycleEvent[]> {
+  const result = await apiCall<{ data: PrivacyAuditLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/audits/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

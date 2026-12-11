@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { normalizePrivacyAuditIntake, PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
+import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
 
 const validInput = {
   auditName: '  Annual privacy programme review  ',
@@ -45,4 +45,24 @@ test('privacy audit persistence revalidates intake before database work', () => 
   assert.match(create, /normalizePrivacyAuditIntake\(input\)/);
   assert.doesNotMatch(create, /input\.auditName|input\.findingsCount|new Date/);
   assert.match(routes, /error instanceof PrivacyAuditValidationError/);
+});
+
+test('privacy audit lifecycle is forward only and completion is evidence backed', () => {
+  const planned = { ...validInput, id: 'audit-1', workspaceId: 'workspace-a', createdAt: '', updatedAt: '' };
+  const started = normalizePrivacyAuditDecision(planned, 'start', { findingsCount: 1, recommendationsCount: 2, rationale: 'Audit fieldwork has formally started.', evidence: [] });
+  assert.equal(started.nextStatus, 'in_progress');
+  const current = { ...planned, status: 'in_progress' as const, findingsCount: 1, recommendationsCount: 2 };
+  assert.equal(normalizePrivacyAuditDecision(current, 'complete', { findingsCount: 3, recommendationsCount: 4, rationale: 'Reviewed audit work is complete.', evidence: ['report-1'] }).nextStatus, 'complete');
+  assert.throws(() => normalizePrivacyAuditDecision(planned, 'complete', { findingsCount: 0, recommendationsCount: 0, rationale: 'Reviewed audit work is complete.', evidence: ['report-1'] }), /cannot complete from planned/);
+  assert.throws(() => normalizePrivacyAuditDecision(current, 'complete', { findingsCount: 0, recommendationsCount: 0, rationale: 'Reviewed audit work is complete.', evidence: [] }), /between 1 and 20/);
+});
+
+test('privacy audit transition persistence is workspace locked and permission gated', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const routes = readFileSync('src/routes/privacy.ts', 'utf8');
+  assert.match(repository, /privacy_audits WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(repository, /privacy_audit_lifecycle_events/);
+  assert.match(routes, /audits\/:id\/transition', requirePermission\('Audits', 'edit'\)/);
+  assert.match(routes, /audits\/:id\/history', requirePermission\('Audits', 'view'\)/);
+  assert.match(routes, /does not imply independent assurance/);
 });

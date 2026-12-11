@@ -40,6 +40,8 @@ import {
   createDataLineageEntry,
   createDataQualityEntry,
   createPrivacyAuditEntry,
+  transitionPrivacyAuditEntry,
+  fetchPrivacyAuditHistory,
   createPrivacyRiskEntry,
   createDataDiscoveryEntry,
   decideDpiaEntry,
@@ -69,6 +71,7 @@ import type {
   DataLineageRecord,
   DataQualityRecord,
   PrivacyAuditRecord,
+  PrivacyAuditLifecycleEvent,
   PrivacyRiskRecord,
   DataDiscoveryRecord,
   DataInventoryRecord,
@@ -165,6 +168,7 @@ export function PrivacyDataGovernance() {
   const breachHistoryRequestSequence = useRef(0);
   const processorHistoryRequestSequence = useRef(0);
   const retentionHistoryRequestSequence = useRef(0);
+  const auditHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -219,6 +223,16 @@ export function PrivacyDataGovernance() {
   const [retentionHistory, setRetentionHistory] = useState<PrivacyRetentionDecisionEvent[]>([]);
   const [retentionHistoryLoading, setRetentionHistoryLoading] = useState(false);
   const [retentionHistoryError, setRetentionHistoryError] = useState<string | null>(null);
+  const [auditTransition, setAuditTransition] = useState<{ record: PrivacyAuditRecord; action: 'start' | 'complete' } | null>(null);
+  const [auditFindingsCount, setAuditFindingsCount] = useState(0);
+  const [auditRecommendationsCount, setAuditRecommendationsCount] = useState(0);
+  const [auditRationale, setAuditRationale] = useState('');
+  const [auditEvidence, setAuditEvidence] = useState('');
+  const [auditAcknowledged, setAuditAcknowledged] = useState(false);
+  const [historyAudit, setHistoryAudit] = useState<PrivacyAuditRecord | null>(null);
+  const [auditHistory, setAuditHistory] = useState<PrivacyAuditLifecycleEvent[]>([]);
+  const [auditHistoryLoading, setAuditHistoryLoading] = useState(false);
+  const [auditHistoryError, setAuditHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -261,6 +275,7 @@ export function PrivacyDataGovernance() {
     breachHistoryRequestSequence.current++;
     processorHistoryRequestSequence.current++;
     retentionHistoryRequestSequence.current++;
+    auditHistoryRequestSequence.current++;
     selectedInventoryIdRef.current = null;
     setIsDpiaModalOpen(false);
     setRegisterEntry(null);
@@ -305,6 +320,7 @@ export function PrivacyDataGovernance() {
     setRetentionHistory([]);
     setRetentionHistoryLoading(false);
     setRetentionHistoryError(null);
+    setAuditTransition(null); setAuditRationale(''); setAuditEvidence(''); setAuditAcknowledged(false); setHistoryAudit(null); setAuditHistory([]); setAuditHistoryLoading(false); setAuditHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -727,6 +743,24 @@ export function PrivacyDataGovernance() {
     await createPrivacyAuditEntry(draft);
     await loadState();
   };
+
+  const openAuditTransition = (record: PrivacyAuditRecord) => {
+    if (working || actionLock.current || record.status === 'complete') return;
+    setError(null); setAuditTransition({ record, action: record.status === 'planned' ? 'start' : 'complete' }); setAuditFindingsCount(record.findingsCount); setAuditRecommendationsCount(record.recommendationsCount); setAuditRationale(''); setAuditEvidence(''); setAuditAcknowledged(false);
+  };
+  const closeAuditTransition = () => { if (!working && !actionLock.current) { setAuditTransition(null); setAuditRationale(''); setAuditEvidence(''); setAuditAcknowledged(false); } };
+  const confirmAuditTransition = async () => {
+    if (!auditTransition) return;
+    await handleAction(`privacy-audit-${auditTransition.record.id}-${auditTransition.action}`, () => transitionPrivacyAuditEntry(auditTransition.record.id, auditTransition.action, { findingsCount: auditFindingsCount, recommendationsCount: auditRecommendationsCount, rationale: auditRationale.trim(), evidence: auditEvidence.split(',').map((item) => item.trim()).filter(Boolean) }), () => { setAuditTransition(null); setAuditRationale(''); setAuditEvidence(''); setAuditAcknowledged(false); });
+  };
+  const openAuditHistory = async (record: PrivacyAuditRecord) => {
+    const sequence = ++auditHistoryRequestSequence.current; const workspaceId = currentWorkspace.id;
+    setHistoryAudit(record); setAuditHistory([]); setAuditHistoryError(null); setAuditHistoryLoading(true);
+    try { const history = await fetchPrivacyAuditHistory(record.id); if (sequence === auditHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setAuditHistory(history); }
+    catch (requestError) { if (sequence === auditHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setAuditHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load privacy audit history.'); }
+    finally { if (sequence === auditHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setAuditHistoryLoading(false); }
+  };
+  const closeAuditHistory = () => { auditHistoryRequestSequence.current++; setHistoryAudit(null); setAuditHistory([]); setAuditHistoryLoading(false); setAuditHistoryError(null); };
 
   const addRisk = async (draft: Partial<PrivacyRiskRecord>) => {
     await createPrivacyRiskEntry(draft);
@@ -1286,6 +1320,8 @@ export function PrivacyDataGovernance() {
                       </div>
                       <Badge variant={statusVariant(item.status)} size="sm">{item.findingsCount} findings</Badge>
                     </div>
+                    <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.status.replace('_', ' ')} · {item.recommendationsCount} recommendations · Owner: {item.owner}</div>
+                    <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openAuditHistory(item)} disabled={Boolean(working)}>View History</Button>{item.status !== 'complete' ? <Button variant="outline" onClick={() => openAuditTransition(item)} disabled={Boolean(working)}>{item.status === 'planned' ? 'Start Audit' : 'Complete Audit'}</Button> : null}</div>
                   </Card></div>
                 ))}
                 {stateData.reports.map((item) => (
@@ -1404,6 +1440,10 @@ export function PrivacyDataGovernance() {
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={consentWithdrawalAcknowledged} onChange={(event) => setConsentWithdrawalAcknowledged(event.target.checked)} /> <span>I confirm the withdrawal reflects a reviewed consent instruction.</span></label>
         </fieldset>
       </Modal>
+      <Modal accessibleDialog isOpen={Boolean(auditTransition)} onClose={closeAuditTransition} title={auditTransition?.action === 'complete' ? 'Complete privacy audit' : 'Start privacy audit'} width="680px" footer={<><Button variant="secondary" onClick={closeAuditTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmAuditTransition()} disabled={Boolean(working) || !auditAcknowledged || auditRationale.trim().length < 10 || auditFindingsCount < 0 || auditRecommendationsCount < 0 || (auditTransition?.action === 'complete' && !auditEvidence.trim())}>{working ? 'Saving...' : 'Confirm Audit Decision'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record the reviewed audit decision for <strong>{auditTransition?.record.auditName}</strong>. Completion records outcome counts and evidence references; it does not constitute an independent assurance opinion.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: theme.spacing[3] }}><label style={{ display: 'grid', gap: theme.spacing[1] }}>Findings count<input type="number" min="0" max="100000" step="1" value={auditFindingsCount} onChange={(event) => setAuditFindingsCount(Number(event.target.value))} /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Recommendations count<input type="number" min="0" max="100000" step="1" value={auditRecommendationsCount} onChange={(event) => setAuditRecommendationsCount(Number(event.target.value))} /></label></div><label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={2000} value={auditRationale} onChange={(event) => setAuditRationale(event.target.value)} required /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={auditEvidence} onChange={(event) => setAuditEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only. Evidence is required to complete the audit.</span></label><label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={auditAcknowledged} onChange={(event) => setAuditAcknowledged(event.target.checked)} /> <span>I confirm the lifecycle and outcome counts reflect the reviewed audit record.</span></label></fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyAudit)} onClose={closeAuditHistory} title="Privacy audit history" width="720px" footer={<Button variant="secondary" onClick={closeAuditHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed lifecycle events for <strong>{historyAudit?.auditName}</strong>.</p>{auditHistoryLoading ? <div role="status">Loading audit history...</div> : null}{auditHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{auditHistoryError}</div> : null}{!auditHistoryLoading && !auditHistoryError && auditHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No lifecycle events are recorded. This may be a legacy audit created before governed history was enabled.</div> : null}{auditHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Findings: {event.priorFindingsCount} to {event.findingsCount} · Recommendations: {event.priorRecommendationsCount} to {event.recommendationsCount}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div></Modal>
       <PrivacyRegisterModal key={`${currentWorkspace.id}-${registerEntry || 'closed'}`} kind={registerEntry} onClose={() => setRegisterEntry(null)} onInventory={addInventory} onRopa={addRopa} onDsar={addDsar} onBreach={addBreach} onRetention={addRetention} onTransfer={addTransfer} onConsent={addConsent} onProcessor={addProcessor} onGovernance={addGovernance} onLineage={addLineage} onQuality={addQuality} onAudit={addAudit} onRisk={addRisk} onDiscovery={addDiscovery} />
     </div>
   );

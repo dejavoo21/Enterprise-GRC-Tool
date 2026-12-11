@@ -1,6 +1,15 @@
 import type { PrivacyAuditRecord } from '../types/privacy.js';
 
 export class PrivacyAuditValidationError extends Error {}
+export type PrivacyAuditAction = 'start' | 'complete';
+
+export interface PrivacyAuditDecision {
+  nextStatus: 'in_progress' | 'complete';
+  findingsCount: number;
+  recommendationsCount: number;
+  rationale: string;
+  evidence: string[];
+}
 
 type AuditIntake = Pick<
   PrivacyAuditRecord,
@@ -33,6 +42,33 @@ function isoTimestamp(value: unknown): string {
     throw new PrivacyAuditValidationError('A valid ISO audit due date or UTC timestamp is required.');
   }
   return date.toISOString();
+}
+
+function boundedCount(value: unknown, label: string): number {
+  const count = Number(value);
+  if (!Number.isInteger(count) || count < 0 || count > 100000) throw new PrivacyAuditValidationError(`${label} must be an integer between 0 and 100000.`);
+  return count;
+}
+
+function evidenceReferences(value: unknown, required: boolean): string[] {
+  if (!Array.isArray(value)) throw new PrivacyAuditValidationError('Evidence references must be an array.');
+  const normalized = value.map((item) => boundedText(item, 'Evidence reference', 1, 500));
+  if ((required && normalized.length === 0) || normalized.length > 20 || new Set(normalized).size !== normalized.length) {
+    throw new PrivacyAuditValidationError(`Evidence references must contain ${required ? 'between 1 and 20' : 'no more than 20'} unique values.`);
+  }
+  return normalized;
+}
+
+export function normalizePrivacyAuditDecision(current: PrivacyAuditRecord, action: PrivacyAuditAction, input: { findingsCount?: unknown; recommendationsCount?: unknown; rationale?: unknown; evidence?: unknown }): PrivacyAuditDecision {
+  if ((action === 'start' && current.status !== 'planned') || (action === 'complete' && current.status !== 'in_progress')) {
+    throw new PrivacyAuditValidationError(`Privacy audit cannot ${action} from ${current.status}.`);
+  }
+  const findingsCount = boundedCount(input.findingsCount, 'Findings count');
+  const recommendationsCount = boundedCount(input.recommendationsCount, 'Recommendations count');
+  return {
+    nextStatus: action === 'start' ? 'in_progress' : 'complete', findingsCount, recommendationsCount,
+    rationale: boundedText(input.rationale, 'Audit decision rationale', 10, 2000), evidence: evidenceReferences(input.evidence ?? [], action === 'complete'),
+  };
 }
 
 export function normalizePrivacyAuditIntake(input: Partial<PrivacyAuditRecord>): AuditIntake {

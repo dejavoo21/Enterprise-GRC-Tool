@@ -1,6 +1,6 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
-import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
+import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAuditValidationError, type PrivacyAuditAction } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
 import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
@@ -27,6 +27,7 @@ import type {
   DsarLifecycleEvent,
   DsarRecord,
   PrivacyAuditRecord,
+  PrivacyAuditLifecycleEvent,
   PrivacyBreachRecord,
   PrivacyBreachLifecycleEvent,
   PrivacyClassification,
@@ -434,6 +435,9 @@ function mapAudit(row: Row): PrivacyAuditRecord {
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
+}
+function mapPrivacyAuditLifecycleEvent(row: Row): PrivacyAuditLifecycleEvent {
+  return { id: String(row.id), workspaceId: String(row.workspace_id), auditId: String(row.audit_id), action: row.action as PrivacyAuditLifecycleEvent['action'], fromStatus: row.from_status as PrivacyAuditRecord['status'], toStatus: row.to_status as PrivacyAuditRecord['status'], priorFindingsCount: num(row.prior_findings_count), findingsCount: num(row.findings_count), priorRecommendationsCount: num(row.prior_recommendations_count), recommendationsCount: num(row.recommendations_count), actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at) };
 }
 function mapReport(row: Row): PrivacyReportRecord {
   return {
@@ -1048,6 +1052,29 @@ export async function createPrivacyAuditRecord(workspaceId: string, input: Parti
     [generateId('paudit'), workspaceId, reviewed.auditName, reviewed.auditType, reviewed.status, reviewed.findingsCount, reviewed.recommendationsCount, reviewed.owner, reviewed.dueDate],
   );
   return mapAudit(result.rows[0] as Row);
+}
+export async function transitionPrivacyAuditRecord(workspaceId: string, id: string, action: PrivacyAuditAction, actorId: string, input: { findingsCount?: unknown; recommendationsCount?: unknown; rationale?: unknown; evidence?: unknown }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM privacy_audits WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Privacy audit is unavailable in this workspace.');
+    const current = mapAudit(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyAuditValidationError('A valid privacy audit actor is required.');
+    const reviewed = normalizePrivacyAuditDecision(current, action, input);
+    const result = await client.query(`UPDATE privacy_audits SET status=$3,findings_count=$4,recommendations_count=$5,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId, id, reviewed.nextStatus, reviewed.findingsCount, reviewed.recommendationsCount]);
+    await client.query(`INSERT INTO privacy_audit_lifecycle_events(id,workspace_id,audit_id,action,from_status,to_status,prior_findings_count,findings_count,prior_recommendations_count,recommendations_count,actor_id,rationale,evidence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)`, [generateId('privacy_audit_event'), workspaceId, id, action, current.status, reviewed.nextStatus, current.findingsCount, reviewed.findingsCount, current.recommendationsCount, reviewed.recommendationsCount, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)]);
+    await client.query('COMMIT');
+    return mapAudit(result.rows[0] as Row);
+  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+}
+
+export async function listPrivacyAuditLifecycleEvents(workspaceId: string, id: string): Promise<PrivacyAuditLifecycleEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_audits WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Privacy audit is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_audit_lifecycle_events WHERE workspace_id=$1 AND audit_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapPrivacyAuditLifecycleEvent(row as Row));
 }
 export async function createPrivacyReportRecord(workspaceId: string, input: Partial<PrivacyReportRecord>) {
   const reviewed = normalizePrivacyReportSnapshot(input);
