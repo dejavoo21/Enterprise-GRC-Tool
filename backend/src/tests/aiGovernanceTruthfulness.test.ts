@@ -71,6 +71,21 @@ test('AI Governance mutations retain explicit module permissions and workspace l
   assert.match(service, /assertWorkspaceLinks\(workspaceId/);
 });
 
+test('AI Governance actions consume their exact effective permissions', () => {
+  const page = read('../frontend/src/pages/AiGovernance.tsx');
+  const modal = read('../frontend/src/components/AiGovernanceEntryModal.tsx');
+  for (const permission of ['create', 'edit', 'approve', 'assign', 'configure', 'export']) {
+    assert.match(page, new RegExp(`hasPermission\\('AI', '${permission}'\\)`));
+  }
+  assert.match(page, /const permitted = action === 'submit' \? canEditAi : canApproveAi/);
+  assert.match(page, /action === 'approved' \|\| action === 'rejected' \? canApproveAi : canEditAi/);
+  assert.match(page, /if \(!canConfigureAi\) throw new Error/);
+  assert.match(page, /if \(!canExportAi\) throw new Error/);
+  assert.match(page, /if \(!permission\.allowed\) throw new Error\(permission\.message\)/);
+  assert.match(modal, /if \(!allowed\) return setError/);
+  assert.match(modal, /disabled=\{saving \|\| !allowed\}/);
+});
+
 test('AI lifecycle updates remain workspace scoped', () => {
   const repository = read('src/repositories/aiGovernanceRepo.ts');
   assert.match(repository, /type AiLifecycleTable = 'ai_risk_assessments' \| 'ai_controls' \| 'ai_incidents'/);
@@ -118,8 +133,8 @@ test('AI vendor and training actions use persisted manual entry without provider
   const page = read('../frontend/src/pages/AiGovernance.tsx');
   const modal = read('../frontend/src/components/AiGovernanceEntryModal.tsx');
   const api = read('../frontend/src/lib/api.ts');
-  assert.match(page, /setEntryKind\('vendor'\)/);
-  assert.match(page, /setEntryKind\('training'\)/);
+  assert.match(page, /openEntry\('vendor'\)/);
+  assert.match(page, /openEntry\('training'\)/);
   assert.match(page, /createAiVendorRecord\(payload as Partial<AiVendorRecord>\)/);
   assert.match(page, /createAiTrainingProgramRecord\(payload as Partial<AiTrainingProgramRecord>\)/);
   assert.match(modal, /does not create or verify a supplier record, contract, security review, or external integration/);
@@ -185,16 +200,17 @@ test('AI mutation workflows reject duplicate requests and lock reviewed values',
   assert.match(modal, /if \(submitLock\.current\) return/);
   assert.match(modal, /submitLock\.current = false/);
   const page = read('../frontend/src/pages/AiGovernance.tsx');
-  assert.match(modal, /<fieldset disabled=\{saving\} aria-busy=\{saving\}/);
+  assert.match(modal, /<fieldset disabled=\{saving \|\| !allowed\} aria-busy=\{saving\}/);
   assert.match(page, /const actionLock = useRef\(false\)/);
   assert.match(page, /if \(actionLock\.current\) return false;/);
   assert.match(page, /actionLock\.current = true/);
   assert.match(page, /actionLock\.current = false/);
   assert.match(page, /await loadState\(\);[\s\S]*return operation === actionSequence\.current && requestedWorkspaceId === currentWorkspaceIdRef\.current;[\s\S]*return false;/);
   assert.match(page, /const saved = await handleAction\(`create-\$\{kind\}`[\s\S]*if \(!saved\) throw new Error\('The AI governance record was not saved/);
+  assert.match(page, /if \(!canApproveAi\) \{ setError\('AI\.approve permission is required to reject a model\.'\); return; \}/);
   assert.match(page, /if \(working \|\| actionLock\.current \|\| !rejectedModel/);
   assert.match(page, /const rejected = await transitionModel[\s\S]*if \(!rejected\) return;/);
-  assert.match(page, /const openModelRejection = [\s\S]*if \(working \|\| actionLock\.current\) return;/);
+  assert.match(page, /const openModelRejection = [\s\S]*if \(working \|\| actionLock\.current \|\| !canApproveAi\)/);
   assert.match(page, /const closeModelRejection = [\s\S]*if \(working \|\| actionLock\.current\) return;/);
   assert.match(page, /onClose=\{closeModelRejection\}/);
   assert.match(page, /onClick=\{closeModelRejection\} disabled=\{Boolean\(working\)\}/);
@@ -227,7 +243,7 @@ test('AI Governance layouts reflow and report actions expose their operation loc
   assert.match(page, /repeat\(auto-fit, minmax\(min\(100%, 420px\), 1fr\)\)/);
   assert.match(page, /working === 'report-board-ai' \? 'Generating\.\.\.'/);
   assert.match(page, /working === 'report-ai-governance' \? 'Generating\.\.\.'/);
-  assert.match(page, /disabled=\{Boolean\(working\)\} onClick=\{\(\) => void handleAction\('report-model-risk'/);
+  assert.match(page, /disabled=\{Boolean\(working\) \|\| !canExportAi\}[\s\S]*handleAction\('report-model-risk'/);
 });
 
 test('AI governance progressively discloses compact operational sections', () => {

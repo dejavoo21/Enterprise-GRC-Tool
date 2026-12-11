@@ -17,6 +17,7 @@ import {
   SummaryMetricStrip,
 } from '../components';
 import { RelationshipExplorer } from '../components/RelationshipExplorer';
+import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
   createAiAssessmentRecord,
@@ -180,8 +181,15 @@ function formatDate(value?: string | null) {
 
 export function AiGovernance() {
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
+  const canCreateAi = hasPermission('AI', 'create');
+  const canEditAi = hasPermission('AI', 'edit');
+  const canApproveAi = hasPermission('AI', 'approve');
+  const canAssignAi = hasPermission('AI', 'assign');
+  const canConfigureAi = hasPermission('AI', 'configure');
+  const canExportAi = hasPermission('AI', 'export');
   const [state, setState] = useState<AiGovernanceState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -361,6 +369,8 @@ export function AiGovernance() {
   };
 
   const createEntry = async (kind: AiEntryKind, payload: Record<string, unknown>) => {
+    const permission = entryPermission(kind);
+    if (!permission.allowed) throw new Error(permission.message);
     const saved = await handleAction(`create-${kind}`, async () => {
       if (kind === 'system') await createAiInventoryRecord(payload as Partial<AiSystemRecord>);
       else if (kind === 'assessment') await createAiAssessmentRecord(payload as Partial<AiRiskAssessmentRecord>);
@@ -374,6 +384,8 @@ export function AiGovernance() {
   };
 
   const transitionModel = async (model: AiModelRecord, action: 'submit'|'approved'|'rejected') => {
+    const permitted = action === 'submit' ? canEditAi : canApproveAi;
+    if (!permitted) { setError(`AI.${action === 'submit' ? 'edit' : 'approve'} permission is required for this model action.`); return false; }
     return handleAction(`model-${model.id}-${action}`, async () => {
       if (action === 'submit') await submitAiModelRecord(model.id);
       else await decideAiModelRecord(model.id, action, action === 'rejected' ? rejectionReason.trim() : undefined);
@@ -381,6 +393,7 @@ export function AiGovernance() {
   };
 
   const rejectModel = async () => {
+    if (!canApproveAi) { setError('AI.approve permission is required to reject a model.'); return; }
     if (working || actionLock.current || !rejectedModel || rejectionReason.trim().length < 3) return;
     const rejected = await transitionModel(rejectedModel, 'rejected');
     if (!rejected) return;
@@ -389,7 +402,7 @@ export function AiGovernance() {
   };
 
   const openModelRejection = (model: AiModelRecord) => {
-    if (working || actionLock.current) return;
+    if (working || actionLock.current || !canApproveAi) { if (!canApproveAi) setError('AI.approve permission is required to reject a model.'); return; }
     setRejectedModel(model);
     setRejectionReason('');
   };
@@ -401,6 +414,8 @@ export function AiGovernance() {
   };
 
   const transitionSystem = async (system: AiSystemRecord, action: 'submit'|'approved'|'rejected') => {
+    const permitted = action === 'submit' ? canEditAi : canApproveAi;
+    if (!permitted) { setError(`AI.${action === 'submit' ? 'edit' : 'approve'} permission is required for this system action.`); return; }
     await handleAction(`system-${system.id}-${action}`, async () => {
       if (action === 'submit') await updateAiInventoryRecord(system.id, { lifecycleStatus: 'under_review' });
       else await decideAiInventoryRecord(system.id, action);
@@ -408,6 +423,8 @@ export function AiGovernance() {
   };
 
   const transitionAssessment = async (assessment: AiRiskAssessmentRecord, action: 'start'|'submit'|'approved'|'rejected'|'reassess') => {
+    const permitted = action === 'approved' || action === 'rejected' ? canApproveAi : canEditAi;
+    if (!permitted) { setError(`AI.${action === 'approved' || action === 'rejected' ? 'approve' : 'edit'} permission is required for this assessment action.`); return; }
     await handleAction(`assessment-${assessment.id}-${action}`, async () => {
       if (action === 'approved' || action === 'rejected') await decideAiAssessmentRecord(assessment.id, action);
       else await transitionAiAssessmentRecord(assessment.id, action === 'start' ? 'in_progress' : action === 'submit' ? 'under_review' : 'reassessment_required');
@@ -415,14 +432,17 @@ export function AiGovernance() {
   };
 
   const transitionControl = async (control: AiControlRecord, status: AiControlRecord['status']) => {
+    if (!canEditAi) { setError('AI.edit permission is required to transition AI controls.'); return; }
     await handleAction(`control-${control.id}-${status}`, async () => { await transitionAiControlRecord(control.id, status); });
   };
 
   const transitionIncident = async (incident: AiIncidentRecord, status: AiIncidentRecord['status']) => {
+    if (!canEditAi) { setError('AI.edit permission is required to transition AI incidents.'); return; }
     await handleAction(`incident-${incident.id}-${status}`, async () => { await transitionAiIncidentRecord(incident.id, status); });
   };
 
   const recordModelValidation = async (model: AiModelRecord, validationStatus: 'validated'|'conditional') => {
+    if (!canEditAi) { setError('AI.edit permission is required to record model validation.'); return; }
     await handleAction(`model-${model.id}-${validationStatus}`, async () => {
       await updateAiModelRecord(model.id, { validationStatus });
     });
@@ -445,7 +465,7 @@ export function AiGovernance() {
   };
 
   const openComplianceProgram = (program?: AiComplianceProgramRecord) => {
-    if (working || actionLock.current) return;
+    if (working || actionLock.current || !canConfigureAi) { if (!canConfigureAi) setError('AI.configure permission is required to review framework readiness.'); return; }
     setComplianceProgram(program || {
       id: '', workspaceId: currentWorkspace.id, frameworkCode: 'EU_AI_ACT', frameworkName: 'EU AI Act',
       score: 0, targetScore: 100, gapCount: 0, controlCoveragePercent: 0, evidenceCoveragePercent: 0,
@@ -454,8 +474,26 @@ export function AiGovernance() {
   };
 
   const saveComplianceProgram = async (payload: Partial<AiComplianceProgramRecord>) => {
+    if (!canConfigureAi) throw new Error('AI.configure permission is required to save framework readiness.');
     const saved = await handleAction(`compliance-${payload.frameworkCode}`, async () => { await updateAiComplianceProgramRecord(payload); });
     if (saved) setComplianceProgram(null);
+  };
+
+  const entryPermission = (kind: AiEntryKind) => {
+    if (kind === 'vendor' || kind === 'training') return { allowed: canAssignAi, message: 'AI.assign permission is required.' };
+    if (kind === 'control' || kind === 'incident') return { allowed: canEditAi, message: 'AI.edit permission is required.' };
+    return { allowed: canCreateAi, message: 'AI.create permission is required.' };
+  };
+
+  const openEntry = (kind: AiEntryKind) => {
+    const permission = entryPermission(kind);
+    if (!permission.allowed) { setError(permission.message); return; }
+    setEntryKind(kind);
+  };
+
+  const generateReport = async (reportType: Parameters<typeof generateAiGovernanceReport>[0]) => {
+    if (!canExportAi) throw new Error('AI.export permission is required to generate AI governance reports.');
+    await generateAiGovernanceReport(reportType);
   };
 
   if (loading || stateWorkspaceId !== currentWorkspace.id) {
@@ -505,7 +543,7 @@ export function AiGovernance() {
       <PageHeader
         title="AI Governance Dashboard"
         description="Run AI inventory, model risk, responsible AI controls, EU AI Act readiness, ISO/IEC 42001 governance, and assurance oversight from one compact console."
-        action={<Button variant="primary" disabled={Boolean(working)} onClick={() => void handleAction('report-board-ai', async () => { await generateAiGovernanceReport('board_ai_risk_pack'); })}>{working === 'report-board-ai' ? 'Generating...' : 'Generate Board AI Pack'}</Button>}
+        action={<Button variant="primary" disabled={Boolean(working) || !canExportAi} title={!canExportAi ? 'Requires AI.export permission.' : undefined} onClick={() => void handleAction('report-board-ai', async () => { await generateReport('board_ai_risk_pack'); })}>{working === 'report-board-ai' ? 'Generating...' : 'Generate Board AI Pack'}</Button>}
       />
 
       <SummaryMetricStrip metrics={metrics} />
@@ -514,14 +552,14 @@ export function AiGovernance() {
         actions={
           <>
             <Button variant="secondary" onClick={() => void loadState()}>Refresh</Button>
-            <Button variant="outline" onClick={() => openComplianceProgram(stateData.compliancePrograms.find(program => program.frameworkCode === 'EU_AI_ACT'))} disabled={Boolean(working)}>Review EU AI Act Readiness</Button>
+            <Button variant="outline" onClick={() => openComplianceProgram(stateData.compliancePrograms.find(program => program.frameworkCode === 'EU_AI_ACT'))} disabled={Boolean(working) || !canConfigureAi} title={!canConfigureAi ? 'Requires AI.configure permission.' : undefined}>Review EU AI Act Readiness</Button>
           </>
         }
       >
-        <Button variant="primary" onClick={() => setEntryKind('system')} disabled={Boolean(working)}>Register AI System</Button>
-        <Button variant="outline" onClick={() => setEntryKind('assessment')} disabled={Boolean(working) || !stateData.inventory.length}>Run Risk Assessment</Button>
-        <Button variant="outline" onClick={() => setEntryKind('incident')} disabled={Boolean(working) || !stateData.inventory.length}>Log AI Incident</Button>
-        <Button variant="outline" onClick={() => void handleAction('report-eu', async () => { await generateAiGovernanceReport('eu_ai_act_report'); })} disabled={Boolean(working)}>EU AI Act Report</Button>
+        <Button variant="primary" onClick={() => openEntry('system')} disabled={Boolean(working) || !canCreateAi} title={!canCreateAi ? 'Requires AI.create permission.' : undefined}>Register AI System</Button>
+        <Button variant="outline" onClick={() => openEntry('assessment')} disabled={Boolean(working) || !canCreateAi || !stateData.inventory.length} title={!canCreateAi ? 'Requires AI.create permission.' : undefined}>Run Risk Assessment</Button>
+        <Button variant="outline" onClick={() => openEntry('incident')} disabled={Boolean(working) || !canEditAi || !stateData.inventory.length} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Log AI Incident</Button>
+        <Button variant="outline" onClick={() => void handleAction('report-eu', async () => { await generateReport('eu_ai_act_report'); })} disabled={Boolean(working) || !canExportAi} title={!canExportAi ? 'Requires AI.export permission.' : undefined}>EU AI Act Report</Button>
       </PageToolbar>
 
       <nav className="aiSectionNav" aria-label="AI governance sections">
@@ -735,8 +773,8 @@ export function AiGovernance() {
                       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>CIA: {formatCiaImpacts(system.ciaImpacts)}</div>
                       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Links: {system.linkedRiskIds.length} risks · {system.linkedControlIds.length} controls · {system.linkedEvidenceIds.length} evidence</div>
                       <div style={{ marginTop: theme.spacing[2], display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}>
-                        {['proposed', 'intake', 'pilot'].includes(system.lifecycleStatus) ? <Button variant="outline" onClick={() => void transitionSystem(system, 'submit')} disabled={Boolean(working)}>Submit for review</Button> : null}
-                        {['under_review', 'validation'].includes(system.lifecycleStatus) ? <><Button variant="primary" onClick={() => void transitionSystem(system, 'approved')} disabled={Boolean(working)}>Approve</Button><Button variant="outline" onClick={() => void transitionSystem(system, 'rejected')} disabled={Boolean(working)}>Reject</Button></> : null}
+                        {['proposed', 'intake', 'pilot'].includes(system.lifecycleStatus) ? <Button variant="outline" onClick={() => void transitionSystem(system, 'submit')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Submit for review</Button> : null}
+                        {['under_review', 'validation'].includes(system.lifecycleStatus) ? <><Button variant="primary" onClick={() => void transitionSystem(system, 'approved')} disabled={Boolean(working) || !canApproveAi} title={!canApproveAi ? 'Requires AI.approve permission.' : undefined}>Approve</Button><Button variant="outline" onClick={() => void transitionSystem(system, 'rejected')} disabled={Boolean(working) || !canApproveAi} title={!canApproveAi ? 'Requires AI.approve permission.' : undefined}>Reject</Button></> : null}
                       </div>
                     </td>
                     <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{system.owner}</td>
@@ -810,15 +848,15 @@ export function AiGovernance() {
                     </div>
                     <div style={{ marginTop: theme.spacing[2], display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                       <Button variant="outline" onClick={() => void toggleModelHistory(model.id)} disabled={Boolean(working)}>{modelHistory[model.id] ? 'Hide history' : 'View history'}</Button>
-                      {model.validationStatus === 'pending' ? <><Button variant="outline" onClick={() => void recordModelValidation(model, 'validated')} disabled={Boolean(working)}>Record validated</Button><Button variant="outline" onClick={() => void recordModelValidation(model, 'conditional')} disabled={Boolean(working)}>Record conditional</Button></> : null}
-                      {(model.approvalStatus === 'pending' || model.approvalStatus === 'rejected') ? <Button variant="outline" onClick={() => void transitionModel(model, 'submit')} disabled={Boolean(working) || (model.validationStatus !== 'validated' && model.validationStatus !== 'conditional')}>Submit for review</Button> : null}
-                      {model.approvalStatus === 'in_review' ? <><Button variant="primary" onClick={() => void transitionModel(model, 'approved')} disabled={Boolean(working)}>Approve</Button><Button variant="outline" onClick={() => openModelRejection(model)} disabled={Boolean(working)}>Reject</Button></> : null}
+                      {model.validationStatus === 'pending' ? <><Button variant="outline" onClick={() => void recordModelValidation(model, 'validated')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Record validated</Button><Button variant="outline" onClick={() => void recordModelValidation(model, 'conditional')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Record conditional</Button></> : null}
+                      {(model.approvalStatus === 'pending' || model.approvalStatus === 'rejected') ? <Button variant="outline" onClick={() => void transitionModel(model, 'submit')} disabled={Boolean(working) || !canEditAi || (model.validationStatus !== 'validated' && model.validationStatus !== 'conditional')} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Submit for review</Button> : null}
+                      {model.approvalStatus === 'in_review' ? <><Button variant="primary" onClick={() => void transitionModel(model, 'approved')} disabled={Boolean(working) || !canApproveAi} title={!canApproveAi ? 'Requires AI.approve permission.' : undefined}>Approve</Button><Button variant="outline" onClick={() => openModelRejection(model)} disabled={Boolean(working) || !canApproveAi} title={!canApproveAi ? 'Requires AI.approve permission.' : undefined}>Reject</Button></> : null}
                     </div>
                     {modelHistory[model.id] ? <div style={{ marginTop: theme.spacing[2], display: 'grid', gap: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{modelHistory[model.id].length ? modelHistory[model.id].map((event) => <div key={event.id}><strong>{event.eventType.replaceAll('_', ' ')}</strong> · {new Date(event.createdAt).toLocaleString('en-GB')}{event.notes ? ` · ${event.notes}` : ''}</div>) : <div>No lifecycle events recorded.</div>}</div> : null}
                   </Card></div>
                 ))}
                 <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                  <Button variant="outline" onClick={() => setEntryKind('model')} disabled={Boolean(working) || !stateData.inventory.length}>Add Model</Button>
+                  <Button variant="outline" onClick={() => openEntry('model')} disabled={Boolean(working) || !canCreateAi || !stateData.inventory.length} title={!canCreateAi ? 'Requires AI.create permission.' : undefined}>Add Model</Button>
                 </div>
               </div>
             </PageSectionCard>
@@ -848,10 +886,10 @@ export function AiGovernance() {
                       <div>Regulatory {assessment.regulatoryRisk}</div>
                     </div>
                     <div style={{ marginTop: theme.spacing[2], display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                      {['draft', 'not_started', 'awaiting_information', 'rejected', 'reassessment_required'].includes(assessment.status) ? <Button variant="outline" onClick={() => void transitionAssessment(assessment, 'start')} disabled={Boolean(working)}>Start assessment</Button> : null}
-                      {['in_progress', 'remediation_required'].includes(assessment.status) ? <Button variant="outline" onClick={() => void transitionAssessment(assessment, 'submit')} disabled={Boolean(working)}>Submit for review</Button> : null}
-                      {['under_review', 'in_review'].includes(assessment.status) ? <><Button variant="primary" onClick={() => void transitionAssessment(assessment, 'approved')} disabled={Boolean(working)}>Approve</Button><Button variant="outline" onClick={() => void transitionAssessment(assessment, 'rejected')} disabled={Boolean(working)}>Reject</Button></> : null}
-                      {['approved', 'completed'].includes(assessment.status) ? <Button variant="outline" onClick={() => void transitionAssessment(assessment, 'reassess')} disabled={Boolean(working)}>Request reassessment</Button> : null}
+                      {['draft', 'not_started', 'awaiting_information', 'rejected', 'reassessment_required'].includes(assessment.status) ? <Button variant="outline" onClick={() => void transitionAssessment(assessment, 'start')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Start assessment</Button> : null}
+                      {['in_progress', 'remediation_required'].includes(assessment.status) ? <Button variant="outline" onClick={() => void transitionAssessment(assessment, 'submit')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Submit for review</Button> : null}
+                      {['under_review', 'in_review'].includes(assessment.status) ? <><Button variant="primary" onClick={() => void transitionAssessment(assessment, 'approved')} disabled={Boolean(working) || !canApproveAi} title={!canApproveAi ? 'Requires AI.approve permission.' : undefined}>Approve</Button><Button variant="outline" onClick={() => void transitionAssessment(assessment, 'rejected')} disabled={Boolean(working) || !canApproveAi} title={!canApproveAi ? 'Requires AI.approve permission.' : undefined}>Reject</Button></> : null}
+                      {['approved', 'completed'].includes(assessment.status) ? <Button variant="outline" onClick={() => void transitionAssessment(assessment, 'reassess')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Request reassessment</Button> : null}
                     </div>
                   </Card></div>
                 ))}
@@ -890,9 +928,9 @@ export function AiGovernance() {
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm, color: theme.colors.text.main }}>
                         <div>{control.controlName}</div>
                         <div style={{ marginTop: theme.spacing[1], display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}>
-                          {control.status !== 'implemented' ? <Button variant="outline" onClick={() => void transitionControl(control, 'implemented')} disabled={Boolean(working)}>Mark implemented</Button> : null}
-                          {control.status !== 'needs_attention' ? <Button variant="outline" onClick={() => void transitionControl(control, 'needs_attention')} disabled={Boolean(working)}>Needs attention</Button> : null}
-                          {control.status === 'needs_attention' ? <Button variant="outline" onClick={() => void transitionControl(control, 'planned')} disabled={Boolean(working)}>Return to planned</Button> : null}
+                          {control.status !== 'implemented' ? <Button variant="outline" onClick={() => void transitionControl(control, 'implemented')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Mark implemented</Button> : null}
+                          {control.status !== 'needs_attention' ? <Button variant="outline" onClick={() => void transitionControl(control, 'needs_attention')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Needs attention</Button> : null}
+                          {control.status === 'needs_attention' ? <Button variant="outline" onClick={() => void transitionControl(control, 'planned')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Return to planned</Button> : null}
                         </div>
                       </td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{control.category.replace(/_/g, ' ')}</td>
@@ -905,7 +943,7 @@ export function AiGovernance() {
                 </tbody>
               </table>
               <div style={{ marginTop: theme.spacing[3] }}>
-                <Button variant="outline" onClick={() => setEntryKind('control')} disabled={Boolean(working)}>Add AI Control</Button>
+                <Button variant="outline" onClick={() => openEntry('control')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Add AI Control</Button>
               </div>
             </DataTableShell>
 
@@ -928,14 +966,14 @@ export function AiGovernance() {
                   </div>
                   <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{incident.summary}</div>
                   <div style={{ marginTop: theme.spacing[2], display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                    {incident.status !== 'resolved' && incident.status !== 'investigating' ? <Button variant="outline" onClick={() => void transitionIncident(incident, 'investigating')} disabled={Boolean(working)}>Investigate</Button> : null}
-                    {incident.status === 'investigating' || incident.status === 'reported' ? <Button variant="primary" onClick={() => void transitionIncident(incident, 'resolved')} disabled={Boolean(working)}>Resolve</Button> : null}
-                    {incident.status !== 'resolved' && incident.status !== 'reported' ? <Button variant="outline" onClick={() => void transitionIncident(incident, 'reported')} disabled={Boolean(working)}>Mark reported</Button> : null}
+                    {incident.status !== 'resolved' && incident.status !== 'investigating' ? <Button variant="outline" onClick={() => void transitionIncident(incident, 'investigating')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Investigate</Button> : null}
+                    {incident.status === 'investigating' || incident.status === 'reported' ? <Button variant="primary" onClick={() => void transitionIncident(incident, 'resolved')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Resolve</Button> : null}
+                    {incident.status !== 'resolved' && incident.status !== 'reported' ? <Button variant="outline" onClick={() => void transitionIncident(incident, 'reported')} disabled={Boolean(working) || !canEditAi} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Mark reported</Button> : null}
                   </div>
                 </Card></div>
               ))}
               <div style={{ marginTop: theme.spacing[1] }}>
-                <Button variant="outline" onClick={() => setEntryKind('incident')} disabled={Boolean(working) || !stateData.inventory.length}>Raise Incident</Button>
+                <Button variant="outline" onClick={() => openEntry('incident')} disabled={Boolean(working) || !canEditAi || !stateData.inventory.length} title={!canEditAi ? 'Requires AI.edit permission.' : undefined}>Raise Incident</Button>
               </div>
             </ActivityFeed>
           </div> : null}
@@ -957,7 +995,7 @@ export function AiGovernance() {
                       <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <Badge variant={statusVariant(program.status)} size="sm">{program.status}</Badge>
                         <Badge variant={program.score >= program.targetScore ? 'success' : 'warning'} size="sm">{program.score}%</Badge>
-                        <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openComplianceProgram(program)}>Review</Button>
+                        <Button variant="outline" size="sm" disabled={Boolean(working) || !canConfigureAi} title={!canConfigureAi ? 'Requires AI.configure permission.' : undefined} onClick={() => openComplianceProgram(program)}>Review</Button>
                       </div>
                     </div>
                     <div style={{ marginTop: theme.spacing[2], display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
@@ -1000,8 +1038,8 @@ export function AiGovernance() {
                   </Card></div>
                 ))}
                 <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                  <Button variant="outline" onClick={() => setEntryKind('vendor')} disabled={Boolean(working)}>Record AI Vendor</Button>
-                  <Button variant="outline" onClick={() => setEntryKind('training')} disabled={Boolean(working)}>Plan Training Program</Button>
+                  <Button variant="outline" onClick={() => openEntry('vendor')} disabled={Boolean(working) || !canAssignAi} title={!canAssignAi ? 'Requires AI.assign permission.' : undefined}>Record AI Vendor</Button>
+                  <Button variant="outline" onClick={() => openEntry('training')} disabled={Boolean(working) || !canAssignAi} title={!canAssignAi ? 'Requires AI.assign permission.' : undefined}>Plan Training Program</Button>
                 </div>
               </div>
             </PageSectionCard>
@@ -1013,10 +1051,10 @@ export function AiGovernance() {
             action={<Badge variant="default" size="sm">{stateData.reports.length} reports</Badge>}
           >
             <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', marginBottom: theme.spacing[3] }}>
-              <Button variant="outline" disabled={Boolean(working)} onClick={() => void handleAction('report-ai-governance', async () => { await generateAiGovernanceReport('ai_governance_report'); })}>{working === 'report-ai-governance' ? 'Generating...' : 'AI Governance Report'}</Button>
-              <Button variant="outline" disabled={Boolean(working)} onClick={() => void handleAction('report-model-risk', async () => { await generateAiGovernanceReport('model_risk_report'); })}>{working === 'report-model-risk' ? 'Generating...' : 'Model Risk Report'}</Button>
-              <Button variant="outline" disabled={Boolean(working)} onClick={() => void handleAction('report-iso', async () => { await generateAiGovernanceReport('iso42001_report'); })}>{working === 'report-iso' ? 'Generating...' : 'ISO 42001 Report'}</Button>
-              <Button variant="outline" disabled={Boolean(working)} onClick={() => void handleAction('report-exec', async () => { await generateAiGovernanceReport('executive_ai_dashboard'); })}>{working === 'report-exec' ? 'Generating...' : 'Executive AI Dashboard'}</Button>
+              <Button variant="outline" disabled={Boolean(working) || !canExportAi} title={!canExportAi ? 'Requires AI.export permission.' : undefined} onClick={() => void handleAction('report-ai-governance', async () => { await generateReport('ai_governance_report'); })}>{working === 'report-ai-governance' ? 'Generating...' : 'AI Governance Report'}</Button>
+              <Button variant="outline" disabled={Boolean(working) || !canExportAi} title={!canExportAi ? 'Requires AI.export permission.' : undefined} onClick={() => void handleAction('report-model-risk', async () => { await generateReport('model_risk_report'); })}>{working === 'report-model-risk' ? 'Generating...' : 'Model Risk Report'}</Button>
+              <Button variant="outline" disabled={Boolean(working) || !canExportAi} title={!canExportAi ? 'Requires AI.export permission.' : undefined} onClick={() => void handleAction('report-iso', async () => { await generateReport('iso42001_report'); })}>{working === 'report-iso' ? 'Generating...' : 'ISO 42001 Report'}</Button>
+              <Button variant="outline" disabled={Boolean(working) || !canExportAi} title={!canExportAi ? 'Requires AI.export permission.' : undefined} onClick={() => void handleAction('report-exec', async () => { await generateReport('executive_ai_dashboard'); })}>{working === 'report-exec' ? 'Generating...' : 'Executive AI Dashboard'}</Button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: theme.spacing[3] }}>
               {stateData.reports.map((report) => (
@@ -1043,18 +1081,18 @@ export function AiGovernance() {
           eyebrow="AI Governance"
           title="No AI governance program data available"
           description="Register the first AI system, launch an assessment, or generate a baseline report to start the enterprise AI governance program."
-          actions={<Button variant="primary" onClick={() => setEntryKind('system')}>Register First AI System</Button>}
+          actions={<Button variant="primary" disabled={!canCreateAi} title={!canCreateAi ? 'Requires AI.create permission.' : undefined} onClick={() => openEntry('system')}>Register First AI System</Button>}
         />
       )}
-      <AiGovernanceEntryModal key={`${currentWorkspace.id}-${entryKind || 'closed'}`} kind={entryKind} systems={stateData.inventory} incidents={stateData.incidents} onClose={() => setEntryKind(null)} onSubmit={createEntry} />
-      <ComplianceProgramModal program={complianceProgram} busy={Boolean(working)} onClose={() => { if (!working && !actionLock.current) setComplianceProgram(null); }} onSubmit={saveComplianceProgram} />
+      <AiGovernanceEntryModal key={`${currentWorkspace.id}-${entryKind || 'closed'}`} kind={entryKind} systems={stateData.inventory} incidents={stateData.incidents} allowed={entryKind ? entryPermission(entryKind).allowed : true} permissionMessage={entryKind ? entryPermission(entryKind).message : undefined} onClose={() => setEntryKind(null)} onSubmit={createEntry} />
+      <ComplianceProgramModal program={complianceProgram} busy={Boolean(working)} allowed={canConfigureAi} onClose={() => { if (!working && !actionLock.current) setComplianceProgram(null); }} onSubmit={saveComplianceProgram} />
       <Modal
         accessibleDialog
         isOpen={Boolean(rejectedModel)}
         onClose={closeModelRejection}
         title={rejectedModel ? `Reject model: ${rejectedModel.modelName}` : 'Reject model'}
         width="620px"
-        footer={<><Button variant="outline" onClick={closeModelRejection} disabled={Boolean(working)}>Cancel</Button><Button variant="danger" onClick={() => void rejectModel()} disabled={Boolean(working) || rejectionReason.trim().length < 3}>{working ? 'Rejecting...' : 'Reject model'}</Button></>}
+        footer={<><Button variant="outline" onClick={closeModelRejection} disabled={Boolean(working)}>Cancel</Button><Button variant="danger" onClick={() => void rejectModel()} disabled={Boolean(working) || !canApproveAi || rejectionReason.trim().length < 3} title={!canApproveAi ? 'Requires AI.approve permission.' : undefined}>{working ? 'Rejecting...' : 'Reject model'}</Button></>}
       >
         <label htmlFor="ai-model-rejection-reason" aria-busy={Boolean(working)} style={{ display: 'grid', gap: theme.spacing[2], fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>
           Rejection rationale
@@ -1062,7 +1100,7 @@ export function AiGovernance() {
             id="ai-model-rejection-reason"
             value={rejectionReason}
             onChange={(event) => setRejectionReason(event.target.value)}
-            disabled={Boolean(working)}
+            disabled={Boolean(working) || !canApproveAi}
             rows={5}
             required
             autoFocus
@@ -1078,13 +1116,14 @@ export function AiGovernance() {
 
 export default AiGovernance;
 
-function ComplianceProgramModal({ program, busy, onClose, onSubmit }: { program: AiComplianceProgramRecord | null; busy: boolean; onClose: () => void; onSubmit: (payload: Partial<AiComplianceProgramRecord>) => Promise<void> }) {
+function ComplianceProgramModal({ program, busy, allowed, onClose, onSubmit }: { program: AiComplianceProgramRecord | null; busy: boolean; allowed: boolean; onClose: () => void; onSubmit: (payload: Partial<AiComplianceProgramRecord>) => Promise<void> }) {
   if (!program) return null;
   const number = (data: FormData, name: string) => Number(data.get(name));
   const inputStyle = { width: '100%', padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md, font: 'inherit' };
   return <Modal accessibleDialog isOpen onClose={onClose} title={`Review readiness: ${program.frameworkName}`} width="760px">
     <form aria-busy={busy} onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); void onSubmit({ frameworkCode: String(data.get('frameworkCode')) as AiComplianceProgramRecord['frameworkCode'], frameworkName: String(data.get('frameworkName')).trim(), score: number(data, 'score'), targetScore: number(data, 'targetScore'), gapCount: number(data, 'gapCount'), controlCoveragePercent: number(data, 'controlCoveragePercent'), evidenceCoveragePercent: number(data, 'evidenceCoveragePercent'), documentationCoveragePercent: number(data, 'documentationCoveragePercent'), trainingCoveragePercent: number(data, 'trainingCoveragePercent'), status: String(data.get('status')) as AiComplianceProgramRecord['status'] }); }}>
-      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: theme.spacing[4] }}>
+      {!allowed ? <div role="status" style={{ color: theme.colors.text.secondary, marginBottom: theme.spacing[3] }}>AI.configure permission is required to save framework readiness.</div> : null}
+      <fieldset disabled={busy || !allowed} style={{ border: 0, padding: 0, margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: theme.spacing[4] }}>
         <label style={{ display: 'grid', gap: theme.spacing[1] }}>Framework{program.id ? <input type="hidden" name="frameworkCode" value={program.frameworkCode}/> : null}<select name={program.id ? undefined : 'frameworkCode'} defaultValue={program.frameworkCode} disabled={busy || Boolean(program.id)} style={inputStyle}>{[['EU_AI_ACT','EU AI Act'],['ISO42001','ISO/IEC 42001'],['NIST_AI_RMF','NIST AI RMF'],['OECD_AI','OECD AI Principles'],['RESPONSIBLE_AI','Responsible AI']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>{program.id ? <small>The framework identity cannot be changed after it is recorded.</small> : null}</label>
         <label style={{ display: 'grid', gap: theme.spacing[1] }}>Framework name<input name="frameworkName" required minLength={3} maxLength={160} defaultValue={program.frameworkName} style={inputStyle}/></label>
         {[['score','Recorded readiness score',program.score],['targetScore','Target score',program.targetScore],['controlCoveragePercent','Control coverage',program.controlCoveragePercent],['evidenceCoveragePercent','Evidence coverage',program.evidenceCoveragePercent],['documentationCoveragePercent','Documentation coverage',program.documentationCoveragePercent],['trainingCoveragePercent','Training coverage',program.trainingCoveragePercent]].map(([name,label,value]) => <label key={String(name)} style={{ display: 'grid', gap: theme.spacing[1] }}>{label} (%)<input name={String(name)} type="number" min={0} max={100} step={1} required defaultValue={Number(value)} style={inputStyle}/></label>)}
@@ -1092,7 +1131,7 @@ function ComplianceProgramModal({ program, busy, onClose, onSubmit }: { program:
         <label style={{ display: 'grid', gap: theme.spacing[1] }}>Review status<select name="status" defaultValue={program.status} style={inputStyle}><option value="healthy">Healthy</option><option value="watch">Watch</option><option value="critical">Critical</option></select></label>
       </fieldset>
       <p style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>Enter reviewed values from authorised governance evidence. LAFLO does not calculate these values from live AI monitoring or provider telemetry.</p>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2] }}><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? 'Saving assessment...' : 'Save readiness assessment'}</Button></div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2] }}><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !allowed} title={!allowed ? 'Requires AI.configure permission.' : undefined}>{busy ? 'Saving assessment...' : 'Save readiness assessment'}</Button></div>
     </form>
   </Modal>;
 }

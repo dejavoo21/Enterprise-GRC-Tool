@@ -13,7 +13,7 @@ const split = (value: string) => value.split(',').map((item) => item.trim()).fil
 const initial = { name: '', owner: '', systemId: '', businessUnit: '', purpose: '', description: '', vendor: '', modelType: '', modelFamily: '', version: '', dueDate: '', incidentType: 'model_failure', severity: 'medium', summary: '', category: 'governance', frameworks: '', services: '', riskRating: 'medium', contractStatus: 'review', securityReviewStatus: 'in_progress', focusArea: '' };
 const emptySystemLinks = (): AiSystemLinks => ({ linkedRiskIds: [], linkedControlIds: [], linkedEvidenceIds: [], linkedVendorIds: [], linkedIncidentIds: [] });
 
-export function AiGovernanceEntryModal({ kind, systems, incidents, onClose, onSubmit }: { kind: AiEntryKind | null; systems: AiSystemRecord[]; incidents: AiIncidentRecord[]; onClose: () => void; onSubmit: (kind: AiEntryKind, payload: EntryPayload) => Promise<void> }) {
+export function AiGovernanceEntryModal({ kind, systems, incidents, allowed = true, permissionMessage, onClose, onSubmit }: { kind: AiEntryKind | null; systems: AiSystemRecord[]; incidents: AiIncidentRecord[]; allowed?: boolean; permissionMessage?: string; onClose: () => void; onSubmit: (kind: AiEntryKind, payload: EntryPayload) => Promise<void> }) {
   const [form, setForm] = useState(initial);
   const [systemLinks, setSystemLinks] = useState<AiSystemLinks>(emptySystemLinks);
   const [error, setError] = useState('');
@@ -25,6 +25,7 @@ export function AiGovernanceEntryModal({ kind, systems, incidents, onClose, onSu
   const set = (key: keyof typeof initial, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const updateSystemLinks = (field: AiSystemLinkField, value: string[]) => setSystemLinks(current => ({ ...current, [field]: value }));
   const submit = async () => {
+    if (!allowed) return setError(permissionMessage || 'You do not have permission to create this AI governance record.');
     if (submitLock.current) return;
     if (!form.name.trim()) return setError('Name is required.');
     if (kind !== 'vendor' && kind !== 'training' && !form.owner.trim()) return setError('Owner is required.');
@@ -46,8 +47,9 @@ export function AiGovernanceEntryModal({ kind, systems, incidents, onClose, onSu
     finally { submitLock.current = false; setSaving(false); }
   };
   const title = { system: 'Register AI system', assessment: 'Create AI risk assessment', incident: 'Log AI incident', model: 'Register AI model', control: 'Add AI control', vendor: 'Record AI vendor assessment', training: 'Plan AI training program' }[kind];
-  return <Modal accessibleDialog isOpen onClose={requestClose} title={title} width="720px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? 'Saving...' : 'Save record'}</Button></>}>
-    <fieldset disabled={saving} aria-busy={saving} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+  return <Modal accessibleDialog isOpen onClose={requestClose} title={title} width="720px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving || !allowed} title={!allowed ? permissionMessage : undefined}>{saving ? 'Saving...' : 'Save record'}</Button></>}>
+    {!allowed ? <div role="status" style={{ color: theme.colors.text.secondary, marginBottom: theme.spacing[3] }}>{permissionMessage || 'You do not have permission to create this AI governance record.'}</div> : null}
+    <fieldset disabled={saving || !allowed} aria-busy={saving} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
       {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
       <label style={labelStyle}>{kind === 'incident' ? 'Incident title' : kind === 'system' ? 'System name' : kind === 'assessment' ? 'Assessment name' : kind === 'model' ? 'Model name' : kind === 'control' ? 'Control name' : kind === 'vendor' ? 'Vendor name' : 'Program name'}<input style={fieldStyle} value={form.name} onChange={(e) => set('name', e.target.value)} /></label>
       {kind !== 'vendor' && kind !== 'training' ? <label style={labelStyle}>Owner<input style={fieldStyle} value={form.owner} onChange={(e) => set('owner', e.target.value)} /></label> : null}
