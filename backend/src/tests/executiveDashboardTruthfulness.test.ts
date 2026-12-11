@@ -151,3 +151,12 @@ test('evidence posture remains unassessed without evidence records', () => {
   assert.match(dashboard, /executiveData\.evidence\.length \? `\$\{Math\.round[^\n]*: 'Not assessed'/);
   assert.doesNotMatch(dashboard, /executiveData\.evidence\.length \?[^\n]*: '0%'/);
 });
+
+test('control posture remains unassessed without control records', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /label: 'Risk ↔ Controls'[^\n]*status: executiveData\.controls\.length === 0 \? 'default'/);
+  assert.match(dashboard, /'No Control records available for linkage assessment'/);
+  assert.match(dashboard, /title: 'Controls & Assurance'[^\n]*'Not assessed'[^\n]*'No Control records'/);
+  assert.doesNotMatch(dashboard, /risks mapped into control coverage/);
+});
