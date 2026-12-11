@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { normalizeRetentionIntake, PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
+import { normalizeRetentionDecision, normalizeRetentionIntake, PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
 
 const validInput = {
   assetName: '  Customer archive  ',
@@ -46,4 +46,30 @@ test('retention persistence revalidates intake before database work', () => {
   assert.match(create, /normalizeRetentionIntake\(input\)/);
   assert.doesNotMatch(create, /input\.archiveStatus|input\.disposalStatus|input\.violationStatus/);
   assert.match(routes, /error instanceof PrivacyRetentionValidationError/);
+});
+
+test('retention decisions enforce holds, archive, disposal and violation state', () => {
+  const base = { legalHold: false, archiveStatus: 'planned' as const, disposalStatus: 'planned' as const, violationStatus: 'healthy' as const };
+  assert.equal(normalizeRetentionDecision(base, 'place_hold', { rationale: 'Legal request requires preservation.', evidence: ['legal-1'] }).legalHold, true);
+  assert.equal(normalizeRetentionDecision(base, 'record_archive', { rationale: 'Archive completion was reviewed.', evidence: ['archive-1'] }).archiveStatus, 'complete');
+  assert.equal(normalizeRetentionDecision(base, 'record_violation', { rationale: 'Retention exception requires review.', evidence: ['exception-1'], violationStatus: 'critical' }).violationStatus, 'critical');
+  assert.throws(() => normalizeRetentionDecision({ ...base, legalHold: true, archiveStatus: 'complete' }, 'record_disposal', { rationale: 'Disposal was reviewed and confirmed.', evidence: ['dispose-1'] }), /legal hold/);
+  assert.throws(() => normalizeRetentionDecision(base, 'record_disposal', { rationale: 'Disposal was reviewed and confirmed.', evidence: ['dispose-1'] }), /Archive must be recorded/);
+  assert.equal(normalizeRetentionDecision({ ...base, archiveStatus: 'complete' }, 'record_disposal', { rationale: 'Disposal was reviewed and confirmed.', evidence: ['dispose-1'] }).disposalStatus, 'complete');
+});
+
+test('retention decisions require substantive rationale and evidence', () => {
+  const base = { legalHold: false, archiveStatus: 'planned' as const, disposalStatus: 'planned' as const, violationStatus: 'healthy' as const };
+  assert.throws(() => normalizeRetentionDecision(base, 'place_hold', { rationale: 'short', evidence: ['legal-1'] }), /between 10 and 2000/);
+  assert.throws(() => normalizeRetentionDecision(base, 'place_hold', { rationale: 'Legal request requires preservation.', evidence: [] }), /between 1 and 20/);
+});
+
+test('retention decision persistence is workspace locked and permission gated', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const routes = readFileSync('src/routes/privacy.ts', 'utf8');
+  assert.match(repository, /privacy_retention WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(repository, /privacy_retention_decision_events/);
+  assert.match(routes, /retention\/:id\/decision', requirePermission\('Policies', 'edit'\)/);
+  assert.match(routes, /retention\/:id\/history', requirePermission\('Policies', 'view'\)/);
+  assert.match(routes, /LAFLO did not execute external archival or deletion/);
 });

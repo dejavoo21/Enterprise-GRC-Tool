@@ -18,6 +18,8 @@ import {
   createPrivacyReportRecord,
   createPrivacyRiskRecord,
   createRetentionRecord,
+  decideRetentionRecord,
+  listRetentionDecisionEvents,
   createRopaRecord,
   createThirdPartyPrivacyRecord,
   listThirdPartyPrivacyAssessmentEvents,
@@ -44,7 +46,7 @@ import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceR
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
 import { PrivacyRopaValidationError } from '../services/privacyRopaRules.js';
-import { PrivacyRetentionValidationError } from '../services/privacyRetentionRules.js';
+import { PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
 import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
 import { getWorkspaceId } from '../workspace.js';
@@ -464,6 +466,30 @@ router.post('/retention', requirePermission('Policies', 'edit'), async (req, res
   } catch (error) {
     const validation = error instanceof PrivacyRetentionValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_RETENTION_CREATE_FAILED', message: validation ? error.message : 'Failed to create retention record' } });
+  }
+});
+
+router.get('/retention/:id/history', requirePermission('Policies', 'view'), async (req, res) => {
+  try { res.json({ data: await listRetentionDecisionEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load retention decision history';
+    const unavailable = message === 'Retention schedule is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_RETENTION_NOT_FOUND' : 'PRIVACY_RETENTION_HISTORY_FAILED', message: unavailable ? message : 'Failed to load retention decision history' } });
+  }
+});
+
+router.post('/retention/:id/decision', requirePermission('Policies', 'edit'), async (req, res) => {
+  try {
+    const allowed: PrivacyRetentionAction[] = ['place_hold', 'release_hold', 'record_archive', 'record_disposal', 'record_violation', 'resolve_violation'];
+    if (!allowed.includes(req.body?.action)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported retention decision.' } });
+    const record = await decideRetentionRecord(getWorkspaceId(req), req.params.id, req.body.action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, { action: 'Privacy retention decision recorded', category: 'policy', targetType: 'privacy_retention', targetId: record.id, targetName: record.assetName, newValue: record, outcome: 'success', severity: record.violationStatus === 'critical' ? 'high' : 'medium', notes: 'Reviewed retention decision recorded; LAFLO did not execute external archival or deletion.' }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to record retention decision';
+    const unavailable = message === 'Retention schedule is unavailable in this workspace.';
+    const validation = error instanceof PrivacyRetentionValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_RETENTION_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_RETENTION_DECISION_FAILED', message: unavailable || validation ? message : 'Failed to record retention decision' } });
   }
 });
 

@@ -596,6 +596,7 @@ import type {
   PrivacyRiskRecord,
   PrivacyState,
   RetentionRecord,
+  PrivacyRetentionDecisionEvent,
   RopaRecord,
   ThirdPartyPrivacyRecord,
   ThirdPartyPrivacyAssessmentEvent,
@@ -1517,6 +1518,16 @@ export async function createRetentionEntry(payload: Partial<RetentionRecord>): P
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function decideRetentionEntry(id: string, action: PrivacyRetentionDecisionEvent['action'], payload: { rationale: string; evidence: string[]; violationStatus?: 'watch' | 'critical' }): Promise<RetentionRecord> {
+  const result = await apiCall<{ data: RetentionRecord; error: null }>(`${API_BASE}/privacy/retention/${encodeURIComponent(id)}/decision`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) });
+  return result.data;
+}
+
+export async function fetchRetentionDecisionHistory(id: string): Promise<PrivacyRetentionDecisionEvent[]> {
+  const result = await apiCall<{ data: PrivacyRetentionDecisionEvent[]; error: null }>(`${API_BASE}/privacy/retention/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

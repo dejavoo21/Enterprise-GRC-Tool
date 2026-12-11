@@ -11,7 +11,7 @@ import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
 import { normalizePrivacyRiskIntake } from '../services/privacyRiskRules.js';
 import { normalizeRopaIntake } from '../services/privacyRopaRules.js';
-import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
+import { normalizeRetentionDecision, normalizeRetentionIntake, PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
 import { normalizeThirdPartyPrivacyAssessment, normalizeThirdPartyPrivacyIntake, PrivacyThirdPartyValidationError, type ThirdPartyPrivacyAssessmentAction } from '../services/privacyThirdPartyRules.js';
 import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
 import type {
@@ -41,6 +41,7 @@ import type {
   PrivacyStatus,
   PrivacySummary,
   RetentionRecord,
+  PrivacyRetentionDecisionEvent,
   RopaRecord,
   ThirdPartyPrivacyRecord,
   ThirdPartyPrivacyAssessmentEvent,
@@ -260,6 +261,15 @@ function mapRetention(row: Row): RetentionRecord {
     violationStatus: row.violation_status as PrivacyStatus,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapRetentionDecisionEvent(row: Row): PrivacyRetentionDecisionEvent {
+  return {
+    id: String(row.id), workspaceId: String(row.workspace_id), retentionId: String(row.retention_id), action: row.action as PrivacyRetentionDecisionEvent['action'],
+    priorLegalHold: Boolean(row.prior_legal_hold), legalHold: Boolean(row.legal_hold), priorArchiveStatus: row.prior_archive_status as PrivacyStatus,
+    archiveStatus: row.archive_status as PrivacyStatus, priorDisposalStatus: row.prior_disposal_status as PrivacyStatus, disposalStatus: row.disposal_status as PrivacyStatus,
+    priorViolationStatus: row.prior_violation_status as PrivacyStatus, violationStatus: row.violation_status as PrivacyStatus, actorId: String(row.actor_id),
+    rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at),
   };
 }
 function mapTransfer(row: Row): DataTransferRecord {
@@ -856,6 +866,41 @@ export async function createRetentionRecord(workspaceId: string, input: Partial<
     [generateId('retain'), workspaceId, reviewed.assetName, reviewed.retentionPeriod, reviewed.legalHold, reviewed.deletionSchedule, reviewed.archiveStatus, reviewed.disposalStatus, reviewed.reviewDate, reviewed.violationStatus],
   );
   return mapRetention(result.rows[0] as Row);
+}
+export async function decideRetentionRecord(workspaceId: string, id: string, action: PrivacyRetentionAction, actorId: string, input: { rationale?: unknown; evidence?: unknown; violationStatus?: unknown }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM privacy_retention WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Retention schedule is unavailable in this workspace.');
+    const current = mapRetention(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyRetentionValidationError('A valid retention decision actor is required.');
+    const reviewed = normalizeRetentionDecision(current, action, input);
+    const result = await client.query(
+      `UPDATE privacy_retention SET legal_hold=$3, archive_status=$4, disposal_status=$5, violation_status=$6, updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, reviewed.legalHold, reviewed.archiveStatus, reviewed.disposalStatus, reviewed.violationStatus],
+    );
+    await client.query(
+      `INSERT INTO privacy_retention_decision_events
+       (id,workspace_id,retention_id,action,prior_legal_hold,legal_hold,prior_archive_status,archive_status,prior_disposal_status,disposal_status,prior_violation_status,violation_status,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`,
+      [generateId('retention_event'), workspaceId, id, action, current.legalHold, reviewed.legalHold, current.archiveStatus, reviewed.archiveStatus, current.disposalStatus, reviewed.disposalStatus, current.violationStatus, reviewed.violationStatus, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapRetention(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function listRetentionDecisionEvents(workspaceId: string, id: string): Promise<PrivacyRetentionDecisionEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_retention WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Retention schedule is unavailable in this workspace.');
+  const result = await query(`SELECT * FROM privacy_retention_decision_events WHERE workspace_id=$1 AND retention_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100`, [workspaceId, id]);
+  return result.rows.map((row) => mapRetentionDecisionEvent(row as Row));
 }
 export async function createTransferRecord(workspaceId: string, input: Partial<DataTransferRecord>) {
   const reviewed = normalizeTransferIntake(input);

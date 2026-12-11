@@ -242,6 +242,25 @@ export interface RetentionRecord {
   updatedAt: string;
 }
 
+export interface PrivacyRetentionDecisionEvent {
+  id: string;
+  workspaceId: string;
+  retentionId: string;
+  action: 'place_hold' | 'release_hold' | 'record_archive' | 'record_disposal' | 'record_violation' | 'resolve_violation';
+  priorLegalHold: boolean;
+  legalHold: boolean;
+  priorArchiveStatus: PrivacyStatus;
+  archiveStatus: PrivacyStatus;
+  priorDisposalStatus: PrivacyStatus;
+  disposalStatus: PrivacyStatus;
+  priorViolationStatus: PrivacyStatus;
+  violationStatus: PrivacyStatus;
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface DataTransferRecord {
   id: string;
   workspaceId: string;

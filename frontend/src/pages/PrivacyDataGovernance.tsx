@@ -28,6 +28,8 @@ import {
   fetchPrivacyBreachHistory,
   transitionPrivacyBreachEntry,
   createRetentionEntry,
+  decideRetentionEntry,
+  fetchRetentionDecisionHistory,
   createTransferEntry,
   createConsentEntry,
   withdrawConsentEntry,
@@ -58,6 +60,7 @@ import type {
   PrivacyBreachRecord,
   PrivacyBreachLifecycleEvent,
   RetentionRecord,
+  PrivacyRetentionDecisionEvent,
   DataTransferRecord,
   ConsentRecord,
   ThirdPartyPrivacyRecord,
@@ -161,6 +164,7 @@ export function PrivacyDataGovernance() {
   const dsarHistoryRequestSequence = useRef(0);
   const breachHistoryRequestSequence = useRef(0);
   const processorHistoryRequestSequence = useRef(0);
+  const retentionHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -206,6 +210,15 @@ export function PrivacyDataGovernance() {
   const [processorHistory, setProcessorHistory] = useState<ThirdPartyPrivacyAssessmentEvent[]>([]);
   const [processorHistoryLoading, setProcessorHistoryLoading] = useState(false);
   const [processorHistoryError, setProcessorHistoryError] = useState<string | null>(null);
+  const [retentionDecision, setRetentionDecision] = useState<{ record: RetentionRecord; action: PrivacyRetentionDecisionEvent['action'] } | null>(null);
+  const [retentionRationale, setRetentionRationale] = useState('');
+  const [retentionEvidence, setRetentionEvidence] = useState('');
+  const [retentionViolationStatus, setRetentionViolationStatus] = useState<'watch' | 'critical'>('watch');
+  const [retentionAcknowledged, setRetentionAcknowledged] = useState(false);
+  const [historyRetention, setHistoryRetention] = useState<RetentionRecord | null>(null);
+  const [retentionHistory, setRetentionHistory] = useState<PrivacyRetentionDecisionEvent[]>([]);
+  const [retentionHistoryLoading, setRetentionHistoryLoading] = useState(false);
+  const [retentionHistoryError, setRetentionHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -247,6 +260,7 @@ export function PrivacyDataGovernance() {
     dsarHistoryRequestSequence.current++;
     breachHistoryRequestSequence.current++;
     processorHistoryRequestSequence.current++;
+    retentionHistoryRequestSequence.current++;
     selectedInventoryIdRef.current = null;
     setIsDpiaModalOpen(false);
     setRegisterEntry(null);
@@ -283,6 +297,14 @@ export function PrivacyDataGovernance() {
     setProcessorHistory([]);
     setProcessorHistoryLoading(false);
     setProcessorHistoryError(null);
+    setRetentionDecision(null);
+    setRetentionRationale('');
+    setRetentionEvidence('');
+    setRetentionAcknowledged(false);
+    setHistoryRetention(null);
+    setRetentionHistory([]);
+    setRetentionHistoryLoading(false);
+    setRetentionHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -558,6 +580,24 @@ export function PrivacyDataGovernance() {
     await createRetentionEntry(draft);
     await loadState();
   };
+
+  const openRetentionDecision = (record: RetentionRecord, action: PrivacyRetentionDecisionEvent['action']) => {
+    if (working || actionLock.current) return;
+    setError(null); setRetentionDecision({ record, action }); setRetentionRationale(''); setRetentionEvidence(''); setRetentionViolationStatus('watch'); setRetentionAcknowledged(false);
+  };
+  const closeRetentionDecision = () => { if (!working && !actionLock.current) { setRetentionDecision(null); setRetentionRationale(''); setRetentionEvidence(''); setRetentionAcknowledged(false); } };
+  const confirmRetentionDecision = async () => {
+    if (!retentionDecision) return;
+    await handleAction(`retention-${retentionDecision.record.id}-${retentionDecision.action}`, () => decideRetentionEntry(retentionDecision.record.id, retentionDecision.action, { rationale: retentionRationale.trim(), evidence: retentionEvidence.split(',').map((item) => item.trim()).filter(Boolean), ...(retentionDecision.action === 'record_violation' ? { violationStatus: retentionViolationStatus } : {}) }), () => { setRetentionDecision(null); setRetentionRationale(''); setRetentionEvidence(''); setRetentionAcknowledged(false); });
+  };
+  const openRetentionHistory = async (record: RetentionRecord) => {
+    const sequence = ++retentionHistoryRequestSequence.current; const workspaceId = currentWorkspace.id;
+    setHistoryRetention(record); setRetentionHistory([]); setRetentionHistoryError(null); setRetentionHistoryLoading(true);
+    try { const history = await fetchRetentionDecisionHistory(record.id); if (sequence === retentionHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setRetentionHistory(history); }
+    catch (requestError) { if (sequence === retentionHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setRetentionHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load retention history.'); }
+    finally { if (sequence === retentionHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setRetentionHistoryLoading(false); }
+  };
+  const closeRetentionHistory = () => { retentionHistoryRequestSequence.current++; setHistoryRetention(null); setRetentionHistory([]); setRetentionHistoryLoading(false); setRetentionHistoryError(null); };
 
   const addTransfer = async (draft: Partial<DataTransferRecord>) => {
     await createTransferEntry(draft);
@@ -1126,6 +1166,14 @@ export function PrivacyDataGovernance() {
               {displayedRetention.map((item) => (
                 <div id={`privacy-activity-privacy_retention-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_retention', item.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}><div><strong>{item.assetName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.retentionPeriod} · review {formatDate(item.reviewDate)}</div></div><Badge variant={statusVariant(item.violationStatus)} size="sm">{item.legalHold ? 'Legal hold' : item.archiveStatus}</Badge></div>
+                  <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Archive: {item.archiveStatus} · Disposal: {item.disposalStatus} · Violation: {item.violationStatus}</div>
+                  <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}>
+                    <Button variant="outline" onClick={() => void openRetentionHistory(item)} disabled={Boolean(working)}>View History</Button>
+                    <Button variant="outline" onClick={() => openRetentionDecision(item, item.legalHold ? 'release_hold' : 'place_hold')} disabled={Boolean(working)}>{item.legalHold ? 'Release Hold' : 'Place Hold'}</Button>
+                    {item.archiveStatus === 'planned' ? <Button variant="outline" onClick={() => openRetentionDecision(item, 'record_archive')} disabled={Boolean(working)}>Record Archive</Button> : null}
+                    {item.disposalStatus === 'planned' && item.archiveStatus === 'complete' && !item.legalHold ? <Button variant="outline" onClick={() => openRetentionDecision(item, 'record_disposal')} disabled={Boolean(working)}>Record Disposal</Button> : null}
+                    <Button variant="outline" onClick={() => openRetentionDecision(item, item.violationStatus === 'healthy' ? 'record_violation' : 'resolve_violation')} disabled={Boolean(working)}>{item.violationStatus === 'healthy' ? 'Record Violation' : 'Resolve Violation'}</Button>
+                  </div>
                 </Card></div>
               ))}
               {displayedTransfers.map((item) => (
@@ -1311,6 +1359,19 @@ export function PrivacyDataGovernance() {
           {!breachHistoryLoading && !breachHistoryError && breachHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No lifecycle events are recorded. This may be a legacy breach created before governed history was enabled.</div> : null}
           {breachHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], flexWrap: 'wrap' }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus} to {event.toStatus}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Regulator: {event.priorRegulatorNotificationStatus.replace(/_/g, ' ')} to {event.regulatorNotificationStatus.replace(/_/g, ' ')} · Customer: {event.priorCustomerNotificationStatus.replace(/_/g, ' ')} to {event.customerNotificationStatus.replace(/_/g, ' ')}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}
         </div>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(retentionDecision)} onClose={closeRetentionDecision} title="Record retention decision" width="680px" footer={<><Button variant="secondary" onClick={closeRetentionDecision} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmRetentionDecision()} disabled={Boolean(working) || !retentionAcknowledged || retentionRationale.trim().length < 10 || !retentionEvidence.trim()}>{working ? 'Saving...' : 'Record Decision'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Record <strong>{retentionDecision?.action.replaceAll('_', ' ')}</strong> for <strong>{retentionDecision?.record.assetName}</strong>. This records a reviewed decision only; LAFLO does not archive or delete data in an external system.</p>
+          {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
+          {retentionDecision?.action === 'record_violation' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Violation posture<select value={retentionViolationStatus} onChange={(event) => setRetentionViolationStatus(event.target.value as 'watch' | 'critical')}><option value="watch">Watch</option><option value="critical">Critical</option></select></label> : null}
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={2000} value={retentionRationale} onChange={(event) => setRetentionRationale(event.target.value)} required /></label>
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={retentionEvidence} onChange={(event) => setRetentionEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; no attachment is uploaded or independently verified.</span></label>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={retentionAcknowledged} onChange={(event) => setRetentionAcknowledged(event.target.checked)} /> <span>I confirm this decision reflects reviewed retention evidence.</span></label>
+        </fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyRetention)} onClose={closeRetentionHistory} title="Retention decision history" width="720px" footer={<Button variant="secondary" onClick={closeRetentionHistory}>Close</Button>}>
+        <div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed decisions for <strong>{historyRetention?.assetName}</strong>.</p>{retentionHistoryLoading ? <div role="status">Loading retention history...</div> : null}{retentionHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{retentionHistoryError}</div> : null}{!retentionHistoryLoading && !retentionHistoryError && retentionHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No decisions are recorded. This may be a legacy schedule created before governed history was enabled.</div> : null}{retentionHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action.replaceAll('_', ' ')}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(processorAssessment)} onClose={closeProcessorAssessment} title={processorAssessment?.action === 'complete' ? 'Complete processor assessment' : 'Start processor assessment'} width="700px" footer={<><Button variant="secondary" onClick={closeProcessorAssessment} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmProcessorAssessment()} disabled={Boolean(working) || !processorAcknowledged || processorRationale.trim().length < 10 || processorComplianceRating < 0 || processorComplianceRating > 100 || (processorAssessment?.action === 'complete' && !processorEvidence.trim()) || (processorDpaStatus === 'healthy' && !processorClauses.trim())}>{working ? 'Saving...' : 'Confirm Assessment'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
