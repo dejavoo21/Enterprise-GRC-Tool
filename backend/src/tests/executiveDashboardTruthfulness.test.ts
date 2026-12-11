@@ -273,3 +273,12 @@ test('executive reporting navigation does not claim to export or create a board 
   assert.doesNotMatch(dashboard, />Prepare Board Pack<\/Button>/);
   assert.equal((dashboard.match(/>Open Reporting Center<\/Button>/g) || []).length >= 2, true);
 });
+
+test('unassessed executive KPIs use neutral rather than warning posture', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /title: 'Audit Readiness'[^\r\n]*'No recorded audit assessment'[^\r\n]*auditAverage === null \? 'default'/);
+  assert.equal((dashboard.match(/tone: [^\r\n]* === null \? 'default' : getToneFromScore/g) || []).length >= 6, true);
+  assert.match(dashboard, /tone: auditAverage === null \? 'default' as Tone : enterprisePosture\.exceptions\.auditBlockers > 0 \? 'warning'/);
+  assert.doesNotMatch(dashboard, /tone: (?:enterpriseRiskScore|metrics\.complianceCoverage|auditAverage|vendorExposureScore|resilienceScore|aiGovernanceScore) === null \? 'warning'/);
+});
