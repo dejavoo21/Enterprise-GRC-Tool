@@ -32,6 +32,10 @@ test('executive analytics do not manufacture historical score or severity trends
   assert.match(dashboard, /Records updated each month, grouped by current severity/);
   assert.match(dashboard, /Twelve month risk record update activity by current severity/);
   assert.doesNotMatch(dashboard, /title="Risk Trend"/);
+  assert.match(dashboard, /title="Evidence Record Activity"/);
+  assert.match(dashboard, /Records collected or last reviewed each month/);
+  assert.match(dashboard, /Twelve month evidence record activity by collection or latest review date/);
+  assert.doesNotMatch(dashboard, /title="Evidence Trend"/);
   assert.match(dashboard, /return points\.some\(\(point\) => point\.value > 0\) \? points : \[\]/);
 });
 

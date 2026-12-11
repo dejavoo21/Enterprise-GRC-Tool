@@ -3177,8 +3177,8 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       </section>
 
       <section style={{ display: isExecutiveDashboard && showDashboardTab('forecasts') ? 'grid' : 'none', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: theme.spacing[2] }}>
-        <ChartPanel title="Evidence Trend" subtitle="12-month evidence movement" summary={<Button variant="secondary" onClick={() => navigateTo('evidence-workspace')}>Open Evidence</Button>}>
-          <LineTrendChart points={evidenceTrendPoints} color="#8b5cf6" emptyMessage="No evidence trend available yet" />
+        <ChartPanel title="Evidence Record Activity" subtitle="Records collected or last reviewed each month" summary={<Button variant="secondary" onClick={() => navigateTo('evidence-workspace')}>Open Evidence</Button>}>
+          <LineTrendChart points={evidenceTrendPoints} color="#8b5cf6" emptyMessage="No recent evidence record activity available yet" ariaLabel="Twelve month evidence record activity by collection or latest review date" valueLabel="Records" />
         </ChartPanel>
         <ChartPanel title="Training Trend" subtitle="12-month completion trend" summary={<Button variant="secondary" onClick={() => navigateTo('training-workspace')}>Open Training</Button>}>
           <LineTrendChart points={trainingTrendPoints} color={theme.colors.semantic.success} emptyMessage="No training trend available yet" />
