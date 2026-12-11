@@ -254,3 +254,12 @@ test('partial executive source failures are disclosed instead of silently collap
   assert.match(dashboard, /Some Executive data is unavailable\./);
   assert.match(dashboard, /may be incomplete or shown as not assessed\./);
 });
+
+test('partial executive source failures provide a bounded retry', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const \[dataRefreshKey, setDataRefreshKey\] = useState\(0\)/);
+  assert.match(dashboard, /\}, \[currentWorkspace\.id, dataRefreshKey\]\)/);
+  assert.match(dashboard, /onClick=\{\(\) => setDataRefreshKey\(\(current\) => current \+ 1\)\}/);
+  assert.match(dashboard, />\s*Retry data\s*<\/Button>/);
+});

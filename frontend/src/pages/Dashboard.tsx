@@ -1771,6 +1771,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const [esgState, setEsgState] = useState<EsgState | null>(null);
   const [privacyState, setPrivacyState] = useState<PrivacyState | null>(null);
   const [unavailableDataSources, setUnavailableDataSources] = useState<string[]>([]);
+  const [dataRefreshKey, setDataRefreshKey] = useState(0);
   const [selectedFramework, setSelectedFramework] = useState('ALL');
   const [scoringMode, setScoringMode] = useState<'inherent' | 'residual' | 'target' | 'appetite'>('residual');
   const [previousSnapshot, setPreviousSnapshot] = useState<Snapshot | null>(null);
@@ -1904,7 +1905,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     }
 
     fetchData();
-  }, [currentWorkspace.id]);
+  }, [currentWorkspace.id, dataRefreshKey]);
 
   const executiveData = data;
 
@@ -2683,8 +2684,15 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
             fontSize: theme.typography.sizes.sm,
           }}
         >
-          <strong>Some Executive data is unavailable.</strong>{' '}
-          Metrics that depend on {unavailableDataSources.join(', ')} may be incomplete or shown as not assessed.
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing[3], flexWrap: 'wrap' }}>
+            <span>
+              <strong>Some Executive data is unavailable.</strong>{' '}
+              Metrics that depend on {unavailableDataSources.join(', ')} may be incomplete or shown as not assessed.
+            </span>
+            <Button variant="secondary" onClick={() => setDataRefreshKey((current) => current + 1)}>
+              Retry data
+            </Button>
+          </div>
         </div>
       ) : null}
 
