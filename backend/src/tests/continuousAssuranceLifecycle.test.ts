@@ -291,6 +291,16 @@ test('continuous assurance decisions use reviewed accessible dialogs', async () 
   assert.equal((decisionModals.match(/<fieldset disabled=\{busy\} aria-busy=\{busy\}/g) || []).length, 3);
 });
 
+test('continuous assurance action controls use exact effective permissions', async () => {
+  const page = await read('frontend/src/pages/ContinuousAssurancePages.tsx');
+  assert.doesNotMatch(page, /canPerformContinuousAssuranceAction/);
+  assert.match(page, /const canRun = hasPermission\('Controls', 'edit'\)/);
+  assert.match(page, /const canCreateTask = hasPermission\('Controls', 'create'\)/);
+  assert.match(page, /const canResolve = hasPermission\('Controls', 'edit'\)/);
+  assert.match(page, /const canManageNotifications = hasPermission\('Controls', 'edit'\)/);
+  assert.match(page, /canEdit=\{hasPermission\('Controls', 'edit'\)\}/);
+});
+
 test('exception row mutations reject duplicate writes and announce failures', async () => {
   const frontendPage = await read('frontend/src/pages/ContinuousAssurancePages.tsx');
   assert.match(frontendPage, /const exceptionActionLock = useRef<string \| null>\(null\)/);

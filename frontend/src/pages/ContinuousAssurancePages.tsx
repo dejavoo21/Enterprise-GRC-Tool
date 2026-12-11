@@ -16,7 +16,6 @@ import { ControlMonitorModal, ExceptionResolutionModal, TestResultModal } from '
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
-  canPerformContinuousAssuranceAction,
   archiveControlMonitor,
   createControlMonitor,
   createRemediationTask,
@@ -226,12 +225,14 @@ function RemediationTaskDetail({
   task,
   workspaceId,
   role,
+  canEdit,
   onClose,
   onReload,
 }: {
   task: RemediationTask;
   workspaceId: string;
   role: WorkspaceRole | null;
+  canEdit: boolean;
   onClose: () => void;
   onReload: () => Promise<void>;
 }) {
@@ -244,7 +245,7 @@ function RemediationTaskDetail({
   const [error, setError] = useState('');
   const saveLock = useRef(false);
   const allowedStatuses = [task.status, ...taskTransitions[task.status]];
-  const canManage = canPerformContinuousAssuranceAction(role, 'resolve_exceptions') && task.status !== 'closed';
+  const canManage = canEdit && task.status !== 'closed';
 
   useEffect(() => {
     setEditing(false);
@@ -390,10 +391,10 @@ export function ContinuousAssuranceOverview() {
       title="Continuous Assurance Overview"
       description="Recorded control assurance, evidence workflows, drift posture, connector health, and trend visibility."
     >
-      {({ workspaceId, role, state, reload }) => {
+      {({ workspaceId, role, hasPermission, state, reload }) => {
         const overview = state!.overview;
         const selectedTask = state!.remediationTasks.find((task) => task.id === taskFilter) || null;
-        const canManageNotifications = canPerformContinuousAssuranceAction(role, 'manage_control_monitors');
+        const canManageNotifications = hasPermission('Controls', 'edit');
         const updateNotification = async (notificationId: string, status: 'read' | 'archived' | 'snoozed') => {
           if (notificationActionLock.current || !workspaceId || !state?.notifications.some((item) => item.id === notificationId)) return;
           notificationActionLock.current = true;
@@ -509,7 +510,7 @@ export function ContinuousAssuranceOverview() {
                   </Card>
                 ))}
               </div>
-              {selectedTask && workspaceId ? <RemediationTaskDetail task={selectedTask} workspaceId={workspaceId} role={role} onClose={() => setSearchParams({})} onReload={reload} /> : taskFilter ? <EmptyStatePanel title="Remediation task unavailable" description="The requested task is not available in this workspace or no longer exists." /> : null}
+              {selectedTask && workspaceId ? <RemediationTaskDetail task={selectedTask} workspaceId={workspaceId} role={role} canEdit={hasPermission('Controls', 'edit')} onClose={() => setSearchParams({})} onReload={reload} /> : taskFilter ? <EmptyStatePanel title="Remediation task unavailable" description="The requested task is not available in this workspace or no longer exists." /> : null}
             </PageSectionCard>
           </>
         );
@@ -629,9 +630,9 @@ export function ContinuousAssuranceTests() {
   const [selectedTest, setSelectedTest] = useState<AutomatedTest | null>(null);
   return (
     <ContinuousAssuranceScaffold title="Automated Tests" description="Build, schedule, run, and review automated control tests with retest and manual override support.">
-      {({ state, workspaceId, role, reload }) => {
+      {({ state, workspaceId, role, hasPermission, reload }) => {
         const tests = state!.tests;
-        const canRun = canPerformContinuousAssuranceAction(role, 'run_automated_tests');
+        const canRun = hasPermission('Controls', 'edit');
         const reviewTest = async (testId: string, input: { status: 'passed' | 'failed' | 'warning' | 'not_applicable'; summary: string; details: string; evidenceIds: string[] }) => {
           if (!workspaceId) throw new Error('Select a workspace before recording a test result.');
           await runAutomatedTest(workspaceId, role, testId, input);
@@ -755,9 +756,10 @@ export function ContinuousAssuranceExceptions() {
 
   return (
     <ContinuousAssuranceScaffold title="Assurance Exceptions" description="Manage failed control tests, missing evidence, connector failures, drift alerts, and overdue assurance blockers.">
-      {({ state, workspaceId, role, reload }) => {
+      {({ state, workspaceId, role, hasPermission, reload }) => {
         const exceptions = state!.exceptions;
-        const canResolve = canPerformContinuousAssuranceAction(role, 'resolve_exceptions');
+        const canCreateTask = hasPermission('Controls', 'create');
+        const canResolve = hasPermission('Controls', 'edit');
         return (
           <>
           {exceptionActionError ? <div role="alert" style={{ padding: theme.spacing[3], borderRadius: theme.borderRadius.md, backgroundColor: theme.colors.semantic.dangerLight, color: theme.colors.semantic.danger }}>{exceptionActionError}</div> : null}
@@ -786,7 +788,7 @@ export function ContinuousAssuranceExceptions() {
                           if (!workspaceId) throw new Error('Select a workspace before creating a remediation task.');
                           await createRemediationTask(workspaceId, role, { sourceType: 'exception', sourceId: item.id, linkedObjectLabel: item.type, title: `Resolve ${item.type}`, description: item.remediationAction, owner: item.owner, priority: item.severity, dueDate: item.dueDate || null, status: 'open', linkedObjectType: 'exception', linkedObjectId: item.id });
                           await reload();
-                        })} disabled={!canResolve || Boolean(exceptionActionKey)}>{exceptionActionKey === `task:${item.id}` ? 'Creating...' : 'Create Task'}</Button>
+                        })} disabled={!canCreateTask || Boolean(exceptionActionKey)}>{exceptionActionKey === `task:${item.id}` ? 'Creating...' : 'Create Task'}</Button>
                         <Button variant="secondary" onClick={() => {
                           if (item.status !== 'resolved') {
                             setExceptionActionError(null);
@@ -1036,8 +1038,8 @@ export function ContinuousAssuranceNotifications() {
 
   return (
     <ContinuousAssuranceScaffold title="Assurance Notifications" description="Review internal assurance alerts generated from persisted control-test results. External delivery is not implied.">
-      {({ workspaceId, role, state, reload }) => {
-        const canManage = canPerformContinuousAssuranceAction(role, 'manage_control_monitors');
+      {({ workspaceId, role, hasPermission, state, reload }) => {
+        const canManage = hasPermission('Controls', 'edit');
         const normalizedSearch = search.trim().toLowerCase();
         const filtered = state!.notifications.filter((item) => {
           const matchesSearch = !normalizedSearch || `${item.title} ${item.detail} ${item.assignedTo || ''}`.toLowerCase().includes(normalizedSearch);
