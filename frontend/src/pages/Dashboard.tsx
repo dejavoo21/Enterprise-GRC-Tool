@@ -2134,6 +2134,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const issuesUnavailable = unavailableDataSources.includes('Issues');
   const evidenceUnavailable = unavailableDataSources.includes('Evidence');
   const controlsUnavailable = unavailableDataSources.includes('Controls');
+  const risksUnavailable = unavailableDataSources.includes('Risks');
   const vendorTiers = useMemo(
     () => ({
       critical: executiveData.vendors.filter((vendor) => vendor.riskTier === 'critical').length,
@@ -2223,7 +2224,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
 
   const executiveAlerts = useMemo<ExecutiveAlertItem[]>(
     () => [
-      { label: 'Critical Risks', count: executiveData.risks.filter((risk) => risk.severity === 'critical').length, severity: executiveData.risks.length === 0 ? 'default' : getToneFromCount(executiveData.risks.filter((risk) => risk.severity === 'critical').length, 1, 3), routeKey: 'risks', note: executiveData.risks.length === 0 ? 'No Risk records are available for assessment.' : 'Risks recorded with critical severity.' },
+      { label: 'Critical Risks', count: executiveData.risks.filter((risk) => risk.severity === 'critical').length, severity: risksUnavailable || executiveData.risks.length === 0 ? 'default' : getToneFromCount(executiveData.risks.filter((risk) => risk.severity === 'critical').length, 1, 3), routeKey: 'risks', note: risksUnavailable ? 'Risk data is unavailable for assessment.' : executiveData.risks.length === 0 ? 'No Risk records are available for assessment.' : 'Risks recorded with critical severity.' },
       { label: 'High/Critical Suppliers', count: enterprisePosture.exceptions.highRiskVendors, severity: executiveData.vendors.length === 0 ? 'default' : getToneFromCount(enterprisePosture.exceptions.highRiskVendors, 1, 2), routeKey: 'tprm-dashboard', note: executiveData.vendors.length === 0 ? 'No supplier records are available for assessment.' : 'Suppliers recorded at high or critical risk tiers.' },
       { label: 'Audit Areas with >2 Open Items', count: auditReadinessPressureAreas, severity: effectiveAuditSummary.length === 0 ? 'default' : getToneFromCount(auditReadinessPressureAreas, 1, 3), routeKey: 'audit-readiness', note: effectiveAuditSummary.length === 0 ? 'No recorded Audit readiness assessments.' : 'Readiness areas with more than two open items.' },
       { label: 'Expired Evidence', count: evidenceHealth.expired, severity: evidenceUnavailable || executiveData.evidence.length === 0 ? 'default' : getToneFromCount(evidenceHealth.expired, 1, 3), routeKey: 'evidence', note: evidenceUnavailable ? 'Evidence data is unavailable for assessment.' : executiveData.evidence.length === 0 ? 'No Evidence records are available for assessment.' : 'Evidence records outside their review date.' },
@@ -2231,7 +2232,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       { label: 'Pending Policy Reviews', count: executiveData.reviewTasks.filter((task) => task.status !== 'completed').length, severity: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'default' : executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success', routeKey: 'governance-documents', note: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'No governance documents or review tasks are recorded.' : 'Recorded policy review tasks awaiting completion.' },
       { label: 'High-Risk AI Systems', count: effectiveAi.highRisk, severity: effectiveAi.score === null ? 'default' : getToneFromCount(effectiveAi.highRisk, 1, 2), routeKey: 'ai-governance', note: effectiveAi.score === null ? 'AI Governance data is unavailable for assessment.' : 'AI systems recorded with a high-risk classification.' },
     ],
-    [auditReadinessPressureAreas, controlCounts.failed, controlsUnavailable, effectiveAi.highRisk, effectiveAi.score, effectiveAuditSummary.length, enterprisePosture.exceptions.highRiskVendors, evidenceHealth.expired, evidenceUnavailable, executiveData.controls.length, executiveData.evidence.length, executiveData.governanceDocuments.length, executiveData.reviewTasks, executiveData.risks, executiveData.vendors.length],
+    [auditReadinessPressureAreas, controlCounts.failed, controlsUnavailable, effectiveAi.highRisk, effectiveAi.score, effectiveAuditSummary.length, enterprisePosture.exceptions.highRiskVendors, evidenceHealth.expired, evidenceUnavailable, executiveData.controls.length, executiveData.evidence.length, executiveData.governanceDocuments.length, executiveData.reviewTasks, executiveData.risks, executiveData.vendors.length, risksUnavailable],
   );
 
   const executiveCalendar = useMemo<ExecutiveCalendarItem[]>(
@@ -2248,7 +2249,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
 
   const crossDomainLinks = useMemo<CrossDomainLink[]>(
     () => [
-      { label: 'Risk and Control posture', count: executiveData.controls.length, status: controlsUnavailable || executiveData.controls.length === 0 ? 'default' : controlCounts.failed > 0 ? 'warning' : 'success', affectedDomains: controlsUnavailable ? 'Control data unavailable for assessment' : executiveData.controls.length === 0 ? 'No Control records available for assessment' : `${executiveData.risks.length} risks and ${executiveData.controls.length} Controls currently in scope`, routeKey: 'controls' },
+      { label: 'Risk and Control posture', count: executiveData.controls.length, status: risksUnavailable || controlsUnavailable || executiveData.controls.length === 0 ? 'default' : controlCounts.failed > 0 ? 'warning' : 'success', affectedDomains: risksUnavailable || controlsUnavailable ? 'Risk or Control data unavailable for assessment' : executiveData.controls.length === 0 ? 'No Control records available for assessment' : `${executiveData.risks.length} risks and ${executiveData.controls.length} Controls currently in scope`, routeKey: 'controls' },
       { label: 'Control Evidence posture', count: executiveData.evidence.length, status: controlsUnavailable || evidenceUnavailable || (executiveData.evidence.length === 0 && executiveData.controls.length === 0) ? 'default' : evidenceHealth.missing > 0 ? 'warning' : 'success', affectedDomains: controlsUnavailable || evidenceUnavailable ? 'Control or Evidence data unavailable for assessment' : executiveData.evidence.length === 0 && executiveData.controls.length === 0 ? 'No Control or Evidence records' : `${evidenceHealth.missing} Control Evidence gaps by record count`, routeKey: 'evidence' },
       { label: 'Audit assurance workload', count: effectiveAuditSummary.reduce((sum, item) => sum + item.openItems, 0), status: effectiveAuditSummary.length === 0 ? 'default' : enterprisePosture.exceptions.auditBlockers > 0 ? 'warning' : 'success', affectedDomains: effectiveAuditSummary.length === 0 ? 'No recorded Audit readiness assessments' : `${enterprisePosture.exceptions.auditBlockers} Audit blockers recorded`, routeKey: 'audit-readiness' },
       { label: 'Framework assurance posture', count: frameworkRows.length, status: frameworkRows.length === 0 ? 'default' : frameworkRows.some((item) => item.coverage < 60) ? 'warning' : 'success', affectedDomains: frameworkRows.length === 0 ? 'No assessed framework coverage' : `${frameworkRows.filter((item) => item.coverage < 80).length} frameworks require assurance uplift`, routeKey: 'reports' },
@@ -2257,11 +2258,11 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       { label: 'AI governance posture', count: effectiveAi.systems, status: effectiveAi.score === null ? 'default' : effectiveAi.highRisk > 0 ? 'warning' : 'success', affectedDomains: effectiveAi.score === null ? 'AI governance not assessed' : `${effectiveAi.highRisk} high-risk AI systems under governance review`, routeKey: 'ai-governance' },
       { label: 'Privacy governance posture', count: privacyState?.summary.openPrivacyRisks || 0, status: !privacyState ? 'default' : privacyState.summary.openPrivacyRisks > 0 ? 'warning' : 'success', affectedDomains: privacyState?.summary.retentionCompliance == null ? 'Retention compliance not assessed' : `${privacyState.summary.retentionCompliance}% recorded retention compliance`, routeKey: 'privacy-data-governance' },
     ],
-    [controlCounts.failed, controlsUnavailable, effectiveAi.highRisk, effectiveAi.score, effectiveAi.systems, effectiveAuditSummary, enterprisePosture.exceptions.auditBlockers, evidenceHealth.missing, evidenceUnavailable, executiveData.controls.length, executiveData.evidence.length, executiveData.risks.length, executiveData.vendors.length, frameworkRows, privacyState, reportingCenterState, vendorTiers.critical, vendorTiers.high],
+    [controlCounts.failed, controlsUnavailable, effectiveAi.highRisk, effectiveAi.score, effectiveAi.systems, effectiveAuditSummary, enterprisePosture.exceptions.auditBlockers, evidenceHealth.missing, evidenceUnavailable, executiveData.controls.length, executiveData.evidence.length, executiveData.risks.length, executiveData.vendors.length, frameworkRows, privacyState, reportingCenterState, risksUnavailable, vendorTiers.critical, vendorTiers.high],
   );
 
   const overviewCards: Array<{ icon: ReactNode; title: string; metric: string; trend: string; tone: Tone; cta: string; path: string }> = [
-    { icon: <RiskIcon size={18} />, title: 'Risk Management', metric: enterpriseRiskScore === null ? 'Not assessed' : `${enterprisePosture.exceptions.risksOutsideAppetite} outside appetite`, trend: enterpriseRiskScore === null ? 'No Risk records in scope' : enterprisePosture.appetiteStatus, tone: enterpriseRiskScore === null ? 'default' : enterprisePosture.appetiteStatus === 'Outside' ? 'warning' : 'success', cta: 'View risks', path: 'risks' },
+    { icon: <RiskIcon size={18} />, title: 'Risk Management', metric: enterpriseRiskScore === null ? 'Not assessed' : `${enterprisePosture.exceptions.risksOutsideAppetite} outside appetite`, trend: risksUnavailable ? 'Risk data unavailable' : enterpriseRiskScore === null ? 'No Risk records in scope' : enterprisePosture.appetiteStatus, tone: risksUnavailable || enterpriseRiskScore === null ? 'default' : enterprisePosture.appetiteStatus === 'Outside' ? 'warning' : 'success', cta: 'View risks', path: 'risks' },
     { icon: <ReportsIcon size={18} />, title: 'Compliance & Frameworks', metric: formatOptionalPercent(metrics.complianceCoverage), trend: frameworkRows.length ? `${frameworkRows.length} mapped` : 'No assessed frameworks', tone: metrics.complianceCoverage === null ? 'default' : getToneFromScore(metrics.complianceCoverage), cta: 'Open compliance', path: 'reports' },
     { icon: <RiskIcon size={18} />, title: 'Controls & Assurance', metric: executiveData.controls.length ? `${controlCounts.implemented} implemented` : 'Not assessed', trend: controlsUnavailable ? 'Control data unavailable' : executiveData.controls.length ? `${controlCounts.inProgress} in progress` : 'No Control records', tone: controlsUnavailable || executiveData.controls.length === 0 ? 'default' : controlCounts.failed > 0 ? 'warning' : 'success', cta: 'Review controls', path: 'controls' },
     { icon: <ReportsIcon size={18} />, title: 'Evidence Management', metric: executiveData.evidence.length ? `${evidenceHealth.valid} valid` : 'Not assessed', trend: evidenceUnavailable ? 'Evidence data unavailable' : executiveData.evidence.length ? `${evidenceHealth.dueForReview} due` : 'No Evidence records', tone: evidenceUnavailable || executiveData.evidence.length === 0 ? 'default' : evidenceHealth.expired > 0 ? 'warning' : 'success', cta: 'Request evidence', path: 'evidence' },
@@ -2356,7 +2357,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       label: 'Enterprise Risk Score',
       value: enterpriseRiskScore === null ? 'Not assessed' : Math.round(enterpriseRiskScore),
       tone: enterpriseRiskScore === null ? 'default' : getToneFromScore(enterpriseRiskScore),
-      statusLabel: enterpriseRiskScore === null ? 'No Risk records in scope' : getKpiStatusLabel('Enterprise Risk Score', enterpriseRiskScore, getToneFromScore(enterpriseRiskScore)),
+      statusLabel: risksUnavailable ? 'Risk data unavailable' : enterpriseRiskScore === null ? 'No Risk records in scope' : getKpiStatusLabel('Enterprise Risk Score', enterpriseRiskScore, getToneFromScore(enterpriseRiskScore)),
       path: 'risks',
       delta: 'No trend',
       trendPoints: enterpriseRiskKpiTrend,
@@ -2586,7 +2587,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     {
       label: 'Risk Momentum',
       value: metrics.priorityRisks[0] ? metrics.priorityRisks[0].title : 'Risk posture not assessed',
-      note: metrics.priorityRisks[0] ? `${metrics.priorityRisks[0].residual} residual with ${metrics.priorityRisks[0].status.toLowerCase()} status.` : 'No Risk records are present in the current scope.',
+      note: risksUnavailable ? 'Risk data is unavailable for assessment.' : metrics.priorityRisks[0] ? `${metrics.priorityRisks[0].residual} residual with ${metrics.priorityRisks[0].status.toLowerCase()} status.` : 'No Risk records are present in the current scope.',
       tone: metrics.priorityRisks[0] ? 'warning' as Tone : 'default' as Tone,
       routeKey: 'risks',
       trend: 'Current snapshot',
@@ -2787,7 +2788,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       <section id="executive-dashboard-panel-risk-compliance" role={isExecutiveDashboard ? 'tabpanel' : undefined} aria-labelledby={isExecutiveDashboard ? 'executive-dashboard-tab-risk-compliance' : undefined} style={{ display: showDashboardTab('risk-compliance') ? 'grid' : 'none', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14, alignItems: 'stretch', paddingTop: 0 }}>
         <SectionContainer title="Risk Heatmap" subtitle="Residual matrix" action={<Button variant="secondary" onClick={() => navigateTo('risks')}>View Risk Register</Button>} priority="primary" compact>
           <div style={{ minHeight: 174, height: '100%', display: 'grid', alignItems: 'start', paddingTop: 0, paddingBottom: 0 }}>
-            <ExecutiveRiskHeatmap risks={scopedRisks} />
+            {risksUnavailable ? <div role="status" style={{ color: theme.colors.text.muted, textAlign: 'center', padding: theme.spacing[4] }}>Risk data unavailable for heatmap analysis</div> : <ExecutiveRiskHeatmap risks={scopedRisks} />}
           </div>
         </SectionContainer>
         <ChartPanel title="Top Risk Categories" subtitle="Risk mix" summary={<Button variant="secondary" onClick={() => navigateTo('risks')}>View All Risks</Button>} priority="primary" compact>
@@ -2798,15 +2799,15 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, borderTop: border, paddingTop: 6, marginTop: 'auto', marginBottom: 2 }}>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Domains</span>
-                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.main, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{topRiskCategorySegments.filter((segment) => segment.value > 0).length}</strong>
+                <strong style={{ fontSize: theme.typography.sizes.sm, color: risksUnavailable ? theme.colors.text.muted : theme.colors.text.main, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{risksUnavailable ? 'Not assessed' : topRiskCategorySegments.filter((segment) => segment.value > 0).length}</strong>
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Critical</span>
-                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.semantic.danger, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{scopedRisks.filter((risk) => (risk.severity || '').toLowerCase() === 'critical').length}</strong>
+                <strong style={{ fontSize: theme.typography.sizes.sm, color: risksUnavailable ? theme.colors.text.muted : theme.colors.semantic.danger, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{risksUnavailable ? 'Not assessed' : scopedRisks.filter((risk) => (risk.severity || '').toLowerCase() === 'critical').length}</strong>
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Outside appetite</span>
-                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.semantic.warning, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{enterprisePosture.exceptions.risksOutsideAppetite}</strong>
+                <strong style={{ fontSize: theme.typography.sizes.sm, color: risksUnavailable ? theme.colors.text.muted : theme.colors.semantic.warning, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{risksUnavailable ? 'Not assessed' : enterprisePosture.exceptions.risksOutsideAppetite}</strong>
               </div>
             </div>
           </div>
@@ -3195,13 +3196,13 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           actionLabel="View Risk Analytics"
           onAction={() => navigateTo('risks')}
           metrics={[
-            { label: 'Critical', value: scopedRisks.filter((risk) => risk.severity === 'critical').length, color: theme.colors.semantic.danger },
-            { label: 'High', value: scopedRisks.filter((risk) => risk.severity === 'high').length, color: '#f97316' },
-            { label: 'Outside Appetite', value: enterprisePosture.exceptions.risksOutsideAppetite, color: theme.colors.semantic.warning },
-            { label: 'Priority Risks', value: metrics.priorityRisks.length, color: theme.colors.text.main },
+            { label: 'Critical', value: risksUnavailable ? 'Not assessed' : scopedRisks.filter((risk) => risk.severity === 'critical').length, color: risksUnavailable ? theme.colors.text.muted : theme.colors.semantic.danger },
+            { label: 'High', value: risksUnavailable ? 'Not assessed' : scopedRisks.filter((risk) => risk.severity === 'high').length, color: risksUnavailable ? theme.colors.text.muted : '#f97316' },
+            { label: 'Outside Appetite', value: risksUnavailable ? 'Not assessed' : enterprisePosture.exceptions.risksOutsideAppetite, color: risksUnavailable ? theme.colors.text.muted : theme.colors.semantic.warning },
+            { label: 'Priority Risks', value: risksUnavailable ? 'Not assessed' : metrics.priorityRisks.length, color: risksUnavailable ? theme.colors.text.muted : theme.colors.text.main },
           ]}
         >
-          <MultiLineTrendChart series={riskTrendSeries} emptyMessage="No recent high-risk activity available yet" minValue={riskTrendDomain.min} maxValue={riskTrendDomain.max} />
+          <MultiLineTrendChart series={riskTrendSeries} emptyMessage={risksUnavailable ? 'Risk data unavailable for activity analysis' : 'No recent high-risk activity available yet'} minValue={riskTrendDomain.min} maxValue={riskTrendDomain.max} />
         </ExecutiveTrendCard>
         <ExecutiveTrendCard
           title="Compliance Trend"

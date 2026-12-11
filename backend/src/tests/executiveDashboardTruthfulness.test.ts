@@ -155,7 +155,7 @@ test('evidence posture remains unassessed without evidence records', () => {
 test('control posture remains unassessed without control records', () => {
   const dashboard = read('../frontend/src/pages/Dashboard.tsx');
 
-  assert.match(dashboard, /label: 'Risk and Control posture'[^\n]*status: controlsUnavailable \|\| executiveData\.controls\.length === 0 \? 'default'/);
+  assert.match(dashboard, /label: 'Risk and Control posture'[^\n]*status: risksUnavailable \|\| controlsUnavailable \|\| executiveData\.controls\.length === 0 \? 'default'/);
   assert.match(dashboard, /'No Control records available for assessment'/);
   assert.match(dashboard, /title: 'Controls & Assurance'[^\n]*'Not assessed'[^\n]*'No Control records'/);
   assert.doesNotMatch(dashboard, /risks mapped into control coverage/);
@@ -360,8 +360,19 @@ test('executive control surfaces do not turn a rejected source into zero metrics
 
   assert.match(dashboard, /const controlsUnavailable = unavailableDataSources\.includes\('Controls'\)/);
   assert.match(dashboard, /controlsUnavailable \? 'Control data is unavailable for assessment\.'/);
-  assert.match(dashboard, /controlsUnavailable \? 'Control data unavailable for assessment'/);
+  assert.match(dashboard, /risksUnavailable \|\| controlsUnavailable \? 'Risk or Control data unavailable for assessment'/);
   assert.match(dashboard, /controlsUnavailable \? 'Control data unavailable' : executiveData\.controls\.length/);
   assert.equal((dashboard.match(/controlsUnavailable \? 'Not assessed' : controlCounts\./g) || []).length >= 7, true);
   assert.match(dashboard, /controlsUnavailable \? 'Control data unavailable for compliance analysis'/);
+});
+
+test('executive risk surfaces do not turn a rejected source into zero metrics', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const risksUnavailable = unavailableDataSources\.includes\('Risks'\)/);
+  assert.match(dashboard, /risksUnavailable \? 'Risk data is unavailable for assessment\.'/);
+  assert.match(dashboard, /risksUnavailable \? 'Risk data unavailable' : enterpriseRiskScore/);
+  assert.match(dashboard, /risksUnavailable \? <div role="status"[^\n]*>Risk data unavailable for heatmap analysis<\/div>/);
+  assert.equal((dashboard.match(/risksUnavailable \? 'Not assessed' :/g) || []).length >= 7, true);
+  assert.match(dashboard, /risksUnavailable \? 'Risk data unavailable for activity analysis'/);
 });
