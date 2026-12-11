@@ -49,6 +49,9 @@ test('Privacy framework UI is catalog driven, explicit and Activity Ledger navig
   assert.match(page, /privacy-activity-privacy_framework-\$\{framework\.id\}/);
   assert.match(page, /activityStyle\('privacy_framework', framework\.id\)/);
   assert.match(targets, /privacy_framework: 'Open Privacy Framework'/);
+  assert.match(page, /framework\.createdBy === user\.id/);
+  assert.match(page, /Independent approval required/);
+  assert.match(page, /disabled=\{isAdopter\}/);
 });
 
 test('Privacy framework migration is additive, workspace constrained and registered after assessments', () => {
