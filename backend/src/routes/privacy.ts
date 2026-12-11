@@ -6,6 +6,8 @@ import {
   transitionDataDiscoveryRecord,
   listDataDiscoveryLifecycleEvents,
   createDataGovernanceRecord,
+  transitionDataGovernanceRecord,
+  listDataGovernanceLifecycleEvents,
   createDataInventoryRecord,
   getDataInventoryRecord,
   getDataClassificationHistory,
@@ -53,7 +55,7 @@ import { PrivacyConsentValidationError } from '../services/privacyConsentRules.j
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
 import type { PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
-import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
+import { PrivacyGovernanceValidationError, type PrivacyGovernanceAction } from '../services/privacyGovernanceRules.js';
 import { PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
@@ -661,6 +663,34 @@ router.post('/governance', requirePermission('Policies', 'edit'), async (req, re
   } catch (error) {
     const validation = error instanceof PrivacyGovernanceValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_GOVERNANCE_CREATE_FAILED', message: validation ? error.message : 'Failed to create governance record' } });
+  }
+});
+
+router.get('/governance/:id/history', requirePermission('Policies', 'view'), async (req, res) => {
+  try { res.json({ data: await listDataGovernanceLifecycleEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load governance review history';
+    const unavailable = message === 'Data governance record is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_GOVERNANCE_NOT_FOUND' : 'PRIVACY_GOVERNANCE_HISTORY_FAILED', message: unavailable ? message : 'Failed to load governance review history' } });
+  }
+});
+
+router.post('/governance/:id/transition', requirePermission('Policies', 'edit'), async (req, res) => {
+  try {
+    const allowed: PrivacyGovernanceAction[] = ['start', 'complete'];
+    if (!allowed.includes(req.body?.action)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported governance review transition.' } });
+    const record = await transitionDataGovernanceRecord(getWorkspaceId(req), req.params.id, req.body.action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'Privacy data governance review updated', category: 'policy', targetType: 'privacy_data_governance', targetId: record.id, targetName: record.dataDomain,
+      newValue: record, outcome: 'success', severity: 'medium',
+      notes: 'Human-reviewed ownership and stewardship decision recorded. LAFLO did not verify employment, authority, or external data quality.',
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update governance review';
+    const unavailable = message === 'Data governance record is unavailable in this workspace.';
+    const validation = error instanceof PrivacyGovernanceValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_GOVERNANCE_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_GOVERNANCE_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to update governance review' } });
   }
 });
 

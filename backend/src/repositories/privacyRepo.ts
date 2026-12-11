@@ -6,7 +6,7 @@ import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/p
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryDecision, normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError, type PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
-import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
+import { normalizeDataGovernanceDecision, normalizeDataGovernanceIntake, PrivacyGovernanceValidationError, type PrivacyGovernanceAction } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore, normalizeDataQualityDecision, PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
 import { normalizePrivacyRiskDecision, normalizePrivacyRiskIntake, PrivacyRiskValidationError, type PrivacyRiskAction } from '../services/privacyRiskRules.js';
@@ -37,6 +37,7 @@ import type {
   PrivacyExecutiveView,
   PrivacyDiscoveryLifecycleEvent,
   PrivacyQualityLifecycleEvent,
+  PrivacyGovernanceLifecycleEvent,
   PrivacyFrameworkRecord,
   PrivacyReportRecord,
   PrivacyReportType,
@@ -368,6 +369,15 @@ function mapGovernance(row: Row): DataGovernanceRecord {
     status: row.status as PrivacyStatus,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapGovernanceLifecycleEvent(row: Row): PrivacyGovernanceLifecycleEvent {
+  return {
+    id: String(row.id), workspaceId: String(row.workspace_id), governanceId: String(row.governance_id),
+    action: row.action as PrivacyGovernanceLifecycleEvent['action'], fromStatus: row.from_status as PrivacyStatus, toStatus: row.to_status as PrivacyStatus,
+    dataOwner: String(row.data_owner), dataSteward: String(row.data_steward), dataCustodian: String(row.data_custodian),
+    lifecycleStage: String(row.lifecycle_stage), glossaryTerm: String(row.glossary_term), actorId: String(row.actor_id),
+    rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at),
   };
 }
 function mapLineage(row: Row): DataLineageRecord {
@@ -1092,6 +1102,47 @@ export async function createDataGovernanceRecord(workspaceId: string, input: Par
     [generateId('dgov'), workspaceId, reviewed.dataDomain, reviewed.dataOwner, reviewed.dataSteward, reviewed.dataCustodian, reviewed.dataQualityScore, reviewed.lifecycleStage, reviewed.glossaryTerm, reviewed.status],
   );
   return mapGovernance(result.rows[0] as Row);
+}
+export async function transitionDataGovernanceRecord(
+  workspaceId: string,
+  id: string,
+  action: PrivacyGovernanceAction,
+  actorId: string,
+  input: Partial<DataGovernanceRecord> & { rationale?: unknown; evidence?: unknown },
+) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM data_governance_center WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Data governance record is unavailable in this workspace.');
+    const current = mapGovernance(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyGovernanceValidationError('A valid governance review actor is required.');
+    const reviewed = normalizeDataGovernanceDecision(current, action, input);
+    const result = await client.query(
+      `UPDATE data_governance_center SET data_owner=$3,data_steward=$4,data_custodian=$5,lifecycle_stage=$6,glossary_term=$7,status=$8,updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, reviewed.dataOwner, reviewed.dataSteward, reviewed.dataCustodian, reviewed.lifecycleStage, reviewed.glossaryTerm, reviewed.status],
+    );
+    await client.query(
+      `INSERT INTO privacy_governance_lifecycle_events
+       (id,workspace_id,governance_id,action,from_status,to_status,data_owner,data_steward,data_custodian,lifecycle_stage,glossary_term,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)`,
+      [generateId('governance_event'), workspaceId, id, action, current.status, reviewed.status, reviewed.dataOwner, reviewed.dataSteward, reviewed.dataCustodian, reviewed.lifecycleStage, reviewed.glossaryTerm, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapGovernance(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function listDataGovernanceLifecycleEvents(workspaceId: string, id: string): Promise<PrivacyGovernanceLifecycleEvent[]> {
+  const exists = await query('SELECT 1 FROM data_governance_center WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Data governance record is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_governance_lifecycle_events WHERE workspace_id=$1 AND governance_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapGovernanceLifecycleEvent(row as Row));
 }
 export async function createDataLineageRecord(workspaceId: string, input: Partial<DataLineageRecord>) {
   const result = await query(

@@ -582,6 +582,7 @@ import type {
   DataDiscoveryRecord,
   PrivacyDiscoveryLifecycleEvent,
   DataGovernanceRecord,
+  PrivacyGovernanceLifecycleEvent,
   DataInventoryRecord,
   DataLineageRecord,
   DataQualityRecord,
@@ -1608,6 +1609,18 @@ export async function createDataGovernanceEntry(payload: Partial<DataGovernanceR
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function transitionDataGovernanceEntry(id: string, action: 'start' | 'complete', payload: Partial<DataGovernanceRecord> & { rationale: string; evidence: string[] }): Promise<DataGovernanceRecord> {
+  const result = await apiCall<{ data: DataGovernanceRecord; error: null }>(`${API_BASE}/privacy/governance/${encodeURIComponent(id)}/transition`, {
+    method: 'POST', body: JSON.stringify({ action, ...payload }),
+  });
+  return result.data;
+}
+
+export async function fetchDataGovernanceHistory(id: string): Promise<PrivacyGovernanceLifecycleEvent[]> {
+  const result = await apiCall<{ data: PrivacyGovernanceLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/governance/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

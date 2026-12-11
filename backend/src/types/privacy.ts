@@ -358,6 +358,24 @@ export interface DataGovernanceRecord {
   updatedAt: string;
 }
 
+export interface PrivacyGovernanceLifecycleEvent {
+  id: string;
+  workspaceId: string;
+  governanceId: string;
+  action: 'start' | 'complete';
+  fromStatus: PrivacyStatus;
+  toStatus: PrivacyStatus;
+  dataOwner: string;
+  dataSteward: string;
+  dataCustodian: string;
+  lifecycleStage: string;
+  glossaryTerm: string;
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface DataLineageRecord {
   id: string;
   workspaceId: string;
