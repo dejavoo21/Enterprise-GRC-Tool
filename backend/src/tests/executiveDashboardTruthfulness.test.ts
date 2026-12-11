@@ -140,3 +140,14 @@ test('compliance coverage remains unassessed without recorded inputs', async () 
   assert.match(dashboard, /currentValue: metrics\.complianceCoverage === null \? null/);
   assert.match(metrics, /complianceCoverage: number \| null/);
 });
+
+test('evidence posture remains unassessed without evidence records', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /label: 'Evidence Health'[^\n]*'Not assessed'[^\n]*'No Evidence records'/);
+  assert.match(dashboard, /title: 'Evidence Management'[^\n]*'Not assessed'[^\n]*'No Evidence records'/);
+  assert.match(dashboard, /value: executiveData\.evidence\.length === 0 \? 'Evidence posture not assessed'/);
+  assert.match(dashboard, /'No Evidence records are available for freshness assessment\.'/);
+  assert.match(dashboard, /executiveData\.evidence\.length \? `\$\{Math\.round[^\n]*: 'Not assessed'/);
+  assert.doesNotMatch(dashboard, /executiveData\.evidence\.length \?[^\n]*: '0%'/);
+});

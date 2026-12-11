@@ -2189,7 +2189,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   }, [scopedRisks]);
 
   const secondaryIndicators: Array<{ label: string; value: string | number; detail: string; tone: Tone }> = [
-    { label: 'Evidence Health', value: formatPercent(executiveData.evidence.length ? (evidenceHealth.valid / executiveData.evidence.length) * 100 : 0), detail: `${evidenceHealth.expired} expired`, tone: evidenceHealth.expired > 0 ? 'warning' : 'success' as Tone },
+    { label: 'Evidence Health', value: executiveData.evidence.length ? formatPercent((evidenceHealth.valid / executiveData.evidence.length) * 100) : 'Not assessed', detail: executiveData.evidence.length ? `${evidenceHealth.expired} expired` : 'No Evidence records', tone: executiveData.evidence.length === 0 ? 'default' : evidenceHealth.expired > 0 ? 'warning' : 'success' as Tone },
     { label: 'Third-Party Exposure', value: metrics.vendorExposure, detail: executiveData.vendors.length ? `${enterprisePosture.exceptions.highRiskVendors} high-risk` : 'No supplier records', tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : metrics.vendorExposure === 'Not assessed' ? 'default' : 'success' as Tone },
     { label: 'Policy Governance', value: executiveData.reviewTasks.filter((task) => task.status !== 'completed').length, detail: `${executiveData.governanceDocuments.length} docs`, tone: executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success' as Tone },
     { label: 'Training Completion', value: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), detail: `${effectiveTrainingSummary.overdueAssignments || 0} overdue`, tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate) },
@@ -2230,7 +2230,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const crossDomainLinks = useMemo<CrossDomainLink[]>(
     () => [
       { label: 'Risk ↔ Controls', count: executiveData.controls.length, status: controlCounts.failed > 0 ? 'warning' : 'success', affectedDomains: `${executiveData.risks.length} risks mapped into control coverage`, routeKey: 'controls' },
-      { label: 'Controls ↔ Evidence', count: executiveData.evidence.length, status: evidenceHealth.missing > 0 ? 'warning' : 'success', affectedDomains: `${evidenceHealth.missing} control evidence gaps`, routeKey: 'evidence' },
+      { label: 'Controls ↔ Evidence', count: executiveData.evidence.length, status: executiveData.evidence.length === 0 && executiveData.controls.length === 0 ? 'default' : evidenceHealth.missing > 0 ? 'warning' : 'success', affectedDomains: executiveData.evidence.length === 0 && executiveData.controls.length === 0 ? 'No Control or Evidence records' : `${evidenceHealth.missing} control evidence gaps`, routeKey: 'evidence' },
       { label: 'Evidence ↔ Audits', count: effectiveAuditSummary.reduce((sum, item) => sum + item.openItems, 0), status: enterprisePosture.exceptions.auditBlockers > 0 ? 'warning' : 'success', affectedDomains: `${enterprisePosture.exceptions.auditBlockers} audit blockers across evidence packs`, routeKey: 'audit-readiness' },
       { label: 'Audits ↔ Compliance', count: frameworkRows.length, status: frameworkRows.some((item) => item.coverage < 60) ? 'warning' : 'success', affectedDomains: `${frameworkRows.filter((item) => item.coverage < 80).length} frameworks require assurance uplift`, routeKey: 'reports' },
       { label: 'Compliance ↔ Board Reporting', count: reportingCenterState?.generatedReports.length || 0, status: (reportingCenterState?.summary.awaitingAttestation || 0) > 0 ? 'warning' : 'success', affectedDomains: `${reportingCenterState?.summary.awaitingAttestation || 0} generated reports await attestation`, routeKey: 'reports' },
@@ -2245,7 +2245,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     { icon: <RiskIcon size={18} />, title: 'Risk Management', metric: `${enterprisePosture.exceptions.risksOutsideAppetite} outside appetite`, trend: enterprisePosture.appetiteStatus, tone: enterprisePosture.appetiteStatus === 'Outside' ? 'warning' : 'success', cta: 'View risks', path: 'risks' },
     { icon: <ReportsIcon size={18} />, title: 'Compliance & Frameworks', metric: formatOptionalPercent(metrics.complianceCoverage), trend: frameworkRows.length ? `${frameworkRows.length} mapped` : 'No assessed frameworks', tone: metrics.complianceCoverage === null ? 'default' : getToneFromScore(metrics.complianceCoverage), cta: 'Open compliance', path: 'reports' },
     { icon: <RiskIcon size={18} />, title: 'Controls & Assurance', metric: `${controlCounts.implemented} implemented`, trend: `${controlCounts.inProgress} in progress`, tone: controlCounts.failed > 0 ? 'warning' : 'success', cta: 'Review controls', path: 'controls' },
-    { icon: <ReportsIcon size={18} />, title: 'Evidence Management', metric: `${evidenceHealth.valid} valid`, trend: `${evidenceHealth.dueForReview} due`, tone: evidenceHealth.expired > 0 ? 'warning' : 'success', cta: 'Request evidence', path: 'evidence' },
+    { icon: <ReportsIcon size={18} />, title: 'Evidence Management', metric: executiveData.evidence.length ? `${evidenceHealth.valid} valid` : 'Not assessed', trend: executiveData.evidence.length ? `${evidenceHealth.dueForReview} due` : 'No Evidence records', tone: executiveData.evidence.length === 0 ? 'default' : evidenceHealth.expired > 0 ? 'warning' : 'success', cta: 'Request evidence', path: 'evidence' },
     { icon: <AuditIcon size={18} />, title: 'Audit Readiness', metric: formatOptionalPercent(auditAverage), trend: `${enterprisePosture.exceptions.auditBlockers} blockers`, tone: auditAverage === null ? 'warning' : getToneFromScore(auditAverage), cta: 'Open audit', path: 'audit-readiness' },
     { icon: <VendorIcon size={18} />, title: 'Third-Party Risk', metric: metrics.vendorExposure, trend: executiveData.vendors.length ? `${enterprisePosture.exceptions.highRiskVendors} high-risk` : 'No supplier records', tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : metrics.vendorExposure === 'Not assessed' ? 'default' : 'success', cta: 'Review vendors', path: 'tprm-dashboard' },
     { icon: <PolicyIcon size={18} />, title: 'Governance & Policies', metric: `${executiveData.governanceDocuments.length} documents`, trend: `${executiveData.reviewTasks.filter((task) => task.status !== 'completed').length} pending`, tone: executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success', cta: 'Open governance', path: 'governance-documents' },
@@ -2582,9 +2582,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Evidence Pressure',
-      value: evidenceHealth.expired > 0 ? `${evidenceHealth.expired} artifacts expired` : `${evidenceHealth.dueForReview} items nearing expiry`,
-      note: evidenceHealth.expired > 0 ? `${evidenceHealth.missing} missing and ${evidenceHealth.dueForReview} nearing expiry.` : 'Evidence freshness is within review tolerance.',
-      tone: evidenceHealth.expired > 0 ? 'critical' as Tone : evidenceHealth.dueForReview > 0 ? 'warning' as Tone : 'success' as Tone,
+      value: executiveData.evidence.length === 0 ? 'Evidence posture not assessed' : evidenceHealth.expired > 0 ? `${evidenceHealth.expired} artifacts expired` : `${evidenceHealth.dueForReview} items nearing expiry`,
+      note: executiveData.evidence.length === 0 ? 'No Evidence records are available for freshness assessment.' : evidenceHealth.expired > 0 ? `${evidenceHealth.missing} missing and ${evidenceHealth.dueForReview} nearing expiry.` : 'Evidence freshness is within review tolerance.',
+      tone: executiveData.evidence.length === 0 ? 'default' as Tone : evidenceHealth.expired > 0 ? 'critical' as Tone : evidenceHealth.dueForReview > 0 ? 'warning' as Tone : 'success' as Tone,
       routeKey: 'evidence',
       trend: 'Current snapshot',
       action: 'Open evidence workspace',
@@ -2853,7 +2853,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Freshness</span>
-                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.primary, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{executiveData.evidence.length ? `${Math.round((evidenceHealth.valid / executiveData.evidence.length) * 100)}%` : '0%'}</strong>
+                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.primary, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{executiveData.evidence.length ? `${Math.round((evidenceHealth.valid / executiveData.evidence.length) * 100)}%` : 'Not assessed'}</strong>
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Controls</span>
