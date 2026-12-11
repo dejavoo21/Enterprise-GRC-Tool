@@ -5,7 +5,7 @@ import { migrationManifest } from '../scripts/migrationManifest.js';
 import { normalizePrivacyComplianceAssessment, PrivacyComplianceValidationError } from '../services/privacyComplianceRules.js';
 
 const valid = {
-  frameworkCode: 'iso 27701', frameworkName: 'ISO/IEC 27701', score: 82, targetScore: 80, gapCount: 0,
+  frameworkCode: 'iso 27701', score: 82, targetScore: 80, gapCount: 0,
   evidenceCoveragePercent: 75, riskExposureScore: 20, controlCoveragePercent: 88, readinessPercent: 84,
   rationale: 'Reviewed against the recorded control and evidence scope.', evidence: ['EVD-001'],
 };
@@ -31,6 +31,8 @@ test('privacy compliance persistence is workspace locked, permission governed an
   const routes = readFileSync('src/routes/privacy.ts', 'utf8');
   const block = repository.slice(repository.indexOf('export async function recordPrivacyComplianceAssessment'), repository.indexOf('export async function createPrivacyAuditRecord'));
   assert.match(block, /normalizePrivacyComplianceAssessment\(input\)/);
+  assert.match(block, /privacy_frameworks[\s\S]*workspace_id=\$1 AND code=\$2 AND status='active'[\s\S]*FOR SHARE/);
+  assert.match(block, /frameworkName = String\(frameworkResult\.rows\[0\]\.name\)/);
   assert.match(block, /workspace_id=\$1 AND framework_code=\$2 FOR UPDATE/);
   assert.match(block, /INSERT INTO privacy_compliance_assessment_events/);
   assert.match(block, /client\.query\('BEGIN'\)/);
@@ -60,4 +62,6 @@ test('privacy compliance activity opens the exact current-workspace assessment',
   assert.match(page, /type === 'privacy_compliance_program'.*state\.compliancePrograms/);
   assert.match(page, /privacy-activity-privacy_compliance_program-\$\{item\.id\}/);
   assert.match(page, /activityStyle\('privacy_compliance_program', item\.id\)/);
+  assert.match(page, /Only active frameworks registered in this workspace can be assessed/);
+  assert.match(page, /state\?\.frameworks\.filter\(\(item\) => item\.status === 'active'\)/);
 });

@@ -4,7 +4,6 @@ export class PrivacyComplianceValidationError extends Error {}
 
 export interface PrivacyComplianceAssessmentInput {
   frameworkCode?: unknown;
-  frameworkName?: unknown;
   score?: unknown;
   targetScore?: unknown;
   gapCount?: unknown;
@@ -48,7 +47,6 @@ export function normalizePrivacyComplianceAssessment(input: PrivacyComplianceAss
 
   return {
     frameworkCode,
-    frameworkName: boundedText(input.frameworkName, 'Framework name', 2, 200),
     score,
     targetScore,
     gapCount,

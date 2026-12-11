@@ -1372,7 +1372,6 @@ export async function fetchPrivacyState(): Promise<PrivacyState> {
 
 export async function recordPrivacyComplianceAssessment(payload: {
   frameworkCode: string;
-  frameworkName: string;
   score: number;
   targetScore: number;
   gapCount: number;

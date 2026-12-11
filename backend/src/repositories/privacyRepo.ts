@@ -1393,6 +1393,14 @@ export async function recordPrivacyComplianceAssessment(workspaceId: string, act
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const frameworkResult = await client.query(
+      `SELECT code,name FROM privacy_frameworks
+       WHERE workspace_id=$1 AND code=$2 AND status='active'
+       FOR SHARE`,
+      [workspaceId, reviewed.frameworkCode],
+    );
+    if (!frameworkResult.rowCount) throw new PrivacyComplianceValidationError('An active Privacy framework is required in this workspace.');
+    const frameworkName = String(frameworkResult.rows[0].name);
     const currentResult = await client.query('SELECT * FROM privacy_compliance_programs WHERE workspace_id=$1 AND framework_code=$2 FOR UPDATE', [workspaceId, reviewed.frameworkCode]);
     const current = currentResult.rowCount ? mapCompliance(currentResult.rows[0] as Row) : null;
     const id = current?.id || generateId('pcmp');
@@ -1402,7 +1410,7 @@ export async function recordPrivacyComplianceAssessment(workspaceId: string, act
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        ON CONFLICT(workspace_id,framework_code) DO UPDATE SET framework_name=EXCLUDED.framework_name,score=EXCLUDED.score,target_score=EXCLUDED.target_score,gap_count=EXCLUDED.gap_count,evidence_coverage_percent=EXCLUDED.evidence_coverage_percent,risk_exposure_score=EXCLUDED.risk_exposure_score,control_coverage_percent=EXCLUDED.control_coverage_percent,readiness_percent=EXCLUDED.readiness_percent,status=EXCLUDED.status,updated_at=NOW()
        RETURNING *`,
-      [id, workspaceId, reviewed.frameworkCode, reviewed.frameworkName, reviewed.score, reviewed.targetScore, reviewed.gapCount, reviewed.evidenceCoveragePercent, reviewed.riskExposureScore, reviewed.controlCoveragePercent, reviewed.readinessPercent, reviewed.status],
+      [id, workspaceId, reviewed.frameworkCode, frameworkName, reviewed.score, reviewed.targetScore, reviewed.gapCount, reviewed.evidenceCoveragePercent, reviewed.riskExposureScore, reviewed.controlCoveragePercent, reviewed.readinessPercent, reviewed.status],
     );
     await client.query(
       `INSERT INTO privacy_compliance_assessment_events
