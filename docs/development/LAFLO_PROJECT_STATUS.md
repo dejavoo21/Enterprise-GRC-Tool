@@ -1872,3 +1872,7 @@ Follow-up `492cb6857231e216d60d343b0aa90a3859f72e20` (`Make document review comp
 ### Executive Unassessed KPI Posture (11 December 2026)
 
 `ea742b35fdf37bf3d8abf8e23548288f7b56ba42` (`Use neutral unassessed KPI posture`) makes absent Risk, Compliance, Audit, Vendor, Resilience and AI assessments neutral instead of warning. Audit overview and insight text now disclose missing assessment evidence rather than showing zero blockers with adverse styling. Recorded low scores and blockers retain their warning behavior. Backend/frontend production builds, full frontend ESLint, 21/21 focused tests and whitespace checks PASS. No schema or migration changed. Authenticated rendering, publication and deployment remain unverified. No production operation occurred.
+
+### Executive Governance Workload Truthfulness (11 December 2026)
+
+`13110304344c0f0bf5e8cac87544858af236c53a` (`Label executive governance workload truthfully`) relabels generic incomplete governance review tasks as pending policy reviews rather than policy exceptions or overdue policies. Empty Governance/Review registers use a neutral `Not assessed` state; recorded pending tasks retain warning behavior. Backend/frontend production builds, full frontend ESLint, 22/22 focused tests and whitespace checks PASS. No schema or migration changed. Authenticated reconciliation, responsive rendering, publication and deployment remain unverified. No production operation occurred.
