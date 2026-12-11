@@ -2269,14 +2269,14 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   ];
 
   const actionCenterItems: Array<{ label: string; value: number | string; tone: Tone; path: string }> = [
-    { label: 'Risks outside appetite', value: enterprisePosture.exceptions.risksOutsideAppetite, tone: getToneFromCount(enterprisePosture.exceptions.risksOutsideAppetite, 1, 2), path: 'risks' },
-    { label: 'Failed controls', value: enterprisePosture.exceptions.failedControls, tone: getToneFromCount(enterprisePosture.exceptions.failedControls, 1, 3), path: 'controls' },
-    { label: 'Expired evidence', value: evidenceHealth.expired, tone: getToneFromCount(evidenceHealth.expired, 1, 3), path: 'evidence' },
-    { label: 'Audit blockers', value: enterprisePosture.exceptions.auditBlockers, tone: getToneFromCount(enterprisePosture.exceptions.auditBlockers, 1, 2), path: 'audit-readiness' },
-    { label: 'High-risk vendors', value: enterprisePosture.exceptions.highRiskVendors, tone: getToneFromCount(enterprisePosture.exceptions.highRiskVendors, 1, 2), path: 'tprm-dashboard' },
+    { label: 'Risks outside appetite', value: unavailableDataSources.includes('Risks') ? 'Not assessed' : enterprisePosture.exceptions.risksOutsideAppetite, tone: unavailableDataSources.includes('Risks') ? 'default' : getToneFromCount(enterprisePosture.exceptions.risksOutsideAppetite, 1, 2), path: 'risks' },
+    { label: 'Failed controls', value: unavailableDataSources.includes('Controls') ? 'Not assessed' : enterprisePosture.exceptions.failedControls, tone: unavailableDataSources.includes('Controls') ? 'default' : getToneFromCount(enterprisePosture.exceptions.failedControls, 1, 3), path: 'controls' },
+    { label: 'Expired evidence', value: unavailableDataSources.includes('Evidence') ? 'Not assessed' : evidenceHealth.expired, tone: unavailableDataSources.includes('Evidence') ? 'default' : getToneFromCount(evidenceHealth.expired, 1, 3), path: 'evidence' },
+    { label: 'Audit blockers', value: unavailableDataSources.includes('Audit readiness') ? 'Not assessed' : enterprisePosture.exceptions.auditBlockers, tone: unavailableDataSources.includes('Audit readiness') ? 'default' : getToneFromCount(enterprisePosture.exceptions.auditBlockers, 1, 2), path: 'audit-readiness' },
+    { label: 'High-risk vendors', value: unavailableDataSources.includes('Suppliers') ? 'Not assessed' : enterprisePosture.exceptions.highRiskVendors, tone: unavailableDataSources.includes('Suppliers') ? 'default' : getToneFromCount(enterprisePosture.exceptions.highRiskVendors, 1, 2), path: 'tprm-dashboard' },
     { label: 'Pending policy reviews', value: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'Not assessed' : executiveData.reviewTasks.filter((task) => task.status !== 'completed').length, tone: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'default' : executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success' as Tone, path: 'governance-documents' },
     { label: 'Overdue training', value: trainingSummary ? effectiveTrainingSummary.overdueAssignments : 'Not assessed', tone: trainingSummary ? getToneFromCount(effectiveTrainingSummary.overdueAssignments, 1, 3) : 'default', path: 'training' },
-    { label: 'Unresolved critical issues', value: metrics.criticalIssueCount, tone: getToneFromCount(metrics.criticalIssueCount, 1, 2), path: 'issues' },
+    { label: 'Unresolved critical issues', value: unavailableDataSources.includes('Issues') ? 'Not assessed' : metrics.criticalIssueCount, tone: unavailableDataSources.includes('Issues') ? 'default' : getToneFromCount(metrics.criticalIssueCount, 1, 2), path: 'issues' },
   ];
 
   const complianceTrendPoints = useMemo<TrendPoint[]>(() => [], []);

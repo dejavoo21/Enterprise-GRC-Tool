@@ -324,3 +324,12 @@ test('executive alerts stay neutral when their source register is unavailable', 
   assert.match(dashboard, /label: 'High-Risk AI Systems'[^\n]*effectiveAi\.score === null \? 'default'/);
   assert.doesNotMatch(dashboard, /requiring committee oversight|concentration and remediation watchpoints|AI Governance Issues/);
 });
+
+test('executive action center distinguishes unavailable sources from recorded zero workload', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  for (const source of ['Risks', 'Controls', 'Evidence', 'Audit readiness', 'Suppliers', 'Issues']) {
+    assert.match(dashboard, new RegExp(`unavailableDataSources\\.includes\\('${source}'\\) \\? 'Not assessed'`));
+    assert.match(dashboard, new RegExp(`unavailableDataSources\\.includes\\('${source}'\\) \\? 'default'`));
+  }
+});
