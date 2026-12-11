@@ -500,6 +500,7 @@ function mapReport(row: Row): PrivacyReportRecord {
     generatedBy: String(row.generated_by),
     summary: asArray(row.summary),
     generatedAt: toIso(row.generated_at),
+    reportingCenterReportId: row.reporting_center_report_id ? String(row.reporting_center_report_id) : null,
   };
 }
 
@@ -1349,14 +1350,63 @@ export async function listPrivacyAuditLifecycleEvents(workspaceId: string, id: s
   const result = await query('SELECT * FROM privacy_audit_lifecycle_events WHERE workspace_id=$1 AND audit_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
   return result.rows.map((row) => mapPrivacyAuditLifecycleEvent(row as Row));
 }
-export async function createPrivacyReportRecord(workspaceId: string, input: Partial<PrivacyReportRecord>) {
-  const reviewed = normalizePrivacyReportSnapshot(input);
-  const result = await query(
-    `INSERT INTO privacy_reports (id, workspace_id, report_type, title, status, generated_by, summary, generated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING *`,
-    [generateId('prpt'), workspaceId, reviewed.reportType, reviewed.title, reviewed.status, reviewed.generatedBy, JSON.stringify(reviewed.summary), reviewed.generatedAt],
-  );
-  return mapReport(result.rows[0] as Row);
+export async function createGovernedPrivacyReportRecord(input: {
+  workspaceId: string;
+  report: Partial<PrivacyReportRecord>;
+  actorUserId?: string | null;
+  template: {
+    id: string;
+    templateKey: 'privacy_pack';
+    category: 'regulatory_reports';
+    classification: string;
+    version: string;
+    defaultFormat: 'pdf' | 'word' | 'excel' | 'powerpoint';
+  };
+}): Promise<PrivacyReportRecord> {
+  const reviewed = normalizePrivacyReportSnapshot(input.report);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const reportingCenterReportId = generateId('rprun');
+    await client.query(
+      `INSERT INTO generated_reports (
+        id, workspace_id, template_id, template_key, report_type, title, classification, version, author_name, format,
+        scope_type, scope_value, status, generated_by_user_id, generated_by_name, content
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'workspace',$11,'generated',$12,$13,$14::jsonb)`,
+      [
+        reportingCenterReportId,
+        input.workspaceId,
+        input.template.id,
+        input.template.templateKey,
+        input.template.category,
+        reviewed.title,
+        input.template.classification,
+        input.template.version,
+        reviewed.generatedBy,
+        input.template.defaultFormat,
+        `Privacy / ${reviewed.reportType}`,
+        input.actorUserId || null,
+        reviewed.generatedBy,
+        JSON.stringify({
+          metrics: [],
+          sections: [{ key: 'executive_summary', heading: 'Privacy Snapshot', bullets: reviewed.summary }],
+        }),
+      ],
+    );
+    const result = await client.query(
+      `INSERT INTO privacy_reports (
+        id, workspace_id, report_type, title, status, generated_by, summary, generated_at, reporting_center_report_id
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9) RETURNING *`,
+      [generateId('prpt'), input.workspaceId, reviewed.reportType, reviewed.title, reviewed.status, reviewed.generatedBy, JSON.stringify(reviewed.summary), reviewed.generatedAt, reportingCenterReportId],
+    );
+    await client.query('COMMIT');
+    return mapReport(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 function buildSummary(

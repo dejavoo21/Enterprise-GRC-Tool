@@ -37,6 +37,8 @@ import type {
   RecipientType,
 } from '../types/reportingCenter.js';
 import type { BcmReportType } from '../types/resilience.js';
+import type { PrivacyReportRecord, PrivacyReportType } from '../types/privacy.js';
+import { createGovernedPrivacyReportRecord } from '../repositories/privacyRepo.js';
 
 type ReportContext = Awaited<ReturnType<typeof buildReportContext>>;
 
@@ -492,6 +494,42 @@ export async function listBusinessContinuityReports(workspaceId: string): Promis
     if (!report.scopeValue.startsWith(BCM_REPORT_SCOPE_PREFIX)) return [];
     const reportType = report.scopeValue.slice(BCM_REPORT_SCOPE_PREFIX.length) as BcmReportType;
     return allowed.includes(reportType) ? [{ ...report, bcmReportType: reportType }] : [];
+  });
+}
+
+export async function generatePrivacyGovernedReport(input: {
+  workspaceId: string;
+  reportType: PrivacyReportType;
+  title: string;
+  summary: string[];
+  actorUserId?: string | null;
+  actorName: string;
+}): Promise<PrivacyReportRecord> {
+  await ensureTemplates(input.workspaceId);
+  const templates = await listTemplates(input.workspaceId);
+  const template = templates.find((item) => item.templateKey === 'privacy_pack');
+  if (!template || template.category !== 'regulatory_reports') {
+    throw new Error('Governed Privacy reporting template is unavailable');
+  }
+
+  return createGovernedPrivacyReportRecord({
+    workspaceId: input.workspaceId,
+    actorUserId: input.actorUserId,
+    template: {
+      id: template.id,
+      templateKey: 'privacy_pack',
+      category: 'regulatory_reports',
+      classification: template.classification,
+      version: template.version,
+      defaultFormat: template.defaultFormat,
+    },
+    report: {
+      reportType: input.reportType,
+      title: input.title,
+      status: 'generated',
+      generatedBy: input.actorName,
+      summary: input.summary,
+    },
   });
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ActivityFeed,
   Badge,
@@ -172,6 +172,7 @@ function riskBadge(score: number) {
 }
 
 export function PrivacyDataGovernance() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
   const [state, setState] = useState<PrivacyState | null>(null);
@@ -1546,6 +1547,16 @@ export function PrivacyDataGovernance() {
                         <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.generatedBy} · {formatDate(item.generatedAt)}</div>
                       </div>
                       <Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge>
+                    </div>
+                    <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing[2], flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
+                        {item.reportingCenterReportId ? 'Governed workflow available in Reporting Center.' : 'Legacy snapshot; governed approval and distribution are unavailable.'}
+                      </span>
+                      {item.reportingCenterReportId ? (
+                        <Button variant="outline" onClick={() => navigate(`/reports?recordType=executive_report&record=${encodeURIComponent(item.reportingCenterReportId || '')}`)}>
+                          Open Reporting Center
+                        </Button>
+                      ) : null}
                     </div>
                   </Card></div>
                 ))}

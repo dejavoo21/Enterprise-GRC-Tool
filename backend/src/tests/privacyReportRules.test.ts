@@ -34,11 +34,33 @@ test('privacy report snapshot rejects unsupported and unbounded content', () => 
   assert.throws(() => normalizePrivacyReportSnapshot({ ...validInput, title: 'x' }), /between 2 and 200/);
 });
 
-test('privacy report persistence revalidates snapshot before database work', () => {
+test('privacy report route preserves server-owned validation handling', () => {
   const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
   const routes = readFileSync('src/routes/privacy.ts', 'utf8');
-  const create = repository.slice(repository.indexOf('export async function createPrivacyReportRecord'), repository.indexOf('function buildSummary'));
-  assert.match(create, /normalizePrivacyReportSnapshot\(input\)/);
-  assert.doesNotMatch(create, /input\.reportType|input\.status|new Date/);
+  assert.doesNotMatch(repository, /export async function createPrivacyReportRecord/);
   assert.match(routes, /error instanceof PrivacyReportValidationError/);
+});
+
+test('governed privacy report generation atomically links the canonical Reporting Center record', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const service = readFileSync('src/services/reportingCenterService.ts', 'utf8');
+  const routes = readFileSync('src/routes/privacy.ts', 'utf8');
+  const create = repository.slice(repository.indexOf('export async function createGovernedPrivacyReportRecord'), repository.indexOf('function buildSummary'));
+  assert.match(create, /normalizePrivacyReportSnapshot\(input\.report\)/);
+  assert.match(create, /client\.query\('BEGIN'\)/);
+  assert.match(create, /INSERT INTO generated_reports/);
+  assert.match(create, /INSERT INTO privacy_reports/);
+  assert.match(create, /reporting_center_report_id/);
+  assert.match(create, /client\.query\('COMMIT'\)/);
+  assert.match(create, /client\.query\('ROLLBACK'\)/);
+  assert.match(service, /templateKey === 'privacy_pack'/);
+  assert.match(routes, /generatePrivacyGovernedReport/);
+  assert.match(routes, /targetType: 'executive_report'/);
+});
+
+test('privacy report UI distinguishes governed records from legacy snapshots', () => {
+  const page = readFileSync('../frontend/src/pages/PrivacyDataGovernance.tsx', 'utf8');
+  assert.match(page, /Governed workflow available in Reporting Center/);
+  assert.match(page, /Legacy snapshot; governed approval and distribution are unavailable/);
+  assert.match(page, /\/reports\?recordType=executive_report&record=/);
 });

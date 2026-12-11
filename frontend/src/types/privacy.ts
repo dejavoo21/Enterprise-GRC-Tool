@@ -539,6 +539,7 @@ export interface PrivacyReportRecord {
   generatedBy: string;
   summary: string[];
   generatedAt: string;
+  reportingCenterReportId?: string | null;
 }
 
 export interface PrivacySummary {

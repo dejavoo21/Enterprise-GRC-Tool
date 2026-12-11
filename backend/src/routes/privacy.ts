@@ -25,7 +25,6 @@ import {
   listPrivacyAuditLifecycleEvents,
   createPrivacyBreachRecord,
   listPrivacyBreachLifecycleEvents,
-  createPrivacyReportRecord,
   createPrivacyRiskRecord,
   transitionPrivacyRiskRecord,
   listPrivacyRiskLifecycleEvents,
@@ -49,6 +48,7 @@ import {
   transitionThirdPartyPrivacyAssessment,
   withdrawConsentRecord,
 } from '../repositories/privacyRepo.js';
+import { generatePrivacyGovernedReport } from '../services/reportingCenterService.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
@@ -894,23 +894,24 @@ router.post('/reports/:reportType', requirePermission('Reports', 'export'), asyn
     const validReportTypes: PrivacyReportType[] = ['gdpr_report','popia_report','iso27701_report','privacy_risk_report','dpia_report','dsar_report','data_governance_report','board_privacy_pack','executive_summary'];
     if (!validReportTypes.includes(reportType)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported privacy report type.' } });
     const state = await getPrivacyState(getWorkspaceId(req));
-    const report = await createPrivacyReportRecord(getWorkspaceId(req), {
+    const report = await generatePrivacyGovernedReport({
+      workspaceId: getWorkspaceId(req),
       reportType,
       title: reportTitle(reportType),
-      generatedBy: req.authUser?.email || 'System',
+      actorUserId: req.authUser?.userId,
+      actorName: req.authUser?.email || 'System',
       summary: reportSummary(reportType, state),
-      status: 'generated',
     });
     await recordActivity(buildActivityFromRequest(req, {
       action: 'Privacy report generated',
       category: 'report',
-      targetType: 'privacy_report',
-      targetId: report.id,
+      targetType: 'executive_report',
+      targetId: report.reportingCenterReportId || report.id,
       targetName: report.title,
       newValue: report,
       outcome: 'success',
       severity: 'medium',
-      notes: `Generated ${reportType} from the privacy reporting center.`,
+      notes: `Generated ${reportType} as a Privacy snapshot linked to the governed Reporting Center workflow.`,
     }));
     res.status(201).json({ data: report, error: null });
   } catch (error) {
