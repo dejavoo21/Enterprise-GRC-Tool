@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { assessedAverage, assessedPercentage } from '../services/privacyAnalyticsRules.js';
 import { buildPrivacyClassificationDistribution } from '../services/privacyClassificationRules.js';
 
 test('Privacy analytics expose current recorded snapshots without fabricated history', () => {
@@ -9,11 +10,21 @@ test('Privacy analytics expose current recorded snapshots without fabricated his
   const page = readFileSync('../frontend/src/pages/PrivacyDataGovernance.tsx', 'utf8');
 
   assert.doesNotMatch(analytics, /month: '(?:Jan|Feb|Mar|Apr|May|Jun)'/);
-  assert.match(analytics, /privacyTrend: \[\s*\{ month: 'Current', score: summary\.complianceScore \}/);
-  assert.match(analytics, /consentTrend: \[\s*\{ month: 'Current', value: summary\.consentCoverage \}/);
+  assert.match(analytics, /privacyTrend: summary\.complianceScore === null \? \[\] : \[/);
+  assert.match(analytics, /consentTrend: summary\.consentCoverage === null \? \[\] : \[/);
   assert.match(analytics, /dsarTrend: \[\s*\{ month: 'Current', value: summary\.dsarRequests \}/);
-  assert.match(analytics, /retentionTrend: \[\s*\{ month: 'Current', value: summary\.retentionCompliance \}/);
+  assert.match(analytics, /retentionTrend: summary\.retentionCompliance === null \? \[\] : \[/);
   assert.match(page, /Historical privacy trend is unavailable\. This chart shows the current recorded workspace snapshot only\./);
+  assert.match(page, /No current privacy score is recorded\. Historical trend is unavailable\./);
+});
+
+test('Privacy percentages distinguish unassessed evidence from a measured zero', () => {
+  assert.equal(assessedPercentage(0, 0), null);
+  assert.equal(assessedPercentage(0, 4), 0);
+  assert.equal(assessedPercentage(1, 2), 50);
+  assert.equal(assessedAverage([]), null);
+  assert.equal(assessedAverage([0]), 0);
+  assert.equal(assessedAverage([80, 100]), 90);
 });
 
 test('Privacy classification distribution is mutually exclusive and reconciles to inventory', () => {

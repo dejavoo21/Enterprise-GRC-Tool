@@ -3036,7 +3036,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Privacy score</span>
-              <strong>{privacyState ? `${privacyState.summary.complianceScore}%` : '0%'}</strong>
+              <strong>{privacyState?.summary.complianceScore == null ? 'Not assessed' : `${privacyState.summary.complianceScore}%`}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>PII assets</span>
@@ -3052,7 +3052,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Retention compliance</span>
-              <strong>{privacyState ? `${privacyState.summary.retentionCompliance}%` : '0%'}</strong>
+              <strong>{privacyState?.summary.retentionCompliance == null ? 'Not assessed' : `${privacyState.summary.retentionCompliance}%`}</strong>
             </div>
             <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
               {privacyState

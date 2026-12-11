@@ -571,7 +571,7 @@ export interface PrivacyReportRecord {
 }
 
 export interface PrivacySummary {
-  complianceScore: number;
+  complianceScore: number | null;
   openPrivacyRisks: number;
   piiAssets: number;
   sensitiveDataAssets: number;
@@ -581,9 +581,9 @@ export interface PrivacySummary {
   openDpias: number;
   dataBreaches: number;
   thirdPartyProcessors: number;
-  consentCoverage: number;
-  retentionCompliance: number;
-  privacyAuditStatus: number;
+  consentCoverage: number | null;
+  retentionCompliance: number | null;
+  privacyAuditStatus: number | null;
 }
 
 export interface PrivacyAnalytics {
@@ -597,7 +597,7 @@ export interface PrivacyAnalytics {
 }
 
 export interface PrivacyExecutiveView {
-  privacyScore: number;
+  privacyScore: number | null;
   openPrivacyRisks: number;
   privacyIncidents: number;
   dsarPerformance: string;

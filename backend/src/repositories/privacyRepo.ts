@@ -1,6 +1,7 @@
 import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, buildPrivacyClassificationDistribution, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAuditValidationError, type PrivacyAuditAction } from '../services/privacyAuditRules.js';
+import { assessedAverage, assessedPercentage } from '../services/privacyAnalyticsRules.js';
 import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
 import { deriveEffectiveConsentStatus, normalizeConsentDecision, normalizeConsentIntake, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
@@ -62,8 +63,6 @@ type Row = Record<string, unknown>;
 
 const toIso = (value: unknown) => new Date(String(value)).toISOString();
 const num = (value: unknown) => Number(value || 0);
-const avg = (values: number[]) => (values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0);
-const clamp = (value: number, min = 0, max = 100) => Math.max(min, Math.min(max, Math.round(value)));
 const asArray = (value: unknown) => (Array.isArray(value) ? value.map((item) => String(item)) : []);
 
 function mapFramework(row: Row): PrivacyFrameworkRecord {
@@ -1505,7 +1504,7 @@ function buildSummary(
   compliancePrograms: PrivacyComplianceProgramRecord[],
 ): PrivacySummary {
   return {
-    complianceScore: clamp(avg(compliancePrograms.map((item) => item.score))),
+    complianceScore: assessedAverage(compliancePrograms.map((item) => item.score)),
     openPrivacyRisks: risks.filter((item) => item.status !== 'closed').length,
     piiAssets: inventory.filter((item) => ['Personal Data', 'Sensitive Personal Data', 'Protected Health Information'].includes(item.classification)).length,
     sensitiveDataAssets: inventory.filter((item) => ['Highly Restricted', 'Sensitive Personal Data', 'Special Category Data', 'Protected Health Information', 'Payment Card Data'].includes(item.classification)).length,
@@ -1515,9 +1514,9 @@ function buildSummary(
     openDpias: dpias.filter((item) => item.approvalStatus !== 'approved').length,
     dataBreaches: breaches.filter((item) => item.status !== 'closed').length,
     thirdPartyProcessors: thirdParties.length,
-    consentCoverage: clamp((consents.filter((item) => item.status === 'granted' || item.status === 'renewed').length / Math.max(consents.length, 1)) * 100),
-    retentionCompliance: clamp((retention.filter((item) => item.violationStatus === 'healthy').length / Math.max(retention.length, 1)) * 100),
-    privacyAuditStatus: clamp(avg(audits.map((item) => item.status === 'complete' ? 100 : item.status === 'in_progress' ? 65 : 35))),
+    consentCoverage: assessedPercentage(consents.filter((item) => item.status === 'granted' || item.status === 'renewed').length, consents.length),
+    retentionCompliance: assessedPercentage(retention.filter((item) => item.violationStatus === 'healthy').length, retention.length),
+    privacyAuditStatus: assessedAverage(audits.map((item) => item.status === 'complete' ? 100 : item.status === 'in_progress' ? 65 : 35)),
   };
 }
 
@@ -1528,9 +1527,9 @@ function buildExecutiveView(summary: PrivacySummary, transfers: DataTransferReco
     privacyIncidents: summary.dataBreaches,
     dsarPerformance: `${summary.openDsars} open, ${summary.overdueDsars} overdue`,
     thirdPartyExposure: `${thirdParties.filter((item) => item.dataTransferRisk === 'high' || item.dataTransferRisk === 'critical').length} high-risk processors`,
-    complianceStatus: `${summary.complianceScore}% privacy compliance`,
+    complianceStatus: summary.complianceScore === null ? 'Privacy compliance not assessed' : `${summary.complianceScore}% privacy compliance`,
     dataTransferRisk: `${transfers.filter((item) => item.transferRiskRating === 'high' || item.transferRiskRating === 'critical').length} elevated transfers`,
-    retentionCompliance: `${summary.retentionCompliance}% retention compliant`,
+    retentionCompliance: summary.retentionCompliance === null ? 'Retention compliance not assessed' : `${summary.retentionCompliance}% retention compliant`,
   };
 }
 
@@ -1602,16 +1601,16 @@ export async function getPrivacyState(workspaceId: string): Promise<PrivacyState
     audits,
     reports,
     analytics: {
-      privacyTrend: [
+      privacyTrend: summary.complianceScore === null ? [] : [
         { month: 'Current', score: summary.complianceScore },
       ],
-      consentTrend: [
+      consentTrend: summary.consentCoverage === null ? [] : [
         { month: 'Current', value: summary.consentCoverage },
       ],
       dsarTrend: [
         { month: 'Current', value: summary.dsarRequests },
       ],
-      retentionTrend: [
+      retentionTrend: summary.retentionCompliance === null ? [] : [
         { month: 'Current', value: summary.retentionCompliance },
       ],
       thirdPartyTrend: [

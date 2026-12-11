@@ -505,11 +505,11 @@ export function PrivacyDataGovernance() {
       ];
     }
     return [
-      { label: 'Privacy Score', value: `${state.summary.complianceScore}%`, detail: state.executiveView.complianceStatus, tone: state.summary.complianceScore >= 80 ? 'success' as const : 'warning' as const },
+      { label: 'Privacy Score', value: state.summary.complianceScore === null ? 'Not assessed' : `${state.summary.complianceScore}%`, detail: state.executiveView.complianceStatus, tone: state.summary.complianceScore === null ? 'default' as const : state.summary.complianceScore >= 80 ? 'success' as const : 'warning' as const },
       { label: 'PII Assets', value: state.summary.piiAssets, detail: `${state.summary.sensitiveDataAssets} sensitive assets`, tone: 'primary' as const },
       { label: 'Open Risks', value: state.summary.openPrivacyRisks, detail: `${state.summary.dataBreaches} open breaches`, tone: state.summary.openPrivacyRisks > 3 ? 'danger' as const : 'warning' as const },
       { label: 'DSAR Queue', value: state.summary.dsarRequests, detail: `${state.summary.openDsars} open · ${state.summary.overdueDsars} overdue`, tone: state.summary.overdueDsars > 0 ? 'warning' as const : 'default' as const },
-      { label: 'Retention', value: `${state.summary.retentionCompliance}%`, detail: `${state.summary.thirdPartyProcessors} processors in scope`, tone: state.summary.retentionCompliance >= 80 ? 'success' as const : 'warning' as const },
+      { label: 'Retention', value: state.summary.retentionCompliance === null ? 'Not assessed' : `${state.summary.retentionCompliance}%`, detail: `${state.summary.thirdPartyProcessors} processors in scope`, tone: state.summary.retentionCompliance === null ? 'default' as const : state.summary.retentionCompliance >= 80 ? 'success' as const : 'warning' as const },
     ];
   }, [state]);
 
@@ -1177,7 +1177,7 @@ export function PrivacyDataGovernance() {
             <PageSectionCard
               title="Privacy Command Center"
               subtitle="Board-facing privacy score across inventory, data subject rights, risk, transfers, retention, incidents, and audits."
-              action={<Badge variant={stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore}% privacy score</Badge>}
+              action={<Badge variant={stateData.summary.complianceScore === null ? 'default' : stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore === null ? 'Privacy score not assessed' : `${stateData.summary.complianceScore}% privacy score`}</Badge>}
             >
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: theme.spacing[3] }}>
                 {[
@@ -1204,7 +1204,7 @@ export function PrivacyDataGovernance() {
                   </div>
                 ))}
                 <div role="status" style={{ padding: theme.spacing[3], borderRadius: theme.borderRadius.md, backgroundColor: theme.colors.surfaceHover, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>
-                  Historical privacy trend is unavailable. This chart shows the current recorded workspace snapshot only.
+                  {stateData.summary.complianceScore === null ? 'No current privacy score is recorded. Historical trend is unavailable.' : 'Historical privacy trend is unavailable. This chart shows the current recorded workspace snapshot only.'}
                 </div>
               </div>
             </PageSectionCard>
@@ -1565,7 +1565,7 @@ export function PrivacyDataGovernance() {
             <PageSectionCard
               title="Privacy Compliance Engine"
               subtitle="Framework readiness for GDPR, POPIA, ISO 27701, NIST Privacy Framework, HIPAA Privacy, and related obligations."
-              action={<Badge variant={stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore}% readiness</Badge>}
+              action={<Badge variant={stateData.summary.complianceScore === null ? 'default' : stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore === null ? 'Readiness not assessed' : `${stateData.summary.complianceScore}% readiness`}</Badge>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.compliancePrograms.map((item) => (
