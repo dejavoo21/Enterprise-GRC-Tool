@@ -4,6 +4,7 @@ import { theme } from '../theme';
 import { PageHeader, Card, Badge, Button, Modal } from '../components';
 import { DataTable } from '../components/DataTable';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { useFrameworks } from '../context/FrameworkContext';
 import { apiCall } from '../lib/api';
 import type {
@@ -411,6 +412,7 @@ function EngagementDetailPanel({
   onTransition,
   transitioning,
   transitionError,
+  canEdit,
 }: {
   engagement: TrainingEngagement;
   pricingModels: PricingModel[];
@@ -418,6 +420,7 @@ function EngagementDetailPanel({
   onTransition: (status: EngagementStatus) => Promise<void>;
   transitioning: boolean;
   transitionError: string | null;
+  canEdit: boolean;
 }) {
   const { currentWorkspace } = useWorkspace();
   const { getFrameworkName, getFrameworkColor } = useFrameworks();
@@ -561,7 +564,7 @@ function EngagementDetailPanel({
               {ENGAGEMENT_NEXT_STATUSES[engagement.status].length > 0 ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: theme.spacing[2] }} aria-busy={transitioning}>
                   {ENGAGEMENT_NEXT_STATUSES[engagement.status].map((status) => (
-                    <Button key={status} variant={status === 'archived' ? 'outline' : 'primary'} disabled={transitioning} onClick={() => void onTransition(status)}>
+                    <Button key={status} variant={status === 'archived' ? 'outline' : 'primary'} disabled={transitioning || !canEdit} title={!canEdit ? 'Requires Training.edit permission.' : undefined} onClick={() => void onTransition(status)}>
                       {transitioning ? 'Updating...' : `Move to ${ENGAGEMENT_STATUS_LABELS[status]}`}
                     </Button>
                   ))}
@@ -760,6 +763,9 @@ function EngagementDetailPanel({
 
 export function TrainingEngagements() {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Training', 'create');
+  const canEdit = hasPermission('Training', 'edit');
   const { getFrameworkName, getFrameworkColor } = useFrameworks();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedEngagementId = searchParams.get('record') || '';
@@ -850,6 +856,7 @@ export function TrainingEngagements() {
   };
 
   const handleCreateEngagement = async (input: CreateTrainingEngagementInput) => {
+    if (!canCreate) throw new Error('Training.create permission is required.');
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
     const result = await apiCall<ApiResponse<TrainingEngagement>>(`${API_BASE}/training-engagements`, {
       method: 'POST',
@@ -869,7 +876,7 @@ export function TrainingEngagements() {
   };
 
   const handleTransitionEngagement = async (status: EngagementStatus) => {
-    if (!selectedEngagement || transitionLock.current) return;
+    if (!canEdit || !selectedEngagement || transitionLock.current) return;
     const sequence = ++transitionSequence.current;
     const engagementId = selectedEngagement.id;
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
@@ -1109,10 +1116,10 @@ export function TrainingEngagements() {
         data={engagements}
         columns={columns}
         searchPlaceholder="Search engagements..."
-        primaryAction={{
+        primaryAction={canCreate ? {
           label: 'New Engagement',
-          onClick: () => setIsModalOpen(true),
-        }}
+          onClick: () => { if (canCreate) setIsModalOpen(true); },
+        } : undefined}
       />
 
       {requestedEngagementId && stateWorkspaceId === currentWorkspace.id && !loading && !selectedEngagement ? (
@@ -1147,6 +1154,7 @@ export function TrainingEngagements() {
           onTransition={handleTransitionEngagement}
           transitioning={transitioning}
           transitionError={transitionError}
+          canEdit={canEdit}
         />
       )}
     </div>

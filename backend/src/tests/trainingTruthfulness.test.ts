@@ -150,6 +150,12 @@ test('training engagement routes enforce module permissions and draft intake', (
   assert.match(repository, /canTransitionTrainingEngagement\(before\.status, nextStatus\)/);
   assert.match(routes, /action: 'status_change'/);
   const page = read('../frontend/src/pages/TrainingEngagements.tsx');
+  assert.match(page, /hasPermission\('Training', 'create'\)/);
+  assert.match(page, /hasPermission\('Training', 'edit'\)/);
+  assert.match(page, /if \(!canCreate\) throw new Error\('Training\.create permission is required\.'\)/);
+  assert.match(page, /if \(!canEdit \|\| !selectedEngagement \|\| transitionLock\.current\) return/);
+  assert.match(page, /primaryAction=\{canCreate \?/);
+  assert.match(page, /disabled=\{transitioning \|\| !canEdit\}/);
   assert.match(page, /Lifecycle changes are controlled after the engagement is recorded/);
   assert.doesNotMatch(page, /onChange=\{\(e\) => setFormData\(\{ \.\.\.formData, status:/);
   assert.match(page, /const transitionLock = useRef\(false\)/);
