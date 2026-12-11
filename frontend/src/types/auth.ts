@@ -40,6 +40,7 @@ export interface AuthState {
   tenantName?: string | null;
   role: WorkspaceRole | null;
   availableWorkspaces: WorkspaceAccess[];
+  permissions: string[];
   isAuthenticated: boolean;
 }
 
@@ -150,6 +151,7 @@ export interface MeResponse {
   tenantName?: string;
   role: WorkspaceRole;
   availableWorkspaces: WorkspaceAccess[];
+  permissions: string[];
 }
 
 export interface SwitchWorkspaceResponse {

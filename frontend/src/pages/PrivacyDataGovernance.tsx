@@ -194,7 +194,9 @@ export function PrivacyDataGovernance() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const can = useCallback((moduleName: string, action: string) => hasPermission(moduleName, action), [hasPermission]);
+  const permissionTitle = 'Your effective workspace permissions do not allow this action.';
   const [state, setState] = useState<PrivacyState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -1234,7 +1236,7 @@ export function PrivacyDataGovernance() {
       <PageHeader
         title="Privacy & Data Governance Platform"
         description="Run data inventory, classification, RoPA, DPIAs, privacy risk, consent, DSAR, breach, retention, transfer, third-party privacy, and board-ready reporting from one enterprise privacy console."
-        action={<Button variant="primary" onClick={() => void handleAction('report-board-privacy', async () => { await generatePrivacyReport('board_privacy_pack'); })}>Generate Board Privacy Pack</Button>}
+        action={<Button variant="primary" onClick={() => void handleAction('report-board-privacy', async () => { await generatePrivacyReport('board_privacy_pack'); })} disabled={!can('Reports', 'export')} title={!can('Reports', 'export') ? permissionTitle : undefined}>Generate Board Privacy Pack</Button>}
       />
 
       <SummaryMetricStrip metrics={metrics} />
@@ -1243,14 +1245,14 @@ export function PrivacyDataGovernance() {
         actions={
           <>
             <Button variant="secondary" onClick={() => void loadState()}>Refresh</Button>
-            <Button variant="outline" onClick={() => void handleAction('report-gdpr', async () => { await generatePrivacyReport('gdpr_report'); })} disabled={Boolean(working)}>GDPR Report</Button>
-            <Button variant="outline" onClick={() => void handleAction('report-dsar', async () => { await generatePrivacyReport('dsar_report'); })} disabled={Boolean(working)}>DSAR Report</Button>
+            <Button variant="outline" onClick={() => void handleAction('report-gdpr', async () => { await generatePrivacyReport('gdpr_report'); })} disabled={Boolean(working) || !can('Reports', 'export')} title={!can('Reports', 'export') ? permissionTitle : undefined}>GDPR Report</Button>
+            <Button variant="outline" onClick={() => void handleAction('report-dsar', async () => { await generatePrivacyReport('dsar_report'); })} disabled={Boolean(working) || !can('Reports', 'export')} title={!can('Reports', 'export') ? permissionTitle : undefined}>DSAR Report</Button>
           </>
         }
       >
-        <Button variant="primary" onClick={() => setRegisterEntry('inventory')} disabled={Boolean(working)}>Add Data Asset</Button>
-        <Button variant="outline" onClick={() => setIsDpiaModalOpen(true)} disabled={Boolean(working)}>Launch DPIA</Button>
-        <Button variant="outline" onClick={() => setRegisterEntry('breach')} disabled={Boolean(working)}>Log Breach</Button>
+        <Button variant="primary" onClick={() => setRegisterEntry('inventory')} disabled={Boolean(working) || !can('Reports', 'create')} title={!can('Reports', 'create') ? permissionTitle : undefined}>Add Data Asset</Button>
+        <Button variant="outline" onClick={() => setIsDpiaModalOpen(true)} disabled={Boolean(working) || !can('Risks', 'create')} title={!can('Risks', 'create') ? permissionTitle : undefined}>Launch DPIA</Button>
+        <Button variant="outline" onClick={() => setRegisterEntry('breach')} disabled={Boolean(working) || !can('Audits', 'create')} title={!can('Audits', 'create') ? permissionTitle : undefined}>Log Breach</Button>
       </PageToolbar>
 
       {error ? (
@@ -1372,8 +1374,8 @@ export function PrivacyDataGovernance() {
               </tbody>
             </table>
             <div style={{ marginTop: theme.spacing[3], display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-              <Button variant="outline" onClick={() => setRegisterEntry('inventory')} disabled={Boolean(working)}>Add Inventory Record</Button>
-              <Button variant="outline" onClick={() => setRegisterEntry('discovery')} disabled={Boolean(working)}>Register Discovery Scope</Button>
+              <Button variant="outline" onClick={() => setRegisterEntry('inventory')} disabled={Boolean(working) || !can('Reports', 'create')} title={!can('Reports', 'create') ? permissionTitle : undefined}>Add Inventory Record</Button>
+              <Button variant="outline" onClick={() => setRegisterEntry('discovery')} disabled={Boolean(working) || !can('Reports', 'create')} title={!can('Reports', 'create') ? permissionTitle : undefined}>Register Discovery Scope</Button>
             </div>
           </DataTableShell>
 
@@ -1381,7 +1383,7 @@ export function PrivacyDataGovernance() {
             <PageSectionCard
               title="RoPA Register"
               subtitle="Processing activities, purposes, legal basis, recipients, controllers, processors, and transfer context."
-              action={<Button variant="outline" onClick={() => setRegisterEntry('ropa')} disabled={Boolean(working)}>Add Processing Activity</Button>}
+              action={<Button variant="outline" onClick={() => setRegisterEntry('ropa')} disabled={Boolean(working) || !can('Reports', 'create')} title={!can('Reports', 'create') ? permissionTitle : undefined}>Add Processing Activity</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.ropaRecords.map((item) => (
@@ -1398,7 +1400,7 @@ export function PrivacyDataGovernance() {
                     </div>
                     <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                       <Button variant="outline" onClick={() => void openRopaHistory(item)} disabled={Boolean(working)}>View History</Button>
-                      {item.status === 'planned' || item.status === 'in_progress' ? <Button variant="outline" onClick={() => openRopaTransition(item)} disabled={Boolean(working)}>{item.status === 'planned' ? 'Start Review' : 'Complete Review'}</Button> : null}
+                      {item.status === 'planned' || item.status === 'in_progress' ? <Button variant="outline" onClick={() => openRopaTransition(item)} disabled={Boolean(working) || !can('Reports', 'edit')} title={!can('Reports', 'edit') ? permissionTitle : undefined}>{item.status === 'planned' ? 'Start Review' : 'Complete Review'}</Button> : null}
                     </div>
                   </Card></div>
                 ))}
@@ -1408,7 +1410,7 @@ export function PrivacyDataGovernance() {
             <PageSectionCard
               title="DPIA Workbench"
               subtitle="Risk-based DPIA queue with control evidence, residual risk, and approval state."
-              action={<Button variant="outline" onClick={() => setIsDpiaModalOpen(true)} disabled={Boolean(working)}>Create DPIA</Button>}
+              action={<Button variant="outline" onClick={() => setIsDpiaModalOpen(true)} disabled={Boolean(working) || !can('Risks', 'create')} title={!can('Risks', 'create') ? permissionTitle : undefined}>Create DPIA</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.dpias.map((item) => { const missingCreator = !item.createdBy; const isCreator = Boolean(user?.id && item.createdBy === user.id); const decisionBlocked = missingCreator || isCreator; const decisionTitle = missingCreator ? 'DPIA decisions are unavailable because creator provenance was not recorded.' : isCreator ? 'An independent reviewer must approve or reject this DPIA.' : undefined; return (
@@ -1432,8 +1434,8 @@ export function PrivacyDataGovernance() {
                     <div style={{ marginTop: theme.spacing[2], display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                       <Button variant="ghost" onClick={() => { setSelectedDpia(item); clearRouteRecord(); }}>View details</Button>
                       <Button variant="outline" onClick={() => void toggleDpiaHistory(item.id)} disabled={Boolean(working)}>{dpiaHistory[item.id] ? 'Hide history' : 'View history'}</Button>
-                      {(item.approvalStatus === 'draft' || item.approvalStatus === 'rejected') ? <Button variant="outline" onClick={() => void transitionDpia(item, 'submit')} disabled={Boolean(working)}>Submit for review</Button> : null}
-                      {item.approvalStatus === 'in_review' ? <><Button variant="primary" onClick={() => void transitionDpia(item, 'approved')} disabled={Boolean(working) || decisionBlocked} title={decisionTitle}>Approve</Button><Button variant="outline" onClick={() => openDpiaRejection(item)} disabled={Boolean(working) || decisionBlocked} title={decisionTitle}>Reject</Button></> : null}
+                      {(item.approvalStatus === 'draft' || item.approvalStatus === 'rejected') ? <Button variant="outline" onClick={() => void transitionDpia(item, 'submit')} disabled={Boolean(working) || !can('Risks', 'edit')} title={!can('Risks', 'edit') ? permissionTitle : undefined}>Submit for review</Button> : null}
+                      {item.approvalStatus === 'in_review' ? <><Button variant="primary" onClick={() => void transitionDpia(item, 'approved')} disabled={Boolean(working) || decisionBlocked || !can('Risks', 'approve')} title={!can('Risks', 'approve') ? permissionTitle : decisionTitle}>Approve</Button><Button variant="outline" onClick={() => openDpiaRejection(item)} disabled={Boolean(working) || decisionBlocked || !can('Risks', 'approve')} title={!can('Risks', 'approve') ? permissionTitle : decisionTitle}>Reject</Button></> : null}
                     </div>
                     {item.approvalStatus === 'in_review' && decisionBlocked ? <div role="status" style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{missingCreator ? 'Decision unavailable: creator provenance not recorded' : 'Independent review required'}</div> : null}
                     {dpiaHistory[item.id] ? (
@@ -1469,7 +1471,7 @@ export function PrivacyDataGovernance() {
             <DataTableShell
               title="Privacy Risk Register"
               subtitle="Unauthorized access, leakage, consent, transfer, retention, third-party, AI privacy, and data accuracy exposure."
-              action={<Button variant="outline" onClick={() => setRegisterEntry('risk')} disabled={Boolean(working)}>Add Privacy Risk</Button>}
+              action={<Button variant="outline" onClick={() => setRegisterEntry('risk')} disabled={Boolean(working) || !can('Risks', 'create')} title={!can('Risks', 'create') ? permissionTitle : undefined}>Add Privacy Risk</Button>}
             >
               <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                 <colgroup>
@@ -1504,7 +1506,7 @@ export function PrivacyDataGovernance() {
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={riskBadge(risk.riskScore)} size="sm">{risk.riskScore}</Badge></td>
                       <td style={{ padding: theme.spacing[3], fontSize: theme.typography.sizes.sm }}>{risk.owner}</td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={statusVariant(risk.status)} size="sm">{risk.status}</Badge></td>
-                      <td style={{ padding: theme.spacing[2] }}><div style={{ display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}><Button size="sm" variant="outline" onClick={() => void openPrivacyRiskHistory(risk)} disabled={Boolean(working)}>History</Button>{risk.status !== 'closed' ? <Button size="sm" variant="outline" onClick={() => openPrivacyRiskTransition(risk)} disabled={Boolean(working)}>{risk.status === 'identified' ? 'Assess' : risk.status === 'assessed' ? 'Mitigate' : 'Close'}</Button> : null}{(risk.status === 'assessed' || risk.status === 'mitigating') ? <Button size="sm" variant="outline" onClick={() => openPrivacyRiskTransition(risk, 'accept')} disabled={Boolean(working)}>Accept</Button> : null}</div></td>
+                      <td style={{ padding: theme.spacing[2] }}><div style={{ display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}><Button size="sm" variant="outline" onClick={() => void openPrivacyRiskHistory(risk)} disabled={Boolean(working)}>History</Button>{risk.status !== 'closed' ? <Button size="sm" variant="outline" onClick={() => openPrivacyRiskTransition(risk)} disabled={Boolean(working) || !can('Risks', 'edit')} title={!can('Risks', 'edit') ? permissionTitle : undefined}>{risk.status === 'identified' ? 'Assess' : risk.status === 'assessed' ? 'Mitigate' : 'Close'}</Button> : null}{(risk.status === 'assessed' || risk.status === 'mitigating') ? <Button size="sm" variant="outline" onClick={() => openPrivacyRiskTransition(risk, 'accept')} disabled={Boolean(working) || !can('Risks', 'edit')} title={!can('Risks', 'edit') ? permissionTitle : undefined}>Accept</Button> : null}</div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1661,10 +1663,10 @@ export function PrivacyDataGovernance() {
             <PageSectionCard
               title="Privacy Compliance Engine"
               subtitle="Framework readiness for GDPR, POPIA, ISO 27701, NIST Privacy Framework, HIPAA Privacy, and related obligations."
-              action={<div style={{ display: 'flex', gap: theme.spacing[2], alignItems: 'center', flexWrap: 'wrap' }}><Badge variant={stateData.summary.complianceScore === null ? 'default' : stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore === null ? 'Readiness not assessed' : `${stateData.summary.complianceScore}% readiness`}</Badge><Button variant="outline" onClick={() => void openFrameworkManager()} disabled={Boolean(working)}>Manage frameworks</Button><Button variant="outline" onClick={() => openComplianceAssessment()} disabled={Boolean(working) || !stateData.frameworks.some((item) => item.status === 'active')} title={stateData.frameworks.some((item) => item.status === 'active') ? undefined : 'No active Privacy framework is configured'}>Record assessment</Button></div>}
+              action={<div style={{ display: 'flex', gap: theme.spacing[2], alignItems: 'center', flexWrap: 'wrap' }}><Badge variant={stateData.summary.complianceScore === null ? 'default' : stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore === null ? 'Readiness not assessed' : `${stateData.summary.complianceScore}% readiness`}</Badge><Button variant="outline" onClick={() => void openFrameworkManager()} disabled={Boolean(working) || !can('Policies', 'edit')} title={!can('Policies', 'edit') ? permissionTitle : undefined}>Manage frameworks</Button><Button variant="outline" onClick={() => openComplianceAssessment()} disabled={Boolean(working) || !can('Reports', 'edit') || !can('Evidence', 'view') || !stateData.frameworks.some((item) => item.status === 'active')} title={!can('Reports', 'edit') || !can('Evidence', 'view') ? permissionTitle : stateData.frameworks.some((item) => item.status === 'active') ? undefined : 'No active Privacy framework is configured'}>Record assessment</Button></div>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-                {stateData.frameworks.length ? <div style={{ display: 'grid', gap: theme.spacing[2] }}>{stateData.frameworks.map((framework) => { const missingAdopter = !framework.createdBy; const isAdopter = Boolean(user?.id && framework.createdBy === user.id); const decisionBlocked = missingAdopter || isAdopter; const decisionTitle = missingAdopter ? 'Lifecycle decisions are unavailable because adopter provenance was not recorded.' : isAdopter ? 'An independent approver must record this lifecycle decision.' : undefined; return <Card id={`privacy-activity-privacy_framework-${framework.id}`} key={framework.id} style={{ padding: theme.spacing[2], display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing[2], flexWrap: 'wrap', ...activityStyle('privacy_framework', framework.id) }}><div><strong>{framework.name}</strong><div style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{framework.code} · {framework.status}</div>{decisionBlocked ? <div role="status" style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{missingAdopter ? 'Lifecycle decision unavailable: adopter provenance not recorded' : 'Independent approval required'}</div> : null}</div><div style={{ display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}><Button variant="ghost" size="sm" onClick={() => void openFrameworkHistory(framework)}>History</Button>{framework.status === 'planned' ? <Button variant="outline" size="sm" disabled={decisionBlocked} title={decisionTitle} onClick={() => { setFrameworkDecision({ record: framework, action: 'activate' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Activate</Button> : null}{framework.status === 'active' ? <Button variant="outline" size="sm" disabled={decisionBlocked} title={decisionTitle} onClick={() => { setFrameworkDecision({ record: framework, action: 'retire' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Retire</Button> : null}{framework.status === 'retired' ? <Button variant="outline" size="sm" disabled={decisionBlocked} title={decisionTitle} onClick={() => { setFrameworkDecision({ record: framework, action: 'reactivate' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Reactivate</Button> : null}</div></Card>; })}</div> : <div role="status" style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>No Privacy framework has been adopted for this workspace.</div>}
+                {stateData.frameworks.length ? <div style={{ display: 'grid', gap: theme.spacing[2] }}>{stateData.frameworks.map((framework) => { const missingAdopter = !framework.createdBy; const isAdopter = Boolean(user?.id && framework.createdBy === user.id); const lacksApproval = !can('Policies', 'approve'); const decisionBlocked = missingAdopter || isAdopter || lacksApproval; const decisionTitle = lacksApproval ? permissionTitle : missingAdopter ? 'Lifecycle decisions are unavailable because adopter provenance was not recorded.' : isAdopter ? 'An independent approver must record this lifecycle decision.' : undefined; return <Card id={`privacy-activity-privacy_framework-${framework.id}`} key={framework.id} style={{ padding: theme.spacing[2], display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing[2], flexWrap: 'wrap', ...activityStyle('privacy_framework', framework.id) }}><div><strong>{framework.name}</strong><div style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{framework.code} · {framework.status}</div>{decisionBlocked ? <div role="status" style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{lacksApproval ? 'Lifecycle decision unavailable: approval permission required' : missingAdopter ? 'Lifecycle decision unavailable: adopter provenance not recorded' : 'Independent approval required'}</div> : null}</div><div style={{ display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}><Button variant="ghost" size="sm" onClick={() => void openFrameworkHistory(framework)}>History</Button>{framework.status === 'planned' ? <Button variant="outline" size="sm" disabled={decisionBlocked} title={decisionTitle} onClick={() => { setFrameworkDecision({ record: framework, action: 'activate' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Activate</Button> : null}{framework.status === 'active' ? <Button variant="outline" size="sm" disabled={decisionBlocked} title={decisionTitle} onClick={() => { setFrameworkDecision({ record: framework, action: 'retire' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Retire</Button> : null}{framework.status === 'retired' ? <Button variant="outline" size="sm" disabled={decisionBlocked} title={decisionTitle} onClick={() => { setFrameworkDecision({ record: framework, action: 'reactivate' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Reactivate</Button> : null}</div></Card>; })}</div> : <div role="status" style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>No Privacy framework has been adopted for this workspace.</div>}
                 {stateData.compliancePrograms.length === 0 ? (
                   <div role="status" style={{ padding: theme.spacing[3], borderRadius: theme.borderRadius.md, backgroundColor: theme.colors.surfaceHover, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>
                     No privacy compliance assessments are recorded. Readiness remains not assessed until a governed assessment workflow records reviewed evidence.
@@ -1685,7 +1687,7 @@ export function PrivacyDataGovernance() {
                       <div>Risk {item.riskExposureScore}%</div>
                       <div>Readiness {item.readinessPercent}%</div>
                     </div>
-                    <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openComplianceHistory(item)} disabled={Boolean(working)}>View history</Button><Button variant="outline" onClick={() => openComplianceAssessment(item)} disabled={Boolean(working) || !stateData.frameworks.some((framework) => framework.status === 'active' && framework.code === item.frameworkCode)} title={stateData.frameworks.some((framework) => framework.status === 'active' && framework.code === item.frameworkCode) ? undefined : 'The framework is not active in this workspace'}>Reassess</Button></div>
+                    <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openComplianceHistory(item)} disabled={Boolean(working)}>View history</Button><Button variant="outline" onClick={() => openComplianceAssessment(item)} disabled={Boolean(working) || !can('Reports', 'edit') || !can('Evidence', 'view') || !stateData.frameworks.some((framework) => framework.status === 'active' && framework.code === item.frameworkCode)} title={!can('Reports', 'edit') || !can('Evidence', 'view') ? permissionTitle : stateData.frameworks.some((framework) => framework.status === 'active' && framework.code === item.frameworkCode) ? undefined : 'The framework is not active in this workspace'}>Reassess</Button></div>
                   </Card>
                 ))}
               </div>

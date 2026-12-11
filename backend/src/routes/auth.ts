@@ -52,6 +52,7 @@ import { StepUpPurpose } from '../types/accessGovernance.js';
 import * as governanceRepo from '../repositories/accessGovernanceRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import * as invitesRepo from '../repositories/workspaceInvitesRepo.js';
+import { listRequestPermissionKeys } from '../middleware/permissionMiddleware.js';
 
 const router = Router();
 
@@ -1568,8 +1569,12 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
     }
 
     const memberships = await authRepo.getUserMemberships(user.id);
+    const [authResponse, permissions] = await Promise.all([
+      buildAuthSuccessResponse(user, memberships, req.authUser!.workspaceId, req.authUser!.role),
+      listRequestPermissionKeys(req),
+    ]);
     return res.json({
-      data: await buildAuthSuccessResponse(user, memberships, req.authUser!.workspaceId, req.authUser!.role),
+      data: { ...authResponse, permissions },
       error: null,
     });
   } catch (error) {

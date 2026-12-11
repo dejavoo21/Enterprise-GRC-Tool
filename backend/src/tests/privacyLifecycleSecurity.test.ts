@@ -72,7 +72,8 @@ test('DPIA review UI fails closed when creator provenance or reviewer independen
   assert.match(page, /const decisionBlocked = missingCreator \|\| isCreator/);
   assert.match(page, /Decision unavailable: creator provenance not recorded/);
   assert.match(page, /Independent review required/);
-  assert.match(page, /disabled=\{Boolean\(working\) \|\| decisionBlocked\}/);
+  assert.match(page, /disabled=\{Boolean\(working\) \|\| decisionBlocked \|\| !can\('Risks', 'approve'\)\}/);
+  assert.match(page, /title=\{!can\('Risks', 'approve'\) \? permissionTitle : decisionTitle\}/);
 });
 
 test('DPIA cards use explicit actions instead of nested interactive card controls', async () => {

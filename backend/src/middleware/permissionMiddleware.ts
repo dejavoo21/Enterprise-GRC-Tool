@@ -1,21 +1,32 @@
 import { NextFunction, Request, Response } from 'express';
-import { PermissionAction, PermissionModule, StepUpPurpose } from '../types/accessGovernance.js';
+import {
+  EnterpriseRoleKey,
+  PermissionAction,
+  PermissionModule,
+  RolePermissionRecord,
+  SodConflictRecord,
+  StepUpPurpose,
+} from '../types/accessGovernance.js';
 import * as governanceRepo from '../repositories/accessGovernanceRepo.js';
 import { appendGovernanceAuditLog, buildGovernanceAuditFromRequest } from '../services/governanceAuditService.js';
 import { verifyStepUpVerificationToken } from '../services/authService.js';
 import { getStepUpWindowMinutes } from '../services/authService.js';
 import { findActiveSessionById } from '../repositories/authRepo.js';
 import { delegatedPermissionAllowed, delegationPermissionKey } from '../services/groupGovernanceRules.js';
+import {
+  GOVERNANCE_PERMISSION_ACTIONS,
+  GOVERNANCE_PERMISSION_MODULES,
+} from '../services/accessGovernanceDefaults.js';
 
 declare global {
   namespace Express {
     interface Request {
-      enterpriseRoleId?: string | null;
+      enterpriseRoleId?: EnterpriseRoleKey | null;
     }
   }
 }
 
-export async function resolveEnterpriseRole(req: Request) {
+export async function resolveEnterpriseRole(req: Request): Promise<EnterpriseRoleKey | null> {
   if (!req.authUser) {
     return null;
   }
@@ -50,6 +61,65 @@ export async function hasRequestPermission(
   }
   const roleId = await resolveEnterpriseRole(req);
   return Boolean(roleId && await governanceRepo.hasPermission(req.authUser.workspaceId, roleId as any, moduleName, action));
+}
+
+function approvalBlocked(moduleName: PermissionModule, conflicts: Awaited<ReturnType<typeof governanceRepo.getUserSodConflicts>>) {
+  return conflicts.some((conflict) => conflict.ruleTitle.toLowerCase().includes(moduleName.toLowerCase()));
+}
+
+export function filterEffectivePermissionKeys(input: {
+  roleId: EnterpriseRoleKey;
+  records: RolePermissionRecord[];
+  conflicts: SodConflictRecord[];
+  delegatedPermissions?: string[] | null;
+}): string[] {
+  const allowed = new Set(
+    input.records
+      .filter((record) => record.roleId === input.roleId && record.allowed)
+      .map((record) => `${record.module}.${record.action}`),
+  );
+
+  return GOVERNANCE_PERMISSION_MODULES.flatMap((moduleName) =>
+    GOVERNANCE_PERMISSION_ACTIONS.flatMap((action) => {
+      if (!allowed.has(`${moduleName}.${action}`)) return [];
+      if (action === 'approve' && approvalBlocked(moduleName, input.conflicts)) return [];
+      if (
+        input.delegatedPermissions &&
+        !delegatedPermissionAllowed({
+          permissions: input.delegatedPermissions,
+          moduleName,
+          action,
+          providerRoleAllows: true,
+        })
+      ) return [];
+      return [`${moduleName}.${action}`];
+    }),
+  );
+}
+
+export async function listRequestPermissionKeys(req: Request): Promise<string[]> {
+  if (!req.authUser) return [];
+
+  const sourceWorkspaceId = req.authUser.delegationId
+    ? req.authUser.delegatedSourceWorkspaceId
+    : req.authUser.workspaceId;
+  if (!sourceWorkspaceId) return [];
+
+  const roleId = req.authUser.delegationId
+    ? await governanceRepo.getEffectiveRoleForUser(sourceWorkspaceId, req.authUser.userId)
+    : await resolveEnterpriseRole(req);
+  if (!roleId) return [];
+
+  const [records, conflicts] = await Promise.all([
+    governanceRepo.listRolePermissions(sourceWorkspaceId),
+    governanceRepo.getUserSodConflicts(sourceWorkspaceId, req.authUser.userId),
+  ]);
+  return filterEffectivePermissionKeys({
+    roleId,
+    records,
+    conflicts,
+    delegatedPermissions: req.authUser.delegationId ? req.authUser.delegatedPermissions ?? [] : null,
+  });
 }
 
 async function deny(req: Request, res: Response, message: string, action: string, permissionKey?: string) {
@@ -95,7 +165,7 @@ export function requirePermission(moduleName: PermissionModule, action: Permissi
       if(!delegatedPermissionAllowed({permissions:req.authUser.delegatedPermissions??[],moduleName,action,providerRoleAllows})) return deny(req,res,['Users','Settings'].includes(moduleName)?'Administrative permissions cannot be delegated.':`Delegation or provider role does not grant ${moduleName}.${action}`,'delegated_permission_denied',key);
       if(action==='approve'){
         const conflicts=await governanceRepo.getUserSodConflicts(sourceWorkspaceId,req.authUser.userId);
-        if(conflicts.some(conflict=>conflict.ruleTitle.toLowerCase().includes(moduleName.toLowerCase()))) return deny(req,res,`Segregation of duties conflict blocks ${moduleName}.${action}`,'sod_conflict_denied',key);
+        if(approvalBlocked(moduleName, conflicts)) return deny(req,res,`Segregation of duties conflict blocks ${moduleName}.${action}`,'sod_conflict_denied',key);
       }
       await appendGovernanceAuditLog(buildGovernanceAuditFromRequest(req,{action:'delegated_permission_used',targetType:'delegation',targetId:req.authUser.delegationId,targetName:key,previousValue:null,newValue:key,outcome:'Allowed',notes:`Provider workspace ${sourceWorkspaceId} used delegated permission ${key}.`}));
       return next();
@@ -113,7 +183,7 @@ export function requirePermission(moduleName: PermissionModule, action: Permissi
 
     if (action === 'approve') {
       const conflicts = await governanceRepo.getUserSodConflicts(req.authUser.workspaceId, req.authUser.userId);
-      if (conflicts.some((conflict) => conflict.ruleTitle.toLowerCase().includes(moduleName.toLowerCase()))) {
+      if (approvalBlocked(moduleName, conflicts)) {
         return deny(req, res, `Segregation of duties conflict blocks ${moduleName}.${action}`, 'sod_conflict_denied', `${moduleName}.${action}`);
       }
     }

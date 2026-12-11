@@ -42,6 +42,7 @@ interface AuthContextValue extends AuthState {
   logout: () => void;
   switchWorkspace: (workspaceId: string) => Promise<void>;
   refreshAuth: () => Promise<void>;
+  hasPermission: (moduleName: string, action: string) => boolean;
   canEdit: boolean;
   isAdmin: boolean;
   pendingMfaChallenge: MfaChallengeResponse | null;
@@ -85,6 +86,7 @@ function loadInitialState(): AuthState {
       tenantName,
       role,
       availableWorkspaces,
+      permissions: [],
       isAuthenticated: !!token && !!user,
     };
   } catch {
@@ -99,6 +101,7 @@ function loadInitialState(): AuthState {
       tenantName: null,
       role: null,
       availableWorkspaces: [],
+      permissions: [],
       isAuthenticated: false,
     };
   }
@@ -220,6 +223,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       tenantName: successData.tenantName || null,
       role: successData.role,
       availableWorkspaces: successData.availableWorkspaces,
+      permissions: [],
       isAuthenticated: true,
     };
 
@@ -262,6 +266,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       tenantName: data.tenantName || null,
       role: data.role,
       availableWorkspaces: data.availableWorkspaces,
+      permissions: [],
       isAuthenticated: true,
     };
 
@@ -315,6 +320,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       tenantName: data.tenantName || null,
       role: data.role,
       availableWorkspaces: data.availableWorkspaces,
+      permissions: [],
       isAuthenticated: true,
     };
 
@@ -364,6 +370,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       tenantName: null,
       role: null,
       availableWorkspaces: [],
+      permissions: [],
       isAuthenticated: false,
     });
   }, []);
@@ -402,6 +409,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       tenantId: data.tenantId || null,
       tenantName: data.tenantName || null,
       role: data.role,
+      permissions: [],
     };
 
     saveToStorage(updates);
@@ -446,6 +454,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       tenantName: data.tenantName || null,
       role: data.role,
         availableWorkspaces: data.availableWorkspaces,
+        permissions: data.permissions,
       };
 
       saveToStorage(updates);
@@ -478,6 +487,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     logout,
     switchWorkspace,
     refreshAuth,
+    hasPermission: (moduleName, action) => state.permissions.includes(`${moduleName}.${action}`),
     canEdit: canEdit(state.role),
     isAdmin: isAdmin(state.role),
     pendingMfaChallenge,
