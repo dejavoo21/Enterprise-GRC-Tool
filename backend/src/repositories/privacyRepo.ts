@@ -1187,15 +1187,6 @@ export async function listThirdPartyPrivacyAssessmentEvents(workspaceId: string,
   );
   return result.rows.map((row) => mapThirdPartyPrivacyAssessmentEvent(row as Row));
 }
-export async function createPrivacyControlRecord(workspaceId: string, input: Partial<PrivacyControlRecord>) {
-  const result = await query(
-    `INSERT INTO privacy_controls
-     (id, workspace_id, control_name, category, mapped_frameworks, status, evidence_coverage_percent)
-     VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7) RETURNING *`,
-    [generateId('pctrl'), workspaceId, input.controlName, input.category || 'governance', JSON.stringify(input.mappedFrameworks || []), input.status || 'planned', input.evidenceCoveragePercent || 0],
-  );
-  return mapControl(result.rows[0] as Row);
-}
 export async function createDataGovernanceRecord(workspaceId: string, input: Partial<DataGovernanceRecord>) {
   const reviewed = normalizeDataGovernanceIntake(input);
   const result = await query(
