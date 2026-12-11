@@ -933,9 +933,9 @@ export function ContinuousAssuranceReports() {
 
   return (
     <ContinuousAssuranceScaffold title="Continuous Assurance Reports" description="Generate persisted internal assurance snapshots and download them as JSON or CSV.">
-      {({ state, workspaceId, role, reload }) => {
-        const canGenerate = canPerformContinuousAssuranceAction(role, 'generate_assurance_reports');
-        const canExport = canPerformContinuousAssuranceAction(role, 'export_assurance_reports');
+      {({ state, workspaceId, role, hasPermission, reload }) => {
+        const canGenerate = hasPermission('Reports', 'export');
+        const canExport = hasPermission('Reports', 'export');
         const generate = async (title: string) => {
           if (!workspaceId || operationLock.current) return;
           const operationId = ++operationSequence.current;
@@ -997,7 +997,7 @@ export function ContinuousAssuranceReports() {
                 </div>
               )}
             </DataTableShell>
-            <Modal accessibleDialog isOpen={Boolean(generationTemplate)} onClose={closeGeneration} title="Generate assurance snapshot" width="620px" footer={<><Button variant="secondary" onClick={closeGeneration} disabled={Boolean(operation)}>Cancel</Button><Button variant="primary" onClick={() => generationTemplate && void generate(generationTemplate.title)} disabled={Boolean(operation) || !generationTemplate}>{operation ? 'Generating...' : 'Generate persisted snapshot'}</Button></>}>
+            <Modal accessibleDialog isOpen={Boolean(generationTemplate)} onClose={closeGeneration} title="Generate assurance snapshot" width="620px" footer={<><Button variant="secondary" onClick={closeGeneration} disabled={Boolean(operation)}>Cancel</Button><Button variant="primary" onClick={() => generationTemplate && void generate(generationTemplate.title)} disabled={!canGenerate || Boolean(operation) || !generationTemplate}>{operation ? 'Generating...' : 'Generate persisted snapshot'}</Button></>}>
               {generationTemplate ? <fieldset disabled={Boolean(operation)} aria-busy={Boolean(operation)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
                 <p style={{ margin: 0, color: theme.colors.text.secondary }}>Review the exact operation before creating a retained point-in-time assurance record. Generation does not approve, publish, distribute, or attest the snapshot.</p>
                 <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: theme.spacing[3], margin: 0 }}>
