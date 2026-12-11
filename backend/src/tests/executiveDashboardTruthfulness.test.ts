@@ -215,3 +215,11 @@ test('unavailable executive modules do not render synthetic zero measurements', 
   assert.match(dashboard, /reportingCenterState \? reportingCenterState\.summary\.scheduledReports : 'Not assessed'/);
   assert.doesNotMatch(dashboard, /esgState \? `\$\{esgState\.summary\.(?:overallScore|supplierEsgRating|complianceStatus)\}%` : '0%'/);
 });
+
+test('unavailable business continuity does not render synthetic workload counts', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /businessContinuityState \? businessContinuityState\.criticalServices\.length : 'Not assessed'/);
+  assert.match(dashboard, /businessContinuityState[\s\S]*businessContinuityState\.exercises\.filter[\s\S]*: 'Not assessed'/);
+  assert.match(dashboard, /businessContinuityState[\s\S]*businessContinuityState\.recoveryPlans\.filter[\s\S]*: 'Not assessed'/);
+});

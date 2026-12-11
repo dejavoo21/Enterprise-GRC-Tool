@@ -3117,15 +3117,19 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Critical services</span>
-              <strong>{businessContinuityState?.criticalServices.length || 0}</strong>
+              <strong>{businessContinuityState ? businessContinuityState.criticalServices.length : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Upcoming exercises</span>
-              <strong>{(businessContinuityState?.exercises || []).filter((exercise) => new Date(exercise.exerciseDate).getTime() > Date.now()).length}</strong>
+              <strong>{businessContinuityState
+                ? businessContinuityState.exercises.filter((exercise) => new Date(exercise.exerciseDate).getTime() > Date.now()).length
+                : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Plans due review</span>
-              <strong>{(businessContinuityState?.recoveryPlans || []).filter((plan) => plan.nextReviewAt && new Date(plan.nextReviewAt).getTime() < Date.now() + 30 * 86400000).length}</strong>
+              <strong>{businessContinuityState
+                ? businessContinuityState.recoveryPlans.filter((plan) => plan.nextReviewAt && new Date(plan.nextReviewAt).getTime() < Date.now() + 30 * 86400000).length
+                : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Resilience score</span>
