@@ -50,6 +50,8 @@ import {
   transitionDsarRecord,
   transitionPrivacyBreachRecord,
   transitionThirdPartyPrivacyAssessment,
+  recordPrivacyComplianceAssessment,
+  listPrivacyComplianceAssessmentEvents,
 } from '../repositories/privacyRepo.js';
 import { generatePrivacyGovernedReport } from '../services/reportingCenterService.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
@@ -64,6 +66,7 @@ import { PrivacyGovernanceValidationError, type PrivacyGovernanceAction } from '
 import { PrivacyLineageValidationError } from '../services/privacyLineageRules.js';
 import { PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { buildPrivacyReportSummary, PrivacyReportValidationError } from '../services/privacyReportRules.js';
+import { PrivacyComplianceValidationError } from '../services/privacyComplianceRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
 import { PrivacyRopaValidationError, type PrivacyRopaAction } from '../services/privacyRopaRules.js';
 import { PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
@@ -91,6 +94,30 @@ router.get('/state', requirePermission('Reports', 'view'), async (req, res) => {
         message: error instanceof Error ? error.message : 'Failed to load privacy state',
       },
     });
+  }
+});
+
+router.post('/compliance-programs/assess', requirePermission('Reports', 'edit'), async (req, res) => {
+  try {
+    const record = await recordPrivacyComplianceAssessment(getWorkspaceId(req), req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'Privacy compliance assessment recorded', category: 'report', targetType: 'privacy_compliance_program', targetId: record.id, targetName: record.frameworkName,
+      newValue: record, outcome: 'success', severity: record.status === 'critical' ? 'high' : record.status === 'watch' ? 'medium' : 'low',
+      notes: 'Human-reviewed framework assessment recorded with evidence references; this does not independently certify compliance.',
+    }));
+    res.status(201).json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof PrivacyComplianceValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_COMPLIANCE_ASSESSMENT_FAILED', message: validation ? error.message : 'Failed to record privacy compliance assessment' } });
+  }
+});
+
+router.get('/compliance-programs/:id/history', requirePermission('Reports', 'view'), async (req, res) => {
+  try { res.json({ data: await listPrivacyComplianceAssessmentEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load privacy compliance assessment history';
+    const unavailable = message === 'Privacy compliance program is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_COMPLIANCE_NOT_FOUND' : 'PRIVACY_COMPLIANCE_HISTORY_FAILED', message: unavailable ? message : 'Failed to load privacy compliance assessment history' } });
   }
 });
 

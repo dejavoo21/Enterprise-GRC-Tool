@@ -22,13 +22,14 @@ test('Privacy analytics expose current recorded snapshots without fabricated his
   assert.doesNotMatch(dashboard, /summary\.retentionCompliance \|\| 0/);
 });
 
-test('Privacy compliance programs have no ungoverned repository write boundary', () => {
+test('Privacy compliance programs expose only the governed repository write boundary', () => {
   const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
   const routes = readFileSync('src/routes/privacy.ts', 'utf8');
 
   assert.doesNotMatch(repository, /upsertPrivacyComplianceProgram/);
-  assert.doesNotMatch(repository, /INSERT INTO privacy_compliance_programs/);
-  assert.doesNotMatch(routes, /compliance-programs/);
+  assert.match(repository, /recordPrivacyComplianceAssessment/);
+  assert.match(repository, /INSERT INTO privacy_compliance_assessment_events/);
+  assert.match(routes, /compliance-programs\/assess/);
 });
 
 test('Privacy percentages distinguish unassessed evidence from a measured zero', () => {

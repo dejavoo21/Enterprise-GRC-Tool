@@ -527,6 +527,25 @@ export interface PrivacyComplianceProgramRecord {
   updatedAt: string;
 }
 
+export interface PrivacyComplianceAssessmentEvent {
+  id: string;
+  workspaceId: string;
+  complianceProgramId: string;
+  priorScore: number | null;
+  score: number;
+  targetScore: number;
+  gapCount: number;
+  evidenceCoveragePercent: number;
+  riskExposureScore: number;
+  controlCoveragePercent: number;
+  readinessPercent: number;
+  status: PrivacyComplianceProgramRecord['status'];
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface PrivacyAuditRecord {
   id: string;
   workspaceId: string;

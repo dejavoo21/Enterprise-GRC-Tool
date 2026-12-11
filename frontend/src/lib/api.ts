@@ -599,6 +599,8 @@ import type {
   PrivacyBreachLifecycleEvent,
   PrivacyReportRecord,
   PrivacyReportType,
+  PrivacyComplianceAssessmentEvent,
+  PrivacyComplianceProgramRecord,
   PrivacyRopaLifecycleEvent,
   PrivacyRiskRecord,
   PrivacyRiskLifecycleEvent,
@@ -1364,6 +1366,33 @@ export async function recordEsgMaturityAssessment(
 export async function fetchPrivacyState(): Promise<PrivacyState> {
   const result = await apiCall<{ data: PrivacyState; error: null }>(
     `${API_BASE}/privacy/state`
+  );
+  return result.data;
+}
+
+export async function recordPrivacyComplianceAssessment(payload: {
+  frameworkCode: string;
+  frameworkName: string;
+  score: number;
+  targetScore: number;
+  gapCount: number;
+  evidenceCoveragePercent: number;
+  riskExposureScore: number;
+  controlCoveragePercent: number;
+  readinessPercent: number;
+  rationale: string;
+  evidence: string[];
+}): Promise<PrivacyComplianceProgramRecord> {
+  const result = await apiCall<{ data: PrivacyComplianceProgramRecord; error: null }>(
+    `${API_BASE}/privacy/compliance-programs/assess`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
+  );
+  return result.data;
+}
+
+export async function fetchPrivacyComplianceAssessmentHistory(id: string): Promise<PrivacyComplianceAssessmentEvent[]> {
+  const result = await apiCall<{ data: PrivacyComplianceAssessmentEvent[]; error: null }>(
+    `${API_BASE}/privacy/compliance-programs/${encodeURIComponent(id)}/history`,
   );
   return result.data;
 }

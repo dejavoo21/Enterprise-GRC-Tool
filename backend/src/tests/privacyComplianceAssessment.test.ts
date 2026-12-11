@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { migrationManifest } from '../scripts/migrationManifest.js';
+import { normalizePrivacyComplianceAssessment, PrivacyComplianceValidationError } from '../services/privacyComplianceRules.js';
+
+const valid = {
+  frameworkCode: 'iso 27701', frameworkName: 'ISO/IEC 27701', score: 82, targetScore: 80, gapCount: 0,
+  evidenceCoveragePercent: 75, riskExposureScore: 20, controlCoveragePercent: 88, readinessPercent: 84,
+  rationale: 'Reviewed against the recorded control and evidence scope.', evidence: ['EVD-001'],
+};
+
+test('privacy compliance assessment normalizes reviewed facts and derives status', () => {
+  const reviewed = normalizePrivacyComplianceAssessment(valid);
+  assert.equal(reviewed.frameworkCode, 'ISO_27701');
+  assert.equal(reviewed.status, 'healthy');
+  assert.deepEqual(reviewed.evidence, ['EVD-001']);
+  assert.equal(normalizePrivacyComplianceAssessment({ ...valid, score: 40, targetScore: 80, gapCount: 3 }).status, 'critical');
+  assert.equal(normalizePrivacyComplianceAssessment({ ...valid, score: 75, targetScore: 80, gapCount: 1 }).status, 'watch');
+});
+
+test('privacy compliance assessment rejects caller status and unsupported evidence', () => {
+  assert.throws(() => normalizePrivacyComplianceAssessment({ ...valid, score: 101 }), PrivacyComplianceValidationError);
+  assert.throws(() => normalizePrivacyComplianceAssessment({ ...valid, gapCount: -1 }), /Gap count/);
+  assert.throws(() => normalizePrivacyComplianceAssessment({ ...valid, evidence: [] }), /between 1 and 20/);
+  assert.throws(() => normalizePrivacyComplianceAssessment({ ...valid, rationale: 'short' }), /between 10 and 2000/);
+});
+
+test('privacy compliance persistence is workspace locked, permission governed and auditable', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const routes = readFileSync('src/routes/privacy.ts', 'utf8');
+  const block = repository.slice(repository.indexOf('export async function recordPrivacyComplianceAssessment'), repository.indexOf('export async function createPrivacyAuditRecord'));
+  assert.match(block, /normalizePrivacyComplianceAssessment\(input\)/);
+  assert.match(block, /workspace_id=\$1 AND framework_code=\$2 FOR UPDATE/);
+  assert.match(block, /INSERT INTO privacy_compliance_assessment_events/);
+  assert.match(block, /client\.query\('BEGIN'\)/);
+  assert.match(block, /client\.query\('COMMIT'\)/);
+  assert.match(block, /client\.query\('ROLLBACK'\)/);
+  assert.match(routes, /compliance-programs\/assess', requirePermission\('Reports', 'edit'\)/);
+  assert.match(routes, /compliance-programs\/:id\/history', requirePermission\('Reports', 'view'\)/);
+  assert.match(routes, /does not independently certify compliance/);
+});
+
+test('privacy compliance assessment migration is additive and workspace constrained', () => {
+  const migration = migrationManifest.find((item) => item.id === '20261211-privacy-compliance-assessments');
+  assert.ok(migration);
+  assert.deepEqual(migration.dependsOn, ['20261211-privacy-consent-decisions']);
+  const sql = readFileSync(`sql/migrations/${migration.file}`, 'utf8');
+  assert.match(sql, /privacy_compliance_assessment_events/);
+  assert.match(sql, /FOREIGN KEY \(workspace_id, compliance_program_id\)/);
+  assert.match(sql, /ON DELETE RESTRICT/);
+  assert.match(sql, /jsonb_array_length\(evidence\) BETWEEN 1 AND 20/);
+  assert.doesNotMatch(sql, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
+});

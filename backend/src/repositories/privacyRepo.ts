@@ -2,6 +2,7 @@ import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, buildPrivacyClassificationDistribution, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAuditValidationError, type PrivacyAuditAction } from '../services/privacyAuditRules.js';
 import { assessedAverage, assessedPercentage } from '../services/privacyAnalyticsRules.js';
+import { normalizePrivacyComplianceAssessment, PrivacyComplianceValidationError, type PrivacyComplianceAssessmentInput } from '../services/privacyComplianceRules.js';
 import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
 import { deriveEffectiveConsentStatus, normalizeConsentDecision, normalizeConsentIntake, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
@@ -36,6 +37,7 @@ import type {
   PrivacyBreachLifecycleEvent,
   PrivacyClassification,
   PrivacyComplianceProgramRecord,
+  PrivacyComplianceAssessmentEvent,
   PrivacyControlRecord,
   PrivacyExecutiveView,
   PrivacyDiscoveryLifecycleEvent,
@@ -495,6 +497,14 @@ function mapCompliance(row: Row): PrivacyComplianceProgramRecord {
     status: row.status as PrivacyComplianceProgramRecord['status'],
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapComplianceAssessmentEvent(row: Row): PrivacyComplianceAssessmentEvent {
+  return {
+    id: String(row.id), workspaceId: String(row.workspace_id), complianceProgramId: String(row.compliance_program_id),
+    priorScore: row.prior_score == null ? null : num(row.prior_score), score: num(row.score), targetScore: num(row.target_score), gapCount: Number(row.gap_count || 0),
+    evidenceCoveragePercent: num(row.evidence_coverage_percent), riskExposureScore: num(row.risk_exposure_score), controlCoveragePercent: num(row.control_coverage_percent), readinessPercent: num(row.readiness_percent),
+    status: row.status as PrivacyComplianceProgramRecord['status'], actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at),
   };
 }
 function mapAudit(row: Row): PrivacyAuditRecord {
@@ -1384,6 +1394,44 @@ export async function listDataDiscoveryLifecycleEvents(workspaceId: string, id: 
   if (!exists.rowCount) throw new Error('Discovery scope is unavailable in this workspace.');
   const result = await query('SELECT * FROM privacy_discovery_lifecycle_events WHERE workspace_id=$1 AND discovery_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
   return result.rows.map((row) => mapDiscoveryLifecycleEvent(row as Row));
+}
+export async function recordPrivacyComplianceAssessment(workspaceId: string, actorId: string, input: PrivacyComplianceAssessmentInput) {
+  const reviewedActor = String(actorId || '').trim();
+  if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyComplianceValidationError('A valid assessment actor is required.');
+  const reviewed = normalizePrivacyComplianceAssessment(input);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM privacy_compliance_programs WHERE workspace_id=$1 AND framework_code=$2 FOR UPDATE', [workspaceId, reviewed.frameworkCode]);
+    const current = currentResult.rowCount ? mapCompliance(currentResult.rows[0] as Row) : null;
+    const id = current?.id || generateId('pcmp');
+    const result = await client.query(
+      `INSERT INTO privacy_compliance_programs
+       (id,workspace_id,framework_code,framework_name,score,target_score,gap_count,evidence_coverage_percent,risk_exposure_score,control_coverage_percent,readiness_percent,status)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       ON CONFLICT(workspace_id,framework_code) DO UPDATE SET framework_name=EXCLUDED.framework_name,score=EXCLUDED.score,target_score=EXCLUDED.target_score,gap_count=EXCLUDED.gap_count,evidence_coverage_percent=EXCLUDED.evidence_coverage_percent,risk_exposure_score=EXCLUDED.risk_exposure_score,control_coverage_percent=EXCLUDED.control_coverage_percent,readiness_percent=EXCLUDED.readiness_percent,status=EXCLUDED.status,updated_at=NOW()
+       RETURNING *`,
+      [id, workspaceId, reviewed.frameworkCode, reviewed.frameworkName, reviewed.score, reviewed.targetScore, reviewed.gapCount, reviewed.evidenceCoveragePercent, reviewed.riskExposureScore, reviewed.controlCoveragePercent, reviewed.readinessPercent, reviewed.status],
+    );
+    await client.query(
+      `INSERT INTO privacy_compliance_assessment_events
+       (id,workspace_id,compliance_program_id,prior_score,score,target_score,gap_count,evidence_coverage_percent,risk_exposure_score,control_coverage_percent,readiness_percent,status,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`,
+      [generateId('privacy_compliance_event'), workspaceId, id, current?.score ?? null, reviewed.score, reviewed.targetScore, reviewed.gapCount, reviewed.evidenceCoveragePercent, reviewed.riskExposureScore, reviewed.controlCoveragePercent, reviewed.readinessPercent, reviewed.status, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapCompliance(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function listPrivacyComplianceAssessmentEvents(workspaceId: string, id: string): Promise<PrivacyComplianceAssessmentEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_compliance_programs WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Privacy compliance program is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_compliance_assessment_events WHERE workspace_id=$1 AND compliance_program_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapComplianceAssessmentEvent(row as Row));
 }
 export async function createPrivacyAuditRecord(workspaceId: string, input: Partial<PrivacyAuditRecord>) {
   const reviewed = normalizePrivacyAuditIntake(input);
