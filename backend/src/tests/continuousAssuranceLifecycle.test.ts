@@ -115,6 +115,8 @@ test('assurance settings reject unsupported automation and invalid thresholds be
   );
   const frontend = await read('frontend/src/pages/ContinuousAssurancePages.tsx');
   assert.match(frontend, /function AssuranceSettingsForm/);
+  assert.match(frontend, /hasPermission\('Controls', 'configure'\)/);
+  assert.match(frontend, /canManage=\{canConfigure\}/);
   assert.match(frontend, /saveLock\.current/);
   assert.match(frontend, /updateContinuousAssuranceSettings\(workspaceId, role/);
   assert.match(frontend, /Evidence freshness must be a whole number between 1 and 3650 days/);

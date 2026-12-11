@@ -1128,14 +1128,15 @@ function AssuranceSettingsForm({
   settings,
   workspaceId,
   role,
+  canManage,
   reload,
 }: {
   settings: AssuranceSetting;
   workspaceId: string | null;
   role: WorkspaceRole | null;
+  canManage: boolean;
   reload: () => Promise<void>;
 }) {
-  const canManage = canPerformContinuousAssuranceAction(role, 'manage_control_monitors');
   const saveLock = useRef(false);
   const saveSequence = useRef(0);
   const [frequency, setFrequency] = useState(settings.defaultTestFrequency);
@@ -1250,7 +1251,8 @@ function AssuranceSettingsForm({
 
 export function ContinuousAssuranceSettings() {
   const { workspaceId } = useWorkspace();
-  const { role } = useAuth();
+  const { role, hasPermission } = useAuth();
+  const canConfigure = hasPermission('Controls', 'configure');
   const preferenceLock = useRef(false);
   const preferenceSequence = useRef(0);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
@@ -1265,7 +1267,7 @@ export function ContinuousAssuranceSettings() {
     <ContinuousAssuranceScaffold title="Continuous Assurance Settings" description="Review test cadence, evidence freshness thresholds, drift severity, exception SLA, notifications, and connector sync availability.">
       {({ state, reload }) => {
         const settings = state!.settings;
-        const canConfigureNotifications = canPerformContinuousAssuranceAction(role, 'manage_control_monitors');
+        const canConfigureNotifications = canConfigure;
         const failedTestEnabled = state!.notificationPreferences.find((item) => item.channel === 'in_app' && item.type === 'failed_test')?.enabled ?? true;
         const toggleFailedTestNotifications = async () => {
           if (preferenceLock.current || !workspaceId) return;
@@ -1289,7 +1291,7 @@ export function ContinuousAssuranceSettings() {
         };
         return (
           <PageSectionCard title="Assurance Settings" subtitle="Current thresholds and provider-dependent automation availability.">
-            <AssuranceSettingsForm settings={settings} workspaceId={workspaceId} role={role} reload={reload} />
+            <AssuranceSettingsForm settings={settings} workspaceId={workspaceId} role={role} canManage={canConfigure} reload={reload} />
             <div style={{ marginTop: theme.spacing[5], paddingTop: theme.spacing[4], borderTop: `1px solid ${theme.colors.borderLight}` }}>
               <h3 style={{ margin: 0, fontSize: theme.typography.sizes.base }}>Provider-dependent settings</h3>
               <p style={{ margin: `${theme.spacing[1]} 0 ${theme.spacing[3]}`, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>These values remain read-only until an approved connector or delivery provider is configured.</p>
