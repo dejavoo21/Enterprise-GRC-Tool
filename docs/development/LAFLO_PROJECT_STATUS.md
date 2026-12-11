@@ -1850,3 +1850,7 @@ Follow-up `492cb6857231e216d60d343b0aa90a3859f72e20` (`Make document review comp
 ### Executive Resilience Availability Truthfulness (11 December 2026)
 
 `7b4d0231bdf1570cf055584f204cb732a0f52052` (`Report unavailable resilience workload truthfully`) prevents an unavailable Business Continuity response from appearing as zero critical services, upcoming exercises or plans due review. The visible workload fields now report `Not assessed`, while a successfully loaded empty module retains legitimate zero counts. Backend/frontend production builds, full frontend ESLint, 15/15 focused truthfulness tests and whitespace checks PASS. No schema or migration changed. Authenticated unavailable/empty/populated reconciliation, responsive rendering, publication and deployment remain unverified. No production operation occurred.
+
+### Executive AI Availability Truthfulness (11 December 2026)
+
+`c7a31febc3831d2666f5979efc8241cfac6c8fcd` (`Report unavailable AI governance truthfully`) prevents unavailable AI Governance data from appearing as zero systems, zero high-risk systems or zero open incidents. The Executive insight now uses neutral styling and an explicit unavailable note; successfully loaded zero-count inventories remain factual zeros. Backend/frontend production builds, full frontend ESLint, 16/16 focused truthfulness tests and whitespace checks PASS. No schema or migration changed. Authenticated unavailable/empty/populated reconciliation, responsive rendering, publication and deployment remain unverified. No production operation occurred.
