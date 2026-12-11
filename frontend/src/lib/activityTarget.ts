@@ -35,6 +35,7 @@ const privacyLabels: Record<string, string> = {
   privacy_quality: 'Open Data Quality Record',
   privacy_discovery: 'Open Discovery Record',
   privacy_audit: 'Open Privacy Audit',
+  privacy_compliance_program: 'Open Privacy Compliance Assessment',
   privacy_report: 'Open Privacy Report',
 };
 

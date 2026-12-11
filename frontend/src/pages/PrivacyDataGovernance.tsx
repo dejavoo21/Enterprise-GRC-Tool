@@ -118,8 +118,8 @@ const pageStyle = {
   overflowX: 'hidden' as const,
 };
 
-type PrivacyActivityTargetType = 'privacy_data_inventory' | 'privacy_ropa' | 'privacy_dpia' | 'privacy_risk' | 'privacy_consent' | 'privacy_dsar' | 'privacy_breach' | 'privacy_retention' | 'privacy_transfer' | 'privacy_third_party' | 'privacy_data_governance' | 'privacy_lineage' | 'privacy_quality' | 'privacy_discovery' | 'privacy_audit' | 'privacy_report';
-const privacyActivityTargetTypes: PrivacyActivityTargetType[] = ['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_report'];
+type PrivacyActivityTargetType = 'privacy_data_inventory' | 'privacy_ropa' | 'privacy_dpia' | 'privacy_risk' | 'privacy_consent' | 'privacy_dsar' | 'privacy_breach' | 'privacy_retention' | 'privacy_transfer' | 'privacy_third_party' | 'privacy_data_governance' | 'privacy_lineage' | 'privacy_quality' | 'privacy_discovery' | 'privacy_audit' | 'privacy_compliance_program' | 'privacy_report';
+const privacyActivityTargetTypes: PrivacyActivityTargetType[] = ['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_compliance_program', 'privacy_report'];
 
 function isPrivacyActivityTargetType(value: string | null): value is PrivacyActivityTargetType {
   return Boolean(value && privacyActivityTargetTypes.includes(value as PrivacyActivityTargetType));
@@ -141,6 +141,7 @@ function hasPrivacyActivityRecord(state: PrivacyState, type: PrivacyActivityTarg
   if (type === 'privacy_quality') return state.qualityRecords.some((item) => item.id === id);
   if (type === 'privacy_discovery') return state.discoveryRecords.some((item) => item.id === id);
   if (type === 'privacy_audit') return state.audits.some((item) => item.id === id);
+  if (type === 'privacy_compliance_program') return state.compliancePrograms.some((item) => item.id === id);
   return state.reports.some((item) => item.id === id);
 }
 
@@ -1623,7 +1624,7 @@ export function PrivacyDataGovernance() {
                   </div>
                 ) : null}
                 {stateData.compliancePrograms.map((item) => (
-                  <Card key={item.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}>
+                  <Card id={`privacy-activity-privacy_compliance_program-${item.id}`} key={item.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_compliance_program', item.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.frameworkName}</div>

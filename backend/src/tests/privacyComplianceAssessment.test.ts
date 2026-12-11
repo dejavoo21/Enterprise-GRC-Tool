@@ -52,3 +52,12 @@ test('privacy compliance assessment migration is additive and workspace constrai
   assert.match(sql, /jsonb_array_length\(evidence\) BETWEEN 1 AND 20/);
   assert.doesNotMatch(sql, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
 });
+
+test('privacy compliance activity opens the exact current-workspace assessment', () => {
+  const page = readFileSync('../frontend/src/pages/PrivacyDataGovernance.tsx', 'utf8');
+  const targets = readFileSync('../frontend/src/lib/activityTarget.ts', 'utf8');
+  assert.match(targets, /privacy_compliance_program: 'Open Privacy Compliance Assessment'/);
+  assert.match(page, /type === 'privacy_compliance_program'.*state\.compliancePrograms/);
+  assert.match(page, /privacy-activity-privacy_compliance_program-\$\{item\.id\}/);
+  assert.match(page, /activityStyle\('privacy_compliance_program', item\.id\)/);
+});
