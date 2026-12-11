@@ -11,7 +11,8 @@ import { AdminCard, AdminHero, AdminMetrics, AdminNotice } from './admin/AdminPr
 export function WorkspaceWizard() {
   const navigate = useNavigate();
   const { refreshWorkspaces } = useWorkspace();
-  const { switchWorkspace } = useAuth();
+  const { switchWorkspace, hasPermission } = useAuth();
+  const canCreateWorkspace = hasPermission('Users', 'create');
   const [displayName, setDisplayName] = useState('');
   const [industry, setIndustry] = useState('general');
   const [region, setRegion] = useState('global');
@@ -36,6 +37,7 @@ export function WorkspaceWizard() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (createdWorkspaceId || provisionLock.current) return;
+    if (!canCreateWorkspace) { setError('Creating workspaces requires Users.create permission.'); return; }
     setError(null);
     if (!displayName.trim()) { setError('Organization name is required.'); return; }
     if (!seedProfiles.some(profile => profile.id === seedProfile)) { setError('Select an available starter baseline.'); return; }
@@ -55,7 +57,7 @@ export function WorkspaceWizard() {
   };
 
   return <div className="adminPage">
-    <AdminHero title="Organization Setup" description="Create an operating workspace with the right region, industry context, and starter baseline." action={!createdWorkspaceId && <Button variant="primary" type="submit" form="workspace-setup-form" disabled={isSubmitting || !seedProfiles.length}>{isSubmitting ? 'Creating...' : 'Create Workspace'}</Button>} />
+    <AdminHero title="Organization Setup" description="Create an operating workspace with the right region, industry context, and starter baseline." action={!createdWorkspaceId && <Button variant="primary" type="submit" form="workspace-setup-form" disabled={isSubmitting || !canCreateWorkspace || !seedProfiles.length} title={!canCreateWorkspace ? 'Requires Users.create permission.' : undefined}>{isSubmitting ? 'Creating...' : 'Create Workspace'}</Button>} />
     <AdminMetrics metrics={[
       { label: 'Setup Steps', value: 3, detail: 'Guided setup workflow' },
       { label: 'Seed Profiles', value: profilesLoading ? 'Loading' : profileError ? 'Unavailable' : seedProfiles.length, detail: 'Available starter baselines', tone: 'success' },
@@ -63,13 +65,14 @@ export function WorkspaceWizard() {
       { label: 'Launch State', value: createdWorkspaceId ? 'Created' : 'Draft', detail: createdWorkspaceId ? 'Workspace provisioned' : 'Awaiting submission', tone: createdWorkspaceId ? 'success' : 'warning' },
     ]} />
     {error && <AdminNotice error>{error}</AdminNotice>}
+    {!createdWorkspaceId && !canCreateWorkspace ? <AdminNotice>Creating workspaces requires Users.create permission.</AdminNotice> : null}
     {createdWorkspaceId ? <AdminCard title={`${displayName} has been created`} description="Your organization, tenant, and workspace have been provisioned.">
       <div className="adminFooterActions"><Button onClick={() => navigate('/workspace-management')}>Workspace Management</Button><Button onClick={() => navigate('/workspace-members')}>Team Access</Button><Button variant="primary" onClick={() => navigate('/')}>Go to Dashboard</Button></div>
     </AdminCard> : <>
       <AdminCard title="Setup Progress" description="Complete each section, then create your workspace."><ol className="adminStepper">
         <li><span>1</span><a href="#admin-profile">Organization Profile</a></li><li><span>2</span><a href="#admin-region">Region &amp; Obligations</a></li><li><span>3</span><a href="#admin-baseline">Starter Baseline</a></li>
       </ol></AdminCard>
-      <form id="workspace-setup-form" className="adminStack" onSubmit={handleSubmit} aria-busy={isSubmitting}>
+      <form id="workspace-setup-form" className="adminStack" onSubmit={handleSubmit} aria-busy={isSubmitting}><fieldset disabled={isSubmitting || !canCreateWorkspace} style={{ border: 0, padding: 0, margin: 0, display: 'contents' }}>
         <div id="admin-profile"><AdminCard title="Organization Profile" description="Define the identity and business context of your organization."><div className="adminFormGrid">
           <label>Organization Name<input required maxLength={200} autoComplete="organization" value={displayName} disabled={isSubmitting} onChange={event => setDisplayName(event.target.value)} placeholder="Enter organization name" /></label>
           <label>Industry<select value={industry} disabled={isSubmitting} onChange={event => setIndustry(event.target.value)}>{INDUSTRY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
@@ -82,7 +85,7 @@ export function WorkspaceWizard() {
             {!profileError && !seedProfiles.length && <p role="status">{profilesLoading ? 'Loading starter baselines...' : 'No starter baselines are available. Contact your administrator before creating a workspace.'}</p>}
           </div></AdminCard></div>
         </div>
-      </form>
+      </fieldset></form>
     </>}
   </div>;
 }

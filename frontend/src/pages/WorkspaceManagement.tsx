@@ -17,7 +17,7 @@ function WorkspaceFields({ value, onChange, settings = false }: { value: Workspa
     {settings && <label>Workspace Status<select value={value.status} onChange={event => onChange({ ...value, status: event.target.value })}><option value="active">Active</option><option value="draft">Draft</option><option value="paused">Paused</option>{value.status === 'archived' && <option value="archived">Archived</option>}</select></label>}
   </div>;
 }
-function WorkspaceSettings({ workspace, onSaved }: { workspace: Workspace; onSaved: () => Promise<void> }) {
+function WorkspaceSettings({ workspace, canEdit, onSaved }: { workspace: Workspace; canEdit: boolean; onSaved: () => Promise<void> }) {
   const initial = { displayName: workspace.displayName || workspace.name, industry: workspace.industry || 'general', region: workspace.region || 'global', status: workspace.status };
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -27,6 +27,7 @@ function WorkspaceSettings({ workspace, onSaved }: { workspace: Workspace; onSav
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saveLock.current) return;
+    if (!canEdit) { setError('Updating workspace settings requires Users.edit permission.'); return; }
     if (!form.displayName.trim()) { setError('Workspace name is required.'); return; }
     saveLock.current = true;
     setSaving(true); setError(null); setMessage('');
@@ -36,9 +37,10 @@ function WorkspaceSettings({ workspace, onSaved }: { workspace: Workspace; onSav
   };
   return <form onSubmit={save} aria-busy={saving}>
     <p className="adminHelp">Editing {getWorkspaceDisplayName(workspace)}. Changes apply only to this workspace.</p>
-    <fieldset disabled={saving} style={{ border: 0, margin: 0, padding: 0 }}><WorkspaceFields value={form} onChange={setForm} settings /></fieldset>
+    <fieldset disabled={saving || !canEdit} style={{ border: 0, margin: 0, padding: 0 }}><WorkspaceFields value={form} onChange={setForm} settings /></fieldset>
     {error && <AdminNotice error>{error}</AdminNotice>}{message && <AdminNotice>{message}</AdminNotice>}
-    <div className="adminFooterActions"><Button type="button" variant="outline" disabled={saving} onClick={() => { setForm(initial); setError(null); setMessage('Changes discarded.'); }}>Cancel changes</Button><Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Settings'}</Button></div>
+    {!canEdit ? <AdminNotice>Updating workspace settings requires Users.edit permission.</AdminNotice> : null}
+    <div className="adminFooterActions"><Button type="button" variant="outline" disabled={saving} onClick={() => { setForm(initial); setError(null); setMessage('Changes discarded.'); }}>Cancel changes</Button><Button type="submit" disabled={saving || !canEdit} title={!canEdit ? 'Requires Users.edit permission.' : undefined}>{saving ? 'Saving...' : 'Save Settings'}</Button></div>
   </form>;
 }
 export function WorkspaceManagement() {
@@ -89,6 +91,7 @@ export function WorkspaceManagement() {
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
     if (createLock.current) return;
+    if (!canCreateWorkspace) { setError('Creating workspaces requires Users.create permission.'); return; }
     clearRequestedWorkspace();
     if (!createForm.displayName.trim()) { setError('Organization name is required.'); return; }
     createLock.current = true;
@@ -121,7 +124,7 @@ export function WorkspaceManagement() {
         {visible.map(workspace => <tr key={workspace.id} data-workspace-record={workspace.id} tabIndex={requestedWorkspaceId === workspace.id ? -1 : undefined} data-selected={workspace.id === activeWorkspace?.id || requestedWorkspaceId === workspace.id}><td><strong>{getWorkspaceDisplayName(workspace)}</strong>{workspace.id === activeWorkspace?.id && <div><Badge size="sm" variant="primary">Current</Badge></div>}{workspace.accessType === 'delegated' && <div><Badge size="sm" variant="info">Delegated access</Badge></div>}</td><td>{workspace.tenantName || 'Not recorded'}</td><td>{workspace.region || 'Not set'}<div className="adminHelp">{workspace.industry || 'Not set'}</div></td><td><Badge size="sm" variant={workspace.status === 'active' ? 'success' : 'default'}>{workspace.status}</Badge></td><td>{workspace.createdAt ? new Date(workspace.createdAt).toLocaleDateString() : 'Not recorded'}</td><td><div className="adminRowButtons">
           <Button size="sm" variant="outline" disabled={Boolean(busyId) || workspace.id === activeWorkspace?.id || workspace.status === 'archived'} onClick={() => void run(workspace.id, () => switchWorkspace(workspace.id), 'Workspace selected.')}>Switch</Button>
           {workspace.accessType !== 'delegated' && <Button size="sm" variant="ghost" disabled={!canEditWorkspace} title={canEditWorkspace ? undefined : 'Requires Users.edit permission'} onClick={() => { clearRequestedWorkspace(); setEditingId(workspace.id); document.getElementById('workspace-settings')?.scrollIntoView({ block: 'nearest' }); }}>Edit</Button>}
-          {workspace.accessType !== 'delegated' && (workspace.status !== 'archived' ? <Button size="sm" variant="ghost" disabled={!canArchiveWorkspace || Boolean(busyId) || workspace.id === activeWorkspace?.id} title={canArchiveWorkspace ? undefined : 'Requires Users.delete permission'} onClick={() => { clearRequestedWorkspace(); setArchiveTarget(workspace); }}>Archive</Button> : <Button size="sm" variant="outline" disabled={!canEditWorkspace || Boolean(busyId)} title={canEditWorkspace ? undefined : 'Requires Users.edit permission'} onClick={() => void run(workspace.id, async () => { await updateWorkspaceSettings(workspace.id, { status: 'active' }); await refreshWorkspaces(); }, 'Workspace restored.')}>Restore</Button>)}
+          {workspace.accessType !== 'delegated' && (workspace.status !== 'archived' ? <Button size="sm" variant="ghost" disabled={!canArchiveWorkspace || Boolean(busyId) || workspace.id === activeWorkspace?.id} title={canArchiveWorkspace ? undefined : 'Requires Users.delete permission'} onClick={() => { if (!canArchiveWorkspace) return; clearRequestedWorkspace(); setArchiveTarget(workspace); }}>Archive</Button> : <Button size="sm" variant="outline" disabled={!canEditWorkspace || Boolean(busyId)} title={canEditWorkspace ? undefined : 'Requires Users.edit permission'} onClick={() => { if (!canEditWorkspace) { setError('Restoring workspaces requires Users.edit permission.'); return; } void run(workspace.id, async () => { await updateWorkspaceSettings(workspace.id, { status: 'active' }); await refreshWorkspaces(); }, 'Workspace restored.'); }}>Restore</Button>)}
         </div></td></tr>)}
         {!visible.length && <tr><td colSpan={6} className="adminEmpty">{loading ? 'Loading workspaces...' : 'No accessible workspaces match these filters.'}</td></tr>}
       </tbody></table></div>
@@ -129,9 +132,9 @@ export function WorkspaceManagement() {
     </AdminCard>
     <div className="adminGridTwo">
       <AdminCard title="Create Workspace" description="Provision an organization and tenant-scoped workspace with the minimal starter baseline.">{!canCreateWorkspace && <AdminNotice>Requires Users.create permission.</AdminNotice>}<form id="workspace-create-form" onSubmit={create} aria-busy={creating}><fieldset disabled={!canCreateWorkspace || creating} style={{ border: 0, margin: 0, padding: 0 }}><WorkspaceFields value={createForm} onChange={setCreateForm} /><div className="adminFooterActions"><Button type="submit" disabled={!canCreateWorkspace || creating}>{creating ? 'Creating...' : 'Create Workspace'}</Button></div></fieldset></form></AdminCard>
-      <div id="workspace-settings"><AdminCard title="Workspace Settings" description="Update workspace identity and its operating profile.">{!canEditWorkspace ? <p className="adminEmpty">Requires Users.edit permission.</p> : editing ? <WorkspaceSettings key={editing.id} workspace={editing} onSaved={refreshWorkspaces} /> : <p className="adminEmpty">Create or select a workspace to manage its settings.</p>}</AdminCard></div>
+      <div id="workspace-settings"><AdminCard title="Workspace Settings" description="Update workspace identity and its operating profile.">{editing ? <WorkspaceSettings key={editing.id} workspace={editing} canEdit={canEditWorkspace} onSaved={refreshWorkspaces} /> : <p className="adminEmpty">Create or select a workspace to manage its settings.</p>}</AdminCard></div>
     </div>
-    <AdminOverlay><Modal accessibleDialog isOpen={Boolean(archiveTarget)} onClose={requestArchiveClose} title="Archive workspace" footer={<><Button variant="outline" disabled={Boolean(busyId)} onClick={requestArchiveClose}>Cancel</Button><Button variant="danger" disabled={Boolean(busyId)} onClick={() => { if (archiveTarget) void run(archiveTarget.id, async () => { await archiveWorkspace(archiveTarget.id); await refreshWorkspaces(); setArchiveTarget(null); }, 'Workspace archived.'); }}>{busyId ? 'Archiving...' : 'Archive Workspace'}</Button></>}>
+    <AdminOverlay><Modal accessibleDialog isOpen={Boolean(archiveTarget)} onClose={requestArchiveClose} title="Archive workspace" footer={<><Button variant="outline" disabled={Boolean(busyId)} onClick={requestArchiveClose}>Cancel</Button><Button variant="danger" disabled={Boolean(busyId) || !canArchiveWorkspace} title={!canArchiveWorkspace ? 'Requires Users.delete permission.' : undefined} onClick={() => { if (!canArchiveWorkspace) { setError('Archiving workspaces requires Users.delete permission.'); return; } if (archiveTarget) void run(archiveTarget.id, async () => { await archiveWorkspace(archiveTarget.id); await refreshWorkspaces(); setArchiveTarget(null); }, 'Workspace archived.'); }}>{busyId ? 'Archiving...' : 'Archive Workspace'}</Button></>}>
       <p>Archive {archiveTarget ? getWorkspaceDisplayName(archiveTarget) : 'this workspace'}? Its records are retained. Only authorized workspace owners can perform this action.</p>
       {error && <p role="alert">{error}</p>}
     </Modal></AdminOverlay>

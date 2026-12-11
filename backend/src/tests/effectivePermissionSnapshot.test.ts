@@ -149,3 +149,19 @@ test('Access Review mutations recheck create approve and export permissions', ()
   assert.match(page, /decisionBusy \|\| !canApproveUsers/);
   assert.match(page, /if \(!canExportUsers\) \{ setPendingExportReviewId\(null\); return; \}/);
 });
+
+test('Workspace management and setup recheck exact effective permissions', () => {
+  const management = readFileSync('../frontend/src/pages/WorkspaceManagement.tsx', 'utf8');
+  const wizard = readFileSync('../frontend/src/pages/WorkspaceWizard.tsx', 'utf8');
+
+  assert.match(management, /if \(!canEdit\) \{ setError\('Updating workspace settings requires Users\.edit permission\.'/);
+  assert.match(management, /if \(!canCreateWorkspace\) \{ setError\('Creating workspaces requires Users\.create permission\.'/);
+  assert.match(management, /if \(!canEditWorkspace\) \{ setError\('Restoring workspaces requires Users\.edit permission\.'/);
+  assert.match(management, /if \(!canArchiveWorkspace\) \{ setError\('Archiving workspaces requires Users\.delete permission\.'/);
+  assert.match(management, /canEdit=\{canEditWorkspace\}/);
+  assert.match(management, /Boolean\(busyId\) \|\| !canArchiveWorkspace/);
+  assert.match(wizard, /const canCreateWorkspace = hasPermission\('Users', 'create'\)/);
+  assert.match(wizard, /if \(!canCreateWorkspace\) \{ setError\('Creating workspaces requires Users\.create permission\.'/);
+  assert.match(wizard, /disabled=\{isSubmitting \|\| !canCreateWorkspace \|\| !seedProfiles\.length\}/);
+  assert.match(wizard, /<fieldset disabled=\{isSubmitting \|\| !canCreateWorkspace\}/);
+});
