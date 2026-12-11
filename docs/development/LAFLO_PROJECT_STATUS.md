@@ -1846,3 +1846,7 @@ Follow-up `492cb6857231e216d60d343b0aa90a3859f72e20` (`Make document review comp
 ### Executive Module Availability Truthfulness (11 December 2026)
 
 `944c50b531f30666763ed1bfb8d0939d8ce6f206` (`Report unavailable executive modules truthfully`) stops unavailable ESG, Privacy and Reporting Center responses from appearing as recorded zero measurements. Their Executive sections now report `Not assessed` while preserving legitimate zero values when a module response exists. Navigation and populated behavior are unchanged. Backend/frontend production builds, full frontend ESLint, 14/14 focused truthfulness tests and whitespace checks PASS. No schema or migration changed. Authenticated unavailable/populated reconciliation, responsive rendering, publication and deployment remain unverified. No production operation occurred.
+
+### Executive Resilience Availability Truthfulness (11 December 2026)
+
+`7b4d0231bdf1570cf055584f204cb732a0f52052` (`Report unavailable resilience workload truthfully`) prevents an unavailable Business Continuity response from appearing as zero critical services, upcoming exercises or plans due review. The visible workload fields now report `Not assessed`, while a successfully loaded empty module retains legitimate zero counts. Backend/frontend production builds, full frontend ESLint, 15/15 focused truthfulness tests and whitespace checks PASS. No schema or migration changed. Authenticated unavailable/empty/populated reconciliation, responsive rendering, publication and deployment remain unverified. No production operation occurred.
