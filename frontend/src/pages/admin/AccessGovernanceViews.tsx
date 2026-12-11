@@ -78,15 +78,20 @@ function mfaBadgeVariant(status: string) {
 
 function ActionMenu({
   items,
+  disabled = false,
 }: {
   items: Array<{ label: string; onClick: () => void; tone?: 'default' | 'danger' }>;
+  disabled?: boolean;
 }) {
   return (
     <details style={{ position: 'relative' }}>
       <summary
+        aria-disabled={disabled}
+        title={disabled ? 'Requires Users.edit permission.' : undefined}
+        onClick={(event) => { if (disabled) event.preventDefault(); }}
         style={{
           listStyle: 'none',
-          cursor: 'pointer',
+          cursor: disabled ? 'not-allowed' : 'pointer',
           display: 'inline-flex',
           width: 34,
           height: 34,
@@ -116,6 +121,7 @@ function ActionMenu({
           <button
             key={item.label}
             type="button"
+            disabled={disabled}
             onClick={item.onClick}
             style={{
               width: '100%',
@@ -142,6 +148,8 @@ function RoleDetailCard({
   permissionCount,
   onDuplicate,
   onDisable,
+  canCreate,
+  canEdit,
   busy,
 }: {
   role: EnterpriseRole;
@@ -149,6 +157,8 @@ function RoleDetailCard({
   permissionCount: number;
   onDuplicate: () => void;
   onDisable: () => void;
+  canCreate: boolean;
+  canEdit: boolean;
   busy: boolean;
 }) {
   return (
@@ -164,8 +174,8 @@ function RoleDetailCard({
             <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{role.description}</div>
           </div>
           <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-            <Button variant="outline" onClick={onDuplicate} disabled={role.status === 'disabled' || busy}>{busy ? 'Working...' : 'Duplicate'}</Button>
-            {!role.isDefault ? <Button variant="danger" onClick={onDisable} disabled={role.status === 'disabled' || role.userCount > 0 || busy} title={role.userCount > 0 ? 'Reassign all users before disabling this role.' : undefined}>Disable</Button> : null}
+            <Button variant="outline" onClick={onDuplicate} disabled={role.status === 'disabled' || busy || !canCreate} title={!canCreate ? 'Requires Users.create permission.' : undefined}>{busy ? 'Working...' : 'Duplicate'}</Button>
+            {!role.isDefault ? <Button variant="danger" onClick={onDisable} disabled={role.status === 'disabled' || role.userCount > 0 || busy || !canEdit} title={!canEdit ? 'Requires Users.edit permission.' : role.userCount > 0 ? 'Reassign all users before disabling this role.' : undefined}>Disable</Button> : null}
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: theme.spacing[3] }}>
@@ -190,34 +200,36 @@ function RoleDetailCard({
   );
 }
 
-function AccessRequestReviewModal({ request, roles, onClose, onSubmit, busy = false, error }: {
+function AccessRequestReviewModal({ request, roles, canApprove, onClose, onSubmit, busy = false, error }: {
   request: AccessRequest | null; roles: EnterpriseRole[]; onClose: () => void;
+  canApprove: boolean;
   onSubmit: (payload: { requestId: string; nextStatus: 'approved' | 'rejected' | 'needs_info'; notes: string; assignedRoleId: EnterpriseRoleKey; enforceMfaBeforeActivation: boolean }) => void;
   busy?: boolean; error?: string | null;
 }) {
   const [assignedRoleId, setAssignedRoleId] = useState<EnterpriseRoleKey>(request?.requestedRoleId || 'auditor');
   const [notes, setNotes] = useState(request?.decisionNotes || '');
   if (!request) return null;
-  const submit = (nextStatus: 'approved' | 'rejected' | 'needs_info') => onSubmit({ requestId: request.id, nextStatus, notes, assignedRoleId, enforceMfaBeforeActivation: true });
-  return <Modal accessibleDialog isOpen onClose={() => { if (!busy) onClose(); }} title="Review Access Request" width="620px" footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button variant="secondary" disabled={busy} onClick={() => submit('needs_info')}>Request More Info</Button><Button variant="danger" disabled={busy} onClick={() => submit('rejected')}>Reject</Button><Button disabled={busy} onClick={() => submit('approved')}>Approve</Button></>}>
-    <div className="adminPage"><dl className="adminDetailGrid"><div><dt>Requester</dt><dd>{request.requesterName}<br />{request.requesterEmail}</dd></div><div><dt>Workspace</dt><dd>{request.requestedWorkspace}</dd></div></dl><p className="adminHelp">{request.businessReason || 'No business reason recorded.'}</p>
+  const submit = (nextStatus: 'approved' | 'rejected' | 'needs_info') => { if (canApprove) onSubmit({ requestId: request.id, nextStatus, notes, assignedRoleId, enforceMfaBeforeActivation: true }); };
+  return <Modal accessibleDialog isOpen onClose={() => { if (!busy) onClose(); }} title="Review Access Request" width="620px" footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button variant="secondary" disabled={busy || !canApprove} title={!canApprove ? 'Requires Users.approve permission.' : undefined} onClick={() => submit('needs_info')}>Request More Info</Button><Button variant="danger" disabled={busy || !canApprove} title={!canApprove ? 'Requires Users.approve permission.' : undefined} onClick={() => submit('rejected')}>Reject</Button><Button disabled={busy || !canApprove} title={!canApprove ? 'Requires Users.approve permission.' : undefined} onClick={() => submit('approved')}>Approve</Button></>}>
+    <fieldset disabled={busy || !canApprove} style={{ margin: 0, padding: 0, border: 0 }}><div className="adminPage"><dl className="adminDetailGrid"><div><dt>Requester</dt><dd>{request.requesterName}<br />{request.requesterEmail}</dd></div><div><dt>Workspace</dt><dd>{request.requestedWorkspace}</dd></div></dl><p className="adminHelp">{request.businessReason || 'No business reason recorded.'}</p>
       <label>Assigned role<select value={assignedRoleId} onChange={event => setAssignedRoleId(event.target.value as EnterpriseRoleKey)}>{roles.filter(role => role.status === 'active').map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
       <label>Decision notes<textarea value={notes} onChange={event => setNotes(event.target.value)} rows={4} /></label>
-      <AdminNotice>MFA is enforced before activation by the existing approval policy. Approval requires step-up verification.</AdminNotice>{error && <AdminNotice error>{error}</AdminNotice>}
-    </div>
+      <AdminNotice>{canApprove ? 'MFA is enforced before activation by the existing approval policy. Approval requires step-up verification.' : 'Access request decisions require Users.approve permission.'}</AdminNotice>{error && <AdminNotice error>{error}</AdminNotice>}
+    </div></fieldset>
   </Modal>;
 }
-function UserAccessModal({ user, roles, conflicts, onClose, onSaveRole, busy = false, error }: {
+function UserAccessModal({ user, roles, conflicts, canEdit, onClose, onSaveRole, busy = false, error }: {
   user: RbacUser | null; roles: EnterpriseRole[]; conflicts: string[]; onClose: () => void;
+  canEdit: boolean;
   onSaveRole: (userId: string, roleId: EnterpriseRoleKey) => void; busy?: boolean; error?: string | null;
 }) {
   const [roleId, setRoleId] = useState<EnterpriseRoleKey>(user?.assignedRoleId || 'auditor');
   if (!user) return null;
-  return <Modal accessibleDialog isOpen onClose={() => { if (!busy) onClose(); }} title={`Edit access: ${user.fullName}`} width="640px" footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => onSaveRole(user.id, roleId)}>{busy ? 'Saving...' : 'Save Role'}</Button></>}>
-    <div className="adminPage"><p className="adminHelp">{user.email} / {user.workspaceName}</p><dl className="adminDetailGrid"><div><dt>Status</dt><dd>{user.status}</dd></div><div><dt>MFA</dt><dd>{user.mfaStatus.replaceAll('_',' ')}</dd></div><div><dt>Access scope</dt><dd>{user.accessScope}</dd></div><div><dt>Last login</dt><dd>{formatDateTime(user.lastLogin)}</dd></div></dl>
+  return <Modal accessibleDialog isOpen onClose={() => { if (!busy) onClose(); }} title={`Edit access: ${user.fullName}`} width="640px" footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy || !canEdit} title={!canEdit ? 'Requires Users.edit permission.' : undefined} onClick={() => { if (canEdit) onSaveRole(user.id, roleId); }}>{busy ? 'Saving...' : 'Save Role'}</Button></>}>
+    <fieldset disabled={busy || !canEdit} style={{ margin: 0, padding: 0, border: 0 }}><div className="adminPage"><p className="adminHelp">{user.email} / {user.workspaceName}</p><dl className="adminDetailGrid"><div><dt>Status</dt><dd>{user.status}</dd></div><div><dt>MFA</dt><dd>{user.mfaStatus.replaceAll('_',' ')}</dd></div><div><dt>Access scope</dt><dd>{user.accessScope}</dd></div><div><dt>Last login</dt><dd>{formatDateTime(user.lastLogin)}</dd></div></dl>
       <label>Assigned role<select value={roleId} onChange={event => setRoleId(event.target.value as EnterpriseRoleKey)}>{roles.filter(role => role.status === 'active').map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
-      <div><strong>Recorded SoD findings</strong>{conflicts.length ? conflicts.map(conflict => <p key={conflict}><Badge size="sm" variant="danger">{conflict}</Badge></p>) : <p className="adminHelp">No recorded conflicts for the current assignment. This is not a preview of the proposed role.</p>}</div>{error && <AdminNotice error>{error}</AdminNotice>}
-    </div>
+      <div><strong>Recorded SoD findings</strong>{conflicts.length ? conflicts.map(conflict => <p key={conflict}><Badge size="sm" variant="danger">{conflict}</Badge></p>) : <p className="adminHelp">No recorded conflicts for the current assignment. This is not a preview of the proposed role.</p>}</div>{!canEdit ? <AdminNotice>Role assignment requires Users.edit permission.</AdminNotice> : null}{error && <AdminNotice error>{error}</AdminNotice>}
+    </div></fieldset>
   </Modal>;
 }
 
@@ -458,6 +470,9 @@ function SodRuleEditorModal({ rule, busy, modules, actions, onClose, onSave }: {
 
 export function RoleManagementPage() {
   const { state, actions, constants, loading } = useAccessGovernanceStore();
+  const { hasPermission } = useAuth();
+  const canCreateUsers = hasPermission('Users', 'create');
+  const canEditUsers = hasPermission('Users', 'edit');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedRoleId = searchParams.get('record') || '';
   const [search, setSearch] = useState('');
@@ -530,6 +545,7 @@ export function RoleManagementPage() {
 
   const assignRole = async (user: RbacUser, roleId: EnterpriseRoleKey) => {
     setAssignmentError('');
+    if (!canEditUsers) { setAssignmentError('Role assignment requires Users.edit permission.'); return; }
     if (isPrivilegedRole(roleId)) {
       setPendingAdminAssignment({ userId: user.id, roleId });
       setSelectedUser(null);
@@ -576,14 +592,17 @@ export function RoleManagementPage() {
                   privilegedConflictCount={roleConflictCount}
                   permissionCount={permissionCount}
                   busy={Boolean(busyRoleId)}
+                  canCreate={canCreateUsers}
+                  canEdit={canEditUsers}
                   onDuplicate={() => {
+                    if (!canCreateUsers) { setRoleFeedback({ error: true, message: 'Duplicating roles requires Users.create permission.' }); return; }
                     clearRequestedRole();
                     void runRoleMutation(role.id, async () => {
                       await actions.duplicateRole(role.id);
                       setRoleFeedback({ error: false, message: `${role.name} was duplicated. Review the new custom role before assigning users.` });
                     }, 'Unable to duplicate the role.');
                   }}
-                  onDisable={() => { clearRequestedRole(); setRoleFeedback(null); setPendingDisableRole(role); }}
+                  onDisable={() => { if (!canEditUsers) { setRoleFeedback({ error: true, message: 'Disabling roles requires Users.edit permission.' }); return; } clearRequestedRole(); setRoleFeedback(null); setPendingDisableRole(role); }}
                 />
                 </div>
               );
@@ -593,7 +612,7 @@ export function RoleManagementPage() {
 
         <div style={{ display: 'grid', gap: theme.spacing[4] }}>
           <PageSectionCard title="Create Custom Role" subtitle="Start from an existing role and tailor permissions afterward in the permission matrix.">
-            <fieldset disabled={Boolean(busyRoleId)} aria-busy={busyRoleId === 'new-role'} style={{ display: 'grid', gap: theme.spacing[3], border: 0, padding: 0, margin: 0 }}>
+            <fieldset disabled={Boolean(busyRoleId) || !canCreateUsers} aria-busy={busyRoleId === 'new-role'} style={{ display: 'grid', gap: theme.spacing[3], border: 0, padding: 0, margin: 0 }}>
               <label style={{ display: 'grid', gap: theme.spacing[1] }}>Role name<input value={roleName} onChange={(event) => setRoleName(event.target.value)} style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
               <label style={{ display: 'grid', gap: theme.spacing[1] }}>Role description<textarea value={roleDescription} onChange={(event) => setRoleDescription(event.target.value)} rows={3} style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md, resize: 'vertical', fontFamily: theme.typography.fontFamily }} /></label>
               <label style={{ display: 'grid', gap: theme.spacing[1] }}>Copy permissions from<select value={copyFrom} onChange={(event) => setCopyFrom(event.target.value as EnterpriseRoleKey)} style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }}>
@@ -601,9 +620,11 @@ export function RoleManagementPage() {
               </select></label>
               <Button
                 variant="primary"
-                disabled={busyRoleId === 'new-role' || !roleName.trim() || !roleDescription.trim()}
+                disabled={busyRoleId === 'new-role' || !canCreateUsers || !roleName.trim() || !roleDescription.trim()}
+                title={!canCreateUsers ? 'Requires Users.create permission.' : undefined}
                 onClick={() => void runRoleMutation('new-role', async () => {
                    clearRequestedRole();
+                  if (!canCreateUsers) throw new Error('Creating roles requires Users.create permission.');
                   if (!roleName.trim()) return;
                   await actions.createRole(roleName.trim(), roleDescription.trim(), copyFrom);
                   setRoleFeedback({ error: false, message: `${roleName.trim()} was created from the selected role pattern.` });
@@ -632,6 +653,7 @@ export function RoleManagementPage() {
                     <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                       <Button variant="outline" onClick={() => setSelectedUser(user)}>View Details</Button>
                       <ActionMenu
+                        disabled={!canEditUsers}
                         items={state.roles.filter((role) => role.status === 'active').map((role) => ({
                           label: `Assign ${role.name}`,
                           onClick: () => {
@@ -652,6 +674,7 @@ export function RoleManagementPage() {
         user={selectedUser}
         roles={state.roles}
         conflicts={state.sodConflicts.filter((conflict) => conflict.userId === selectedUser?.id).map((conflict) => conflict.ruleTitle)}
+        canEdit={canEditUsers}
         onClose={() => { if (!assignmentBusy) { setSelectedUser(null); setAssignmentError(''); } }}
         onSaveRole={(_userId, roleId) => { if (selectedUser) void assignRole(selectedUser, roleId); }}
         busy={assignmentBusy}
@@ -663,7 +686,8 @@ export function RoleManagementPage() {
         isOpen={pendingDisableRole !== null}
         onClose={() => { if (!busyRoleId) setPendingDisableRole(null); }}
         title="Disable custom role"
-        footer={<><Button variant="outline" disabled={Boolean(busyRoleId)} onClick={() => setPendingDisableRole(null)}>Cancel</Button><Button variant="danger" disabled={Boolean(busyRoleId)} onClick={() => void runRoleMutation(pendingDisableRole?.id || 'disable-role', async () => {
+        footer={<><Button variant="outline" disabled={Boolean(busyRoleId)} onClick={() => setPendingDisableRole(null)}>Cancel</Button><Button variant="danger" disabled={Boolean(busyRoleId) || !canEditUsers} title={!canEditUsers ? 'Requires Users.edit permission.' : undefined} onClick={() => void runRoleMutation(pendingDisableRole?.id || 'disable-role', async () => {
+          if (!canEditUsers) throw new Error('Disabling roles requires Users.edit permission.');
           if (!pendingDisableRole) return;
           await actions.disableRole(pendingDisableRole.id);
           setRoleFeedback({ error: false, message: `${pendingDisableRole.name} was disabled. Its history remains available for review.` });
@@ -678,8 +702,11 @@ export function RoleManagementPage() {
         isOpen={Boolean(pendingAdminAssignment)}
         onClose={() => setPendingAdminAssignment(null)}
         onVerified={async (stepUpToken) => {
-          if (pendingAdminAssignment) {
+          if (pendingAdminAssignment && canEditUsers) {
             await actions.assignUserRole(pendingAdminAssignment.userId, pendingAdminAssignment.roleId, 'Security Office', stepUpToken);
+            setPendingAdminAssignment(null);
+          } else if (!canEditUsers) {
+            setAssignmentError('Role assignment requires Users.edit permission.');
             setPendingAdminAssignment(null);
           }
         }}
@@ -1019,6 +1046,8 @@ function TeamAccessContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const actionLock = useRef(false);
+  const canEditUsers = hasPermission('Users', 'edit');
+  const canApproveUsers = hasPermission('Users', 'approve');
   const canViewInvitations = (role === 'owner' || role === 'admin') && hasPermission('Users', 'view');
   const canCreateInvitations = canViewInvitations && hasPermission('Users', 'assign');
   const canRevokeInvitations = canViewInvitations && hasPermission('Users', 'delete');
@@ -1041,6 +1070,7 @@ function TeamAccessContent() {
   };
   const submitInvitation = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!canCreateInvitations) { setActionError('Creating invitations requires Users.assign permission.'); return; }
     await runAction(async () => {
       if (!workspaceId) throw new Error('Select a workspace before inviting a user.');
       const invitation = await createWorkspaceInvitation(workspaceId, { email: inviteEmail.trim(), role: inviteRole, expiresInDays: inviteDays });
@@ -1050,6 +1080,7 @@ function TeamAccessContent() {
     });
   };
   const revokeInvitation = async (invitationId: string) => {
+    if (!canRevokeInvitations) { setActionError('Revoking invitations requires Users.delete permission.'); return; }
     await runAction(async () => {
       if (!workspaceId) throw new Error('Select a workspace before revoking an invitation.');
       await deleteWorkspaceInvitation(workspaceId, invitationId);
@@ -1154,8 +1185,8 @@ function TeamAccessContent() {
           <div><strong>Segregation of Duties</strong>{selectedUserConflicts.length ? selectedUserConflicts.map(conflict => <p key={conflict}><Badge size="sm" variant="danger">{conflict}</Badge></p>) : <p className="adminHelp">No recorded SoD conflicts for this user.</p>}</div>
           <div><strong>Recent activity</strong><ul className="adminEventList">{userEvents.map(entry => <li key={entry.id}>{entry.action.replaceAll('_',' ')}<small>{formatDateTime(entry.timestamp)} / {entry.outcome}</small></li>)}</ul>{!userEvents.length && <p className="adminHelp">No matching user activity in the loaded audit trail.</p>}</div>
           <p className="adminHelp">Account creation dates and MFA reset are not provided by this workflow. Require MFA enforces enrollment; it does not reset credentials.</p>
-          <div className="adminRowButtons"><Button size="sm" disabled={busy} onClick={() => { clearRequestedUser(); setEditingUser(selectedUser); }}>Edit Role</Button><Button size="sm" variant="outline" disabled={busy || selectedUser.mfaStatus === 'required'} onClick={() => { clearRequestedUser(); void runAction(() => actions.requireMfa(selectedUser.id)); }}>Require MFA</Button></div>
-          <div className="adminRowButtons">{selectedUser.status === 'suspended' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setPendingSensitiveAction({ kind: 'access_status', run: token => actions.setUserStatus(selectedUser.id, 'active', 'Security Office', 'Workspace access reactivated after review.', token), title: 'Reactivate Workspace Access', description: 'Reactivating workspace access requires step-up verification.' })}>Reactivate Access</Button> : <Button size="sm" variant="outline" disabled={busy || selectedUser.status !== 'active'} onClick={() => setPendingSensitiveAction({ kind: 'access_status', run: token => actions.setUserStatus(selectedUser.id, 'suspended', 'Security Office', 'Suspended during access review.', token), title: 'Suspend Workspace Access', description: 'Suspending workspace access requires step-up verification.' })}>Suspend User</Button>}<Button size="sm" variant="danger" disabled={busy || selectedUser.status === 'revoked'} onClick={() => setPendingSensitiveAction({ kind: 'revoke', run: token => actions.setUserStatus(selectedUser.id, 'revoked', 'Security Office', 'Access revoked from Team Access page.', token), title: 'Revoke User Access', description: 'Revoking user access requires step-up verification.' })}>Revoke Access</Button></div>
+          <div className="adminRowButtons"><Button size="sm" disabled={busy || !canEditUsers} title={!canEditUsers ? 'Requires Users.edit permission.' : undefined} onClick={() => { if (!canEditUsers) return; clearRequestedUser(); setEditingUser(selectedUser); }}>Edit Role</Button><Button size="sm" variant="outline" disabled={busy || !canEditUsers || selectedUser.mfaStatus === 'required'} title={!canEditUsers ? 'Requires Users.edit permission.' : undefined} onClick={() => { if (!canEditUsers) return; clearRequestedUser(); void runAction(() => actions.requireMfa(selectedUser.id)); }}>Require MFA</Button></div>
+          <div className="adminRowButtons">{selectedUser.status === 'suspended' ? <Button size="sm" variant="outline" disabled={busy || !canEditUsers} title={!canEditUsers ? 'Requires Users.edit permission.' : undefined} onClick={() => { if (!canEditUsers) return; setPendingSensitiveAction({ kind: 'access_status', run: token => actions.setUserStatus(selectedUser.id, 'active', 'Security Office', 'Workspace access reactivated after review.', token), title: 'Reactivate Workspace Access', description: 'Reactivating workspace access requires step-up verification.' }); }}>Reactivate Access</Button> : <Button size="sm" variant="outline" disabled={busy || !canEditUsers || selectedUser.status !== 'active'} title={!canEditUsers ? 'Requires Users.edit permission.' : undefined} onClick={() => { if (!canEditUsers) return; setPendingSensitiveAction({ kind: 'access_status', run: token => actions.setUserStatus(selectedUser.id, 'suspended', 'Security Office', 'Suspended during access review.', token), title: 'Suspend Workspace Access', description: 'Suspending workspace access requires step-up verification.' }); }}>Suspend User</Button>}<Button size="sm" variant="danger" disabled={busy || !canEditUsers || selectedUser.status === 'revoked'} title={!canEditUsers ? 'Requires Users.edit permission.' : undefined} onClick={() => { if (!canEditUsers) return; setPendingSensitiveAction({ kind: 'revoke', run: token => actions.setUserStatus(selectedUser.id, 'revoked', 'Security Office', 'Access revoked from Team Access page.', token), title: 'Revoke User Access', description: 'Revoking user access requires step-up verification.' }); }}>Revoke Access</Button></div>
         </div>}
       </AdminCard>
     </div>
@@ -1169,8 +1200,10 @@ function TeamAccessContent() {
         busy={busy}
         error={actionError}
         roles={state.roles}
+        canApprove={canApproveUsers}
         onClose={() => { if (!busy && !actionLock.current) { clearRequestedAccessRequest(); setSelectedRequest(null); } }}
         onSubmit={({ requestId, nextStatus, notes, assignedRoleId }) => {
+          if (!canApproveUsers) { setActionError('Access request decisions require Users.approve permission.'); return; }
           const run = async (stepUpToken?: string) => {
             await actions.updateAccessRequest(requestId, nextStatus, 'Security Office', notes, assignedRoleId, stepUpToken);
             setSelectedRequest(null);
@@ -1196,9 +1229,11 @@ function TeamAccessContent() {
         busy={busy}
         error={actionError}
         roles={state.roles}
+        canEdit={canEditUsers}
         conflicts={selectedUserConflicts}
         onClose={() => { if (!busy && !actionLock.current) setEditingUser(null); }}
         onSaveRole={(userId, roleId) => {
+          if (!canEditUsers) { setActionError('Role assignment requires Users.edit permission.'); return; }
           const run = async (stepUpToken?: string) => {
             await actions.assignUserRole(userId, roleId, 'Security Office', stepUpToken);
             setEditingUser(null);
@@ -1222,6 +1257,8 @@ function TeamAccessContent() {
         isOpen={Boolean(pendingSensitiveAction)}
         onClose={() => setPendingSensitiveAction(null)}
         onVerified={async (stepUpToken) => {
+          if (pendingSensitiveAction?.kind === 'request' && !canApproveUsers) { setActionError('Access request decisions require Users.approve permission.'); setPendingSensitiveAction(null); return; }
+          if (pendingSensitiveAction && pendingSensitiveAction.kind !== 'request' && !canEditUsers) { setActionError('User access changes require Users.edit permission.'); setPendingSensitiveAction(null); return; }
           await pendingSensitiveAction?.run(stepUpToken);
           setPendingSensitiveAction(null);
         }}

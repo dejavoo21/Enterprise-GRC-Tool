@@ -94,3 +94,33 @@ test('Privacy decisions and mutation entry points use effective permissions', ()
   assert.match(registerModal, /if \(!canSubmit\)/);
   assert.match(registerModal, /disabled=\{saving \|\| !canSubmit\}/);
 });
+
+test('Team Access mutations recheck their exact effective permissions', () => {
+  const page = readFileSync('../frontend/src/pages/admin/AccessGovernanceViews.tsx', 'utf8');
+
+  assert.match(page, /const canEditUsers = hasPermission\('Users', 'edit'\)/);
+  assert.match(page, /const canApproveUsers = hasPermission\('Users', 'approve'\)/);
+  assert.match(page, /hasPermission\('Users', 'assign'\)/);
+  assert.match(page, /hasPermission\('Users', 'delete'\)/);
+  assert.match(page, /if \(!canCreateInvitations\)/);
+  assert.match(page, /if \(!canRevokeInvitations\)/);
+  assert.match(page, /if \(!canApproveUsers\).*Access request decisions require Users\.approve permission/);
+  assert.match(page, /if \(!canEditUsers\).*Role assignment requires Users\.edit permission/);
+  assert.match(page, /pendingSensitiveAction\?\.kind === 'request' && !canApproveUsers/);
+  assert.match(page, /pendingSensitiveAction\.kind !== 'request' && !canEditUsers/);
+  assert.match(page, /canApprove=\{canApproveUsers\}/);
+  assert.match(page, /canEdit=\{canEditUsers\}/);
+});
+
+test('Role Management mutations recheck create and edit permissions', () => {
+  const page = readFileSync('../frontend/src/pages/admin/AccessGovernanceViews.tsx', 'utf8');
+
+  assert.match(page, /const canCreateUsers = hasPermission\('Users', 'create'\)/);
+  assert.match(page, /if \(!canEditUsers\) \{ setAssignmentError\('Role assignment requires Users\.edit permission\.'/);
+  assert.match(page, /canCreate=\{canCreateUsers\}/);
+  assert.match(page, /canEdit=\{canEditUsers\}/);
+  assert.match(page, /if \(!canCreateUsers\).*Duplicating roles requires Users\.create permission/);
+  assert.match(page, /if \(!canEditUsers\).*Disabling roles requires Users\.edit permission/);
+  assert.match(page, /disabled=\{Boolean\(busyRoleId\) \|\| !canCreateUsers\}/);
+  assert.match(page, /pendingAdminAssignment && canEditUsers/);
+});
