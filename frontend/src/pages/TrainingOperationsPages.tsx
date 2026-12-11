@@ -10,6 +10,7 @@ import {
   SummaryMetricStrip,
 } from '../components';
 import { apiCall } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { theme } from '../theme';
 import {
@@ -79,6 +80,7 @@ function TrainingAssignmentsTable({
   subtitle,
   assignments,
   onTransition,
+  canTransition = true,
   transitioningAssignmentId,
   onSelect,
 }: {
@@ -86,6 +88,7 @@ function TrainingAssignmentsTable({
   subtitle: string;
   assignments: TrainingAssignment[];
   onTransition?: (assignment: TrainingAssignment, status: TrainingAssignment['status']) => Promise<void>;
+  canTransition?: boolean;
   transitioningAssignmentId?: string | null;
   onSelect?: (assignment: TrainingAssignment) => void;
 }) {
@@ -142,10 +145,10 @@ function TrainingAssignmentsTable({
                   <td style={{ padding: `${theme.spacing[3]} 0` }}>
                     <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                       {(['assigned', 'not_started', 'awaiting_acknowledgement', 'overdue', 'refresher_required'].includes(assignment.status)) ? (
-                        <Button size="sm" variant="secondary" disabled={transitioningAssignmentId != null} onClick={() => void onTransition(assignment, 'in_progress')}>{transitioningAssignmentId === assignment.id ? 'Starting...' : 'Start'}</Button>
+                        <Button size="sm" variant="secondary" disabled={transitioningAssignmentId != null || !canTransition} title={!canTransition ? 'Requires Training.edit permission.' : undefined} onClick={() => void onTransition(assignment, 'in_progress')}>{transitioningAssignmentId === assignment.id ? 'Starting...' : 'Start'}</Button>
                       ) : null}
                       {assignment.status === 'in_progress' ? (
-                        <Button size="sm" variant="primary" disabled={transitioningAssignmentId != null} onClick={() => void onTransition(assignment, 'completed')}>{transitioningAssignmentId === assignment.id ? 'Completing...' : 'Complete'}</Button>
+                        <Button size="sm" variant="primary" disabled={transitioningAssignmentId != null || !canTransition} title={!canTransition ? 'Requires Training.edit permission.' : undefined} onClick={() => void onTransition(assignment, 'completed')}>{transitioningAssignmentId === assignment.id ? 'Completing...' : 'Complete'}</Button>
                       ) : null}
                     </div>
                   </td>
@@ -161,6 +164,8 @@ function TrainingAssignmentsTable({
 
 export function TrainingAssignmentsPage() {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canEdit = hasPermission('Training', 'edit');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedAssignmentId = searchParams.get('record') || '';
   const [assignments, setAssignments] = useState<TrainingAssignment[]>([]);
@@ -238,7 +243,7 @@ export function TrainingAssignmentsPage() {
   };
 
   const transitionAssignment = async (assignment: TrainingAssignment, status: TrainingAssignment['status']) => {
-    if (transitionLock.current) return;
+    if (!canEdit || transitionLock.current) return;
     transitionLock.current = true;
     const sequence = ++transitionSequence.current;
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
@@ -334,6 +339,7 @@ export function TrainingAssignmentsPage() {
             subtitle="Compact operational view of mandatory learning, due dates, and completion ownership."
             assignments={assignments}
             onTransition={transitionAssignment}
+            canTransition={canEdit}
             transitioningAssignmentId={transitioningAssignmentId}
             onSelect={selectAssignment}
           />

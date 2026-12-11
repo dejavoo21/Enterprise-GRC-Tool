@@ -71,11 +71,13 @@ test('training assignment UI uses reviewed real-record selection', () => {
   assert.match(operations, /const transitionLock = useRef\(false\)/);
   assert.match(operations, /const transitionSequence = useRef\(0\)/);
   assert.match(operations, /transitionSequence\.current \+= 1/);
-  assert.match(operations, /if \(transitionLock\.current\) return/);
+  assert.match(operations, /hasPermission\('Training', 'edit'\)/);
+  assert.match(operations, /if \(!canEdit \|\| transitionLock\.current\) return/);
   assert.match(operations, /const assignmentId = assignment\.id/);
   assert.match(operations, /assignments\/\$\{assignmentId\}\/status/);
   assert.match(operations, /if \(sequence === transitionSequence\.current\) \{[\s\S]*transitionLock\.current = false/);
-  assert.match(operations, /disabled=\{transitioningAssignmentId != null\}/);
+  assert.match(operations, /disabled=\{transitioningAssignmentId != null \|\| !canTransition\}/);
+  assert.match(operations, /Requires Training\.edit permission/);
   assert.match(operations, /transitioningAssignmentId === assignment\.id \? 'Starting\.\.\.'/);
   assert.match(operations, /transitioningAssignmentId === assignment\.id \? 'Completing\.\.\.'/);
   assert.match(page, /AwarenessCampaignModal/);
