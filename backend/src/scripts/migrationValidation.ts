@@ -3,6 +3,35 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { MigrationDefinition } from './migrationManifest.js';
 
+function skipLeadingSqlTrivia(sql: string): number {
+  let cursor = 0;
+  while (cursor < sql.length) {
+    const whitespace = sql.slice(cursor).match(/^\s+/)?.[0];
+    if (whitespace) { cursor += whitespace.length; continue; }
+    if (sql.startsWith('--', cursor)) {
+      const newline = sql.indexOf('\n', cursor + 2);
+      cursor = newline === -1 ? sql.length : newline + 1;
+      continue;
+    }
+    if (sql.startsWith('/*', cursor)) {
+      const end = sql.indexOf('*/', cursor + 2);
+      if (end === -1) return cursor;
+      cursor = end + 2;
+      continue;
+    }
+    break;
+  }
+  return cursor;
+}
+
+export function stripMigrationTransactionWrapper(sql: string): string {
+  const cursor = skipLeadingSqlTrivia(sql);
+  const begin = sql.slice(cursor).match(/^BEGIN\s*;/i)?.[0];
+  if (!begin) return sql;
+  const withoutBegin = `${sql.slice(0, cursor)}${sql.slice(cursor + begin.length)}`;
+  return withoutBegin.replace(/(?:\r?\n)?\s*COMMIT\s*;\s*$/i, '');
+}
+
 export interface MigrationValidationResult {
   errors: string[];
   checksums: Map<string, string>;

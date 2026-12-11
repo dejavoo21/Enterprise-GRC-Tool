@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { migrationManifest } from '../scripts/migrationManifest.js';
-import { assertAppliedPrefix, sha256, validateMigrationManifest } from '../scripts/migrationValidation.js';
+import { assertAppliedPrefix, sha256, stripMigrationTransactionWrapper, validateMigrationManifest } from '../scripts/migrationValidation.js';
 
 const migrationDirectory = path.resolve(__dirname, '../../sql/migrations');
 
@@ -33,6 +33,15 @@ test('applied migration history must be a contiguous manifest prefix', () => {
   );
 });
 
+test('migration transaction wrappers are stripped after leading comments only', () => {
+  const wrapped = '-- purpose\n\n/* release note */\nBEGIN;\nSELECT 1;\nCOMMIT;\n';
+  assert.equal(stripMigrationTransactionWrapper(wrapped), '-- purpose\n\n/* release note */\n\nSELECT 1;');
+
+  const procedural = 'CREATE FUNCTION example() RETURNS void AS $$\nBEGIN\n  NULL;\nEND;\n$$ LANGUAGE plpgsql;\n';
+  assert.equal(stripMigrationTransactionWrapper(procedural), procedural);
+  assert.equal(stripMigrationTransactionWrapper('SELECT 1;\nCOMMIT;\n'), 'SELECT 1;\nCOMMIT;\n');
+});
+
 test('enterprise lifecycle migrations preserve canonical key types and transactional execution', async () => {
   const supplier = await readFile(path.join(migrationDirectory, '20261123-supplier-contract-lifecycle.sql'), 'utf8');
   const ai = await readFile(path.join(migrationDirectory, '20261124-ai-model-review-lifecycle.sql'), 'utf8');
@@ -48,7 +57,7 @@ test('enterprise lifecycle migrations preserve canonical key types and transacti
   assert.match(assurance, /evidence_id\s+UUID\s+NOT NULL REFERENCES evidence\(id\)/i);
   assert.match(assurance, /control_id\s+TEXT\s+NOT NULL REFERENCES controls\(id\)/i);
 
-  assert.match(runner, /const body = sql\.replace\(\/\^BEGIN;/);
+  assert.match(runner, /const body = stripMigrationTransactionWrapper\(sql\)/);
   assert.match(runner, /await client\.query\('BEGIN'\)/);
   assert.match(runner, /SET LOCAL statement_timeout/);
   assert.match(runner, /SET LOCAL lock_timeout/);

@@ -18,7 +18,7 @@ import {
   type ModernLedgerRow,
   type ReconciliationContext,
 } from './migrationReconciliation.js';
-import { assertAppliedPrefix, validateMigrationManifest } from './migrationValidation.js';
+import { assertAppliedPrefix, stripMigrationTransactionWrapper, validateMigrationManifest } from './migrationValidation.js';
 
 const migrationDirectory = path.resolve(__dirname, '../../sql/migrations');
 const attestationMigrationId = '20261122-migration-reconciliation-attestations';
@@ -290,7 +290,7 @@ export async function migrate() {
     assertAppliedPrefix(appliedNames, migrationManifest);
     for (const migration of migrationManifest.slice(appliedNames.length)) {
       const sql = await readFile(path.join(migrationDirectory, migration.file), 'utf8');
-      const body = sql.replace(/^BEGIN;\s*/i, '').replace(/COMMIT;\s*$/i, '');
+      const body = stripMigrationTransactionWrapper(sql);
       await client.query('BEGIN');
       try {
         await client.query(`SET LOCAL statement_timeout = '${statementTimeoutMs}ms'`);
