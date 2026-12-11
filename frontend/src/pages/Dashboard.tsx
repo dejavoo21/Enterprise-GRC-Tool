@@ -2392,7 +2392,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     {
       label: 'Compliance Score',
       value: metrics.complianceCoverage === null ? 'Not assessed' : Math.round(clamp(metrics.complianceCoverage)),
-      tone: metrics.complianceCoverage === null ? 'default' : getToneFromScore(metrics.complianceCoverage),
+      tone: metrics.complianceCoverage === null || complianceUnavailableInputs.length > 0 ? 'default' : getToneFromScore(metrics.complianceCoverage),
       statusLabel: complianceUnavailableInputs.length > 0 ? `Partial inputs: ${complianceUnavailableInputLabel} unavailable` : metrics.complianceCoverage === null ? 'No recorded compliance assessment' : getKpiStatusLabel('Compliance Score', metrics.complianceCoverage, getToneFromScore(metrics.complianceCoverage)),
       path: 'compliance-workspace',
       delta: complianceUnavailableInputs.length > 0 ? 'Partial data' : 'No trend',

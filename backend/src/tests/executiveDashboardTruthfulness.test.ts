@@ -504,6 +504,7 @@ test('executive primary KPIs disclose unavailable and partial source coverage', 
   }
   assert.match(dashboard, /Partial inputs: \$\{complianceUnavailableInputLabel\} unavailable/);
   assert.match(dashboard, /Partial data: \$\{complianceUnavailableInputLabel\} unavailable/);
+  assert.equal((dashboard.match(/metrics\.complianceCoverage === null \|\| complianceUnavailableInputs\.length > 0 \? 'default'/g) || []).length, 2);
   assert.match(dashboard, /complianceUnavailableInputs\.length > 0 \? 'Partial data' : 'No trend'/);
   assert.match(dashboard, /label: 'Enterprise Risk Score'[\s\S]*?delta: risksUnavailable \? 'Data unavailable' : 'No trend'/);
   assert.match(dashboard, /label: 'Audit Readiness'[\s\S]*?delta: auditReadinessUnavailable \? 'Data unavailable' : 'No trend'/);
