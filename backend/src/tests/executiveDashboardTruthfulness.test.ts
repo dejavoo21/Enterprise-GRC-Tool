@@ -303,3 +303,13 @@ test('executive health discloses recorded input coverage without inventing confi
   assert.doesNotMatch(dashboard, /populatedSignals|freshnessPenalty/);
   assert.doesNotMatch(dashboard, /Confidence \{score === null \? 'Unavailable'/);
 });
+
+test('executive audit alerts describe readiness workload without inventing overdue audits', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const auditReadinessPressureAreas = effectiveAuditSummary\.filter\(\(item\) => item\.openItems > 2\)\.length/);
+  assert.match(dashboard, /label: 'Audit Areas with >2 Open Items'/);
+  assert.match(dashboard, /'Readiness areas with more than two open items\.'/);
+  assert.match(dashboard, /effectiveAuditSummary\.length === 0 \? 'default'/);
+  assert.doesNotMatch(dashboard, /label: 'Overdue Audits'/);
+});

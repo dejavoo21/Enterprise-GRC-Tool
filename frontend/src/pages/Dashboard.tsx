@@ -2216,18 +2216,19 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     .sort((left, right) => right.count - left.count)
     .slice(0, 3)
     .map((item) => `${item.label}: ${item.nextAction}`);
+  const auditReadinessPressureAreas = effectiveAuditSummary.filter((item) => item.openItems > 2).length;
 
   const executiveAlerts = useMemo<ExecutiveAlertItem[]>(
     () => [
       { label: 'Critical Risks', count: executiveData.risks.filter((risk) => risk.severity === 'critical').length, severity: getToneFromCount(executiveData.risks.filter((risk) => risk.severity === 'critical').length, 1, 3), routeKey: 'risks', note: 'Residual exposures requiring committee oversight.' },
       { label: 'High-Risk Vendors', count: enterprisePosture.exceptions.highRiskVendors, severity: getToneFromCount(enterprisePosture.exceptions.highRiskVendors, 1, 2), routeKey: 'tprm-dashboard', note: 'Third-party concentration and remediation watchpoints.' },
-      { label: 'Overdue Audits', count: effectiveAuditSummary.filter((item) => item.openItems > 2).length, severity: getToneFromCount(effectiveAuditSummary.filter((item) => item.openItems > 2).length, 1, 3), routeKey: 'audit-readiness', note: 'Open readiness items are delaying assurance closure.' },
+      { label: 'Audit Areas with >2 Open Items', count: auditReadinessPressureAreas, severity: effectiveAuditSummary.length === 0 ? 'default' : getToneFromCount(auditReadinessPressureAreas, 1, 3), routeKey: 'audit-readiness', note: effectiveAuditSummary.length === 0 ? 'No recorded Audit readiness assessments.' : 'Readiness areas with more than two open items.' },
       { label: 'Expired Evidence', count: evidenceHealth.expired, severity: getToneFromCount(evidenceHealth.expired, 1, 3), routeKey: 'evidence', note: 'Artifacts outside review tolerance.' },
       { label: 'Control Failures', count: controlCounts.failed, severity: getToneFromCount(controlCounts.failed, 1, 3), routeKey: 'controls', note: 'Ineffective or unimplemented controls in monitored scope.' },
       { label: 'Pending Policy Reviews', count: executiveData.reviewTasks.filter((task) => task.status !== 'completed').length, severity: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'default' : executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success', routeKey: 'governance-documents', note: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'No governance documents or review tasks are recorded.' : 'Recorded policy review tasks awaiting completion.' },
       { label: 'AI Governance Issues', count: effectiveAi.highRisk, severity: getToneFromCount(effectiveAi.highRisk, 1, 2), routeKey: 'ai-governance', note: 'High-risk systems and governance exceptions in AI estate.' },
     ],
-    [controlCounts.failed, effectiveAi.highRisk, effectiveAuditSummary, enterprisePosture.exceptions.highRiskVendors, evidenceHealth.expired, executiveData.governanceDocuments.length, executiveData.reviewTasks, executiveData.risks],
+    [auditReadinessPressureAreas, controlCounts.failed, effectiveAi.highRisk, effectiveAuditSummary.length, enterprisePosture.exceptions.highRiskVendors, evidenceHealth.expired, executiveData.governanceDocuments.length, executiveData.reviewTasks, executiveData.risks],
   );
 
   const executiveCalendar = useMemo<ExecutiveCalendarItem[]>(
