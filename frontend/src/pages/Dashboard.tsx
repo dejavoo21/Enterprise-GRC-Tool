@@ -2131,6 +2131,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   );
 
   const openIssues = useMemo(() => executiveData.issues.filter((issue) => issue.status !== 'Resolved').length, [executiveData.issues]);
+  const issuesUnavailable = unavailableDataSources.includes('Issues');
   const vendorTiers = useMemo(
     () => ({
       critical: executiveData.vendors.filter((vendor) => vendor.riskTier === 'critical').length,
@@ -2208,7 +2209,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     { label: 'Third-Party Exposure', value: metrics.vendorExposure, detail: executiveData.vendors.length ? `${enterprisePosture.exceptions.highRiskVendors} high-risk` : 'No supplier records', tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : metrics.vendorExposure === 'Not assessed' ? 'default' : 'success' as Tone },
     { label: 'Policy Reviews', value: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'Not assessed' : executiveData.reviewTasks.filter((task) => task.status !== 'completed').length, detail: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'No governance records' : `${executiveData.governanceDocuments.length} documents`, tone: executiveData.governanceDocuments.length === 0 && executiveData.reviewTasks.length === 0 ? 'default' : executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success' as Tone },
     { label: 'Training Completion', value: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), detail: trainingSummary ? `${effectiveTrainingSummary.overdueAssignments} overdue` : 'Training data unavailable', tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate) },
-    { label: 'Open Issues', value: openIssues, detail: `${metrics.criticalIssueCount} critical`, tone: getToneFromCount(metrics.criticalIssueCount, 1, 2) },
+    { label: 'Open Issues', value: issuesUnavailable ? 'Not assessed' : openIssues, detail: issuesUnavailable ? 'Issue data unavailable' : `${metrics.criticalIssueCount} critical`, tone: issuesUnavailable ? 'default' : getToneFromCount(metrics.criticalIssueCount, 1, 2) },
   ];
 
   const topPriorities = metrics.decisions
@@ -2871,7 +2872,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
               </div>
               <div style={{ display: 'grid', gap: 3 }}>
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Issues</span>
-                <strong style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.semantic.success, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{openIssues}</strong>
+                <strong style={{ fontSize: theme.typography.sizes.sm, color: issuesUnavailable ? theme.colors.text.muted : openIssues > 0 ? theme.colors.semantic.danger : theme.colors.semantic.success, fontWeight: theme.typography.weights.bold, lineHeight: 1 }}>{issuesUnavailable ? 'Not assessed' : openIssues}</strong>
               </div>
             </div>
           </div>
@@ -3237,7 +3238,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <LineTrendChart points={trainingTrendPoints} color={theme.colors.semantic.success} emptyMessage="No training trend available yet" />
         </ChartPanel>
         <ChartPanel title="Incident Due Dates" subtitle="12-month due-date distribution" summary={<Button variant="secondary" onClick={() => navigateTo('issues')}>Open Incidents</Button>}>
-          <LineTrendChart points={incidentTrendPoints} color={theme.colors.semantic.danger} emptyMessage="No incident due dates available yet" />
+          <LineTrendChart points={incidentTrendPoints} color={theme.colors.semantic.danger} emptyMessage={issuesUnavailable ? 'Issue data unavailable for due-date analysis' : 'No incident due dates available yet'} />
         </ChartPanel>
       </section>
 
