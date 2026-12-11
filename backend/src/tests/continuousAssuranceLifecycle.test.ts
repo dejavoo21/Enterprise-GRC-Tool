@@ -174,6 +174,9 @@ test('control monitor archival is non-destructive, governed and excluded from ac
   assert.match(service, /control_monitor_archived/);
   assert.match(route, /requirePermission\('Controls', 'delete'\)/);
   assert.match(frontendService, /archiveControlMonitor/);
+  assert.match(frontendPage, /hasPermission\('Controls', 'create'\)/);
+  assert.match(frontendPage, /hasPermission\('Controls', 'edit'\)/);
+  assert.match(frontendPage, /hasPermission\('Controls', 'delete'\)/);
   assert.match(frontendPage, /This action cannot be reversed/);
   assert.match(frontendPage, /Archive reason/);
 });

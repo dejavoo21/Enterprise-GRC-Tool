@@ -116,7 +116,7 @@ function DistributionList({
 
 function useContinuousAssurance() {
   const { workspaceId } = useWorkspace();
-  const { role } = useAuth();
+  const { role, hasPermission } = useAuth();
   const requestSequence = useRef(0);
   const [state, setState] = useState<ContinuousAssuranceState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -149,7 +149,7 @@ function useContinuousAssurance() {
     return () => { requestSequence.current += 1; };
   }, [load]);
 
-  return { workspaceId, role, state, loading, error, reload: load };
+  return { workspaceId, role, hasPermission, state, loading, error, reload: load };
 }
 
 function GuardedPage({
@@ -527,8 +527,10 @@ export function ContinuousAssuranceMonitors() {
   const archiveLock = useRef(false);
   return (
     <ContinuousAssuranceScaffold title="Control Monitors" description="Manage continuous control monitors, linked controls, frameworks, owners, cadence, and evidence output.">
-      {({ state, workspaceId, role, reload }) => {
-        const canManage = canPerformContinuousAssuranceAction(role, 'manage_control_monitors');
+      {({ state, workspaceId, role, hasPermission, reload }) => {
+        const canCreate = hasPermission('Controls', 'create');
+        const canEdit = hasPermission('Controls', 'edit');
+        const canArchive = hasPermission('Controls', 'delete');
         const monitors = state!.monitors;
         const addMonitor = async (draft: { name: string; controlId: string; controlName: string; controlObjective: string; owner: string }) => {
           if (!workspaceId) throw new Error('Select a workspace before creating a monitor.');
@@ -573,12 +575,12 @@ export function ContinuousAssuranceMonitors() {
         };
         return (
           <>
-            <PageToolbar actions={<Button variant="primary" onClick={() => setCreating(true)} disabled={!canManage}>Create Monitor</Button>}>
+            <PageToolbar actions={<Button variant="primary" onClick={() => setCreating(true)} disabled={!canCreate} title={canCreate ? undefined : 'Requires Controls.create permission'}>Create Monitor</Button>}>
               <Badge variant="default" size="sm">{monitors.length} monitors</Badge>
             </PageToolbar>
             <DataTableShell title="Control Monitor Register" subtitle="Link monitors to controls, frameworks, and evidence requirements without horizontal overflow.">
               {monitors.length === 0 ? (
-                <EmptyStatePanel title="No monitors yet" description="Create the first monitor to start continuous controls monitoring." actions={<Button variant="primary" onClick={() => setCreating(true)} disabled={!canManage}>Create Monitor</Button>} />
+                <EmptyStatePanel title="No monitors yet" description="Create the first monitor to start continuous controls monitoring." actions={<Button variant="primary" onClick={() => setCreating(true)} disabled={!canCreate} title={canCreate ? undefined : 'Requires Controls.create permission'}>Create Monitor</Button>} />
               ) : (
                 <div style={{ display: 'grid', gap: theme.spacing[3] }}>
                   {monitors.map((monitor) => (
@@ -597,8 +599,8 @@ export function ContinuousAssuranceMonitors() {
                         <div><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Last Run</div><div>{monitor.lastRun ? new Date(monitor.lastRun).toLocaleDateString() : 'Not run'}</div></div>
                         <div><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Exceptions</div><div>{monitor.exceptionCount}</div></div>
                         <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                          {monitor.status !== 'archived' ? <Button variant="secondary" onClick={() => void toggleMonitor(monitor.id, monitor.status === 'disabled')} disabled={!canManage}>{monitor.status === 'disabled' ? 'Enable' : 'Disable'}</Button> : null}
-                          {monitor.status === 'disabled' ? <Button variant="danger" onClick={() => { setArchiveTarget(monitor); setArchiveReason(''); setArchiveError(''); }} disabled={!canManage}>Archive</Button> : null}
+                          {monitor.status !== 'archived' ? <Button variant="secondary" onClick={() => void toggleMonitor(monitor.id, monitor.status === 'disabled')} disabled={!canEdit} title={canEdit ? undefined : 'Requires Controls.edit permission'}>{monitor.status === 'disabled' ? 'Enable' : 'Disable'}</Button> : null}
+                          {monitor.status === 'disabled' ? <Button variant="danger" onClick={() => { setArchiveTarget(monitor); setArchiveReason(''); setArchiveError(''); }} disabled={!canArchive} title={canArchive ? undefined : 'Requires Controls.delete permission'}>Archive</Button> : null}
                         </div>
                       </div>
                       {monitor.status === 'archived' ? <div style={{ marginTop: theme.spacing[3], paddingTop: theme.spacing[3], borderTop: `1px solid ${theme.colors.borderLight}`, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}><strong>Archived:</strong> {monitor.archiveReason || 'Reason unavailable'}{monitor.archivedAt ? ` · ${new Date(monitor.archivedAt).toLocaleString()}` : ''}</div> : null}
@@ -608,7 +610,7 @@ export function ContinuousAssuranceMonitors() {
               )}
             </DataTableShell>
             <ControlMonitorModal open={creating} onClose={() => setCreating(false)} onSubmit={addMonitor} />
-            <Modal accessibleDialog isOpen={Boolean(archiveTarget)} onClose={closeArchive} title="Archive control monitor" width="620px" footer={<><Button variant="secondary" onClick={closeArchive} disabled={archiving}>Cancel</Button><Button variant="danger" onClick={() => void submitArchive()} disabled={archiving || archiveReason.trim().length < 10}>{archiving ? 'Archiving...' : 'Archive monitor'}</Button></>}>
+            <Modal accessibleDialog isOpen={Boolean(archiveTarget)} onClose={closeArchive} title="Archive control monitor" width="620px" footer={<><Button variant="secondary" onClick={closeArchive} disabled={archiving}>Cancel</Button><Button variant="danger" onClick={() => void submitArchive()} disabled={!canArchive || archiving || archiveReason.trim().length < 10}>{archiving ? 'Archiving...' : 'Archive monitor'}</Button></>}>
               <fieldset disabled={archiving} aria-busy={archiving} style={{ border: 0, margin: 0, padding: 0, display: 'grid', gap: theme.spacing[3] }}>
                 <p style={{ margin: 0 }}>Archive <strong>{archiveTarget?.name}</strong> without deleting its test runs, exceptions, remediation history, or audit events. This action cannot be reversed.</p>
                 <label style={{ display: 'grid', gap: theme.spacing[2] }}>Archive reason<textarea rows={4} maxLength={1000} value={archiveReason} onChange={(event) => setArchiveReason(event.target.value)} required /></label>
