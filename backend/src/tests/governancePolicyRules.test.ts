@@ -121,9 +121,16 @@ test('policy rule UI states the enforcement limitation and uses the canonical po
   assert.match(page, /These rules do not monitor endpoints, block activity, or prove enforcement/);
   assert.match(page, /Endpoint warning, blocking and automated enforcement are intentionally unavailable/);
   assert.match(page, /document\.docType === 'policy' \? <PolicyRules/);
+  assert.match(page, /hasPermission\('Policies', 'create'\)/);
+  assert.match(page, /hasPermission\('Policies', 'edit'\)/);
+  assert.match(page, /hasPermission\('Policies', 'approve'\)/);
+  assert.match(page, /if \(!canCreate\) throw new Error\('Policies\.create permission is required\.'\)/);
   assert.match(page, /const mutationLock = useRef\(false\)/);
   assert.match(page, /const requestClose = \(\) => \{ if \(!busy && !mutationLock\.current\) \{ setIsOpen\(false\); setEditingRule\(null\); setRevisionReason\(''\); \} \}/);
-  assert.equal((page.match(/if \(mutationLock\.current/g) || []).length, 3);
+  assert.match(page, /if \(!canEdit \|\| mutationLock\.current\) return/);
+  assert.match(page, /if \(!canApprove \|\| mutationLock\.current\) return/);
+  assert.match(page, /const requiresApproval = !\['pending_review', 'archived'\]\.includes\(reviewedDecision\.action\)/);
+  assert.match(page, /if \(requiresApproval \? !canApprove : !canEdit\) return/);
   assert.equal((page.match(/mutationLock\.current = true;/g) || []).length, 3);
   assert.equal((page.match(/mutationLock\.current = false;/g) || []).length, 3);
   assert.match(page, /<Modal accessibleDialog isOpen=\{isOpen\} onClose=\{requestClose\} title=\{editingRule \? 'Revise policy review rule' : 'Add policy review rule'\}/);
@@ -135,4 +142,7 @@ test('policy rule UI states the enforcement limitation and uses the canonical po
   assert.match(page, /Withdraw rule/);
   assert.match(page, /Withdrawal is terminal and preserves the complete rule history/);
   assert.match(page, /Review decisions require a different authorised user from the rule author/);
+  assert.match(page, /primaryAction=\{canCreate \?/);
+  assert.match(page, /Requires Policies\.edit permission/);
+  assert.match(page, /Requires Policies\.approve permission/);
 });

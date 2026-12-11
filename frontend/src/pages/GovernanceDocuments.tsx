@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { CloseIcon } from '../components/icons';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { useFrameworks } from '../context/FrameworkContext';
 import { apiCall, fetchActivityLog } from '../lib/api';
 import type { ActivityLogEntry } from '../types/activity';
@@ -596,6 +597,9 @@ const RULE_FIELD_LABELS: Record<PolicyRuleCriterion['field'], string> = {
 };
 
 function PolicyRules({ document }: { document: GovernanceDocument }) {
+  const { hasPermission } = useAuth();
+  const canEdit = hasPermission('Policies', 'edit');
+  const canApprove = hasPermission('Policies', 'approve');
   const emptyCriterion: PolicyRuleCriterion = { field: 'data_classification', operator: 'equals', value: '' };
   const emptyInput: CreateGovernancePolicyRuleInput = {
     name: '', description: '', scopeSummary: '', matchCriteria: [{ ...emptyCriterion }], excludeCriteria: [],
@@ -637,7 +641,7 @@ function PolicyRules({ document }: { document: GovernanceDocument }) {
   };
 
   const save = async () => {
-    if (mutationLock.current) return;
+    if (!canEdit || mutationLock.current) return;
     const reviewedInput = { ...input, matchCriteria: input.matchCriteria.map((item) => ({ ...item })), excludeCriteria: input.excludeCriteria.map((item) => ({ ...item })) };
     const reviewedRule = editingRule;
     const reviewedReason = revisionReason.trim();
@@ -658,7 +662,7 @@ function PolicyRules({ document }: { document: GovernanceDocument }) {
   };
 
   const edit = (rule: GovernancePolicyRule) => {
-    if (busy || mutationLock.current || !['draft', 'rejected'].includes(rule.status)) return;
+    if (!canEdit || busy || mutationLock.current || !['draft', 'rejected'].includes(rule.status)) return;
     setEditingRule(rule);
     setRevisionReason('');
     setInput({
@@ -675,7 +679,7 @@ function PolicyRules({ document }: { document: GovernanceDocument }) {
   };
 
   const archive = async (ruleId: string) => {
-    if (mutationLock.current) return;
+    if (!canApprove || mutationLock.current) return;
     mutationLock.current = true;
     setBusy(true);
     setError('');
@@ -690,6 +694,8 @@ function PolicyRules({ document }: { document: GovernanceDocument }) {
   const transition = async () => {
     if (mutationLock.current || !ruleDecision) return;
     const reviewedDecision = { ...ruleDecision, reason: decisionReason.trim() };
+    const requiresApproval = !['pending_review', 'archived'].includes(reviewedDecision.action);
+    if (requiresApproval ? !canApprove : !canEdit) return;
     if (reviewedDecision.reason.length < 10) { setError('A decision rationale of at least 10 characters is required.'); return; }
     mutationLock.current = true;
     setBusy(true);
@@ -750,7 +756,7 @@ function PolicyRules({ document }: { document: GovernanceDocument }) {
   return <div style={{ marginBottom: theme.spacing[6], borderTop: `1px solid ${theme.colors.border}`, paddingTop: theme.spacing[5] }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], alignItems: 'flex-start', marginBottom: theme.spacing[3] }}>
       <div><strong>Policy review rules ({rules.filter((rule) => rule.status === 'active').length})</strong><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, marginTop: 3 }}>Governed review criteria. These rules do not monitor endpoints, block activity, or prove enforcement.</div></div>
-      {editable ? <Button size="sm" disabled={busy} onClick={() => { setEditingRule(null); setRevisionReason(''); setInput(emptyInput); setIsOpen(true); }}>Add review rule</Button> : null}
+      {editable ? <Button size="sm" disabled={busy || !canEdit} title={!canEdit ? 'Requires Policies.edit permission.' : undefined} onClick={() => { if (!canEdit) return; setEditingRule(null); setRevisionReason(''); setInput(emptyInput); setIsOpen(true); }}>Add review rule</Button> : null}
     </div>
     {!editable ? <div style={{ padding: theme.spacing[3], borderRadius: theme.borderRadius.md, background: theme.colors.background, fontSize: theme.typography.sizes.xs }}>Rule changes are locked while this policy is {DOC_STATUS_LABELS[document.status].toLowerCase()}. Return it to the governed draft workflow to revise criteria.</div> : null}
     {error ? <p role="alert" style={{ color: theme.colors.semantic.danger, fontSize: theme.typography.sizes.xs }}>{error}</p> : null}
@@ -762,11 +768,11 @@ function PolicyRules({ document }: { document: GovernanceDocument }) {
         <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, marginTop: 4 }}>Match: {rule.matchCriteria.map((item) => `${RULE_FIELD_LABELS[item.field]} ${item.operator} ${item.value}`).join('; ') || 'None'} · Exclude: {rule.excludeCriteria.map((item) => `${RULE_FIELD_LABELS[item.field]} ${item.operator} ${item.value}`).join('; ') || 'None'}</div>
         {rule.decisionReason ? <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, marginTop: 4 }}>Latest rationale: {rule.decisionReason}</div> : null}
         {editable ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: theme.spacing[2], marginTop: theme.spacing[2] }}>
-          {rule.status === 'draft' || rule.status === 'rejected' ? <Button disabled={busy} variant="ghost" size="sm" onClick={() => edit(rule)}>Revise rule</Button> : null}
-          {rule.status === 'draft' || rule.status === 'rejected' ? <Button disabled={busy} variant="outline" size="sm" onClick={() => { setDecisionReason(''); setRuleDecision({ rule, action: 'pending_review' }); }}>Submit for review</Button> : null}
-          {rule.status === 'draft' || rule.status === 'rejected' ? <Button disabled={busy} variant="ghost" size="sm" onClick={() => { setDecisionReason(''); setRuleDecision({ rule, action: 'archived' }); }}>Withdraw rule</Button> : null}
-          {rule.status === 'pending_review' ? <><Button disabled={busy} variant="outline" size="sm" onClick={() => { setDecisionReason(''); setRuleDecision({ rule, action: 'active' }); }}>Activate rule</Button><Button disabled={busy} variant="ghost" size="sm" onClick={() => { setDecisionReason(''); setRuleDecision({ rule, action: 'draft' }); }}>Return for revision</Button><Button disabled={busy} variant="ghost" size="sm" onClick={() => { setDecisionReason(''); setRuleDecision({ rule, action: 'rejected' }); }}>Reject rule</Button></> : null}
-          {rule.status === 'active' ? <Button disabled={busy} variant="ghost" size="sm" onClick={() => void archive(rule.id)}>Archive rule</Button> : null}
+          {rule.status === 'draft' || rule.status === 'rejected' ? <Button disabled={busy || !canEdit} title={!canEdit ? 'Requires Policies.edit permission.' : undefined} variant="ghost" size="sm" onClick={() => edit(rule)}>Revise rule</Button> : null}
+          {rule.status === 'draft' || rule.status === 'rejected' ? <Button disabled={busy || !canEdit} title={!canEdit ? 'Requires Policies.edit permission.' : undefined} variant="outline" size="sm" onClick={() => { if (!canEdit) return; setDecisionReason(''); setRuleDecision({ rule, action: 'pending_review' }); }}>Submit for review</Button> : null}
+          {rule.status === 'draft' || rule.status === 'rejected' ? <Button disabled={busy || !canEdit} title={!canEdit ? 'Requires Policies.edit permission.' : undefined} variant="ghost" size="sm" onClick={() => { if (!canEdit) return; setDecisionReason(''); setRuleDecision({ rule, action: 'archived' }); }}>Withdraw rule</Button> : null}
+          {rule.status === 'pending_review' ? <><Button disabled={busy || !canApprove} title={!canApprove ? 'Requires Policies.approve permission.' : undefined} variant="outline" size="sm" onClick={() => { if (!canApprove) return; setDecisionReason(''); setRuleDecision({ rule, action: 'active' }); }}>Activate rule</Button><Button disabled={busy || !canApprove} title={!canApprove ? 'Requires Policies.approve permission.' : undefined} variant="ghost" size="sm" onClick={() => { if (!canApprove) return; setDecisionReason(''); setRuleDecision({ rule, action: 'draft' }); }}>Return for revision</Button><Button disabled={busy || !canApprove} title={!canApprove ? 'Requires Policies.approve permission.' : undefined} variant="ghost" size="sm" onClick={() => { if (!canApprove) return; setDecisionReason(''); setRuleDecision({ rule, action: 'rejected' }); }}>Reject rule</Button></> : null}
+          {rule.status === 'active' ? <Button disabled={busy || !canApprove} title={!canApprove ? 'Requires Policies.approve permission.' : undefined} variant="ghost" size="sm" onClick={() => void archive(rule.id)}>Archive rule</Button> : null}
         </div> : null}
         <Button disabled={busy} variant="ghost" size="sm" onClick={() => void openHistory(rule)} style={{ marginTop: theme.spacing[2] }}>View history</Button>
       </article>)}
@@ -1856,6 +1862,8 @@ function DocumentDetailPanel({
 
 export function GovernanceDocuments() {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Policies', 'create');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedDocumentId = searchParams.get('source') || '';
   const [documents, setDocuments] = useState<GovernanceDocument[]>([]);
@@ -1918,6 +1926,7 @@ export function GovernanceDocuments() {
   }, [fetchDocuments]);
 
   const handleCreateDocument = async (input: CreateGovernanceDocumentInput) => {
+    if (!canCreate) throw new Error('Policies.create permission is required.');
     const result: ApiResponse<GovernanceDocument> = await apiCall(`${API_BASE}/governance-documents`, {
       method: 'POST',
       headers: {
@@ -2217,10 +2226,10 @@ export function GovernanceDocuments() {
         data={documents}
         columns={columns}
         searchPlaceholder="Search documents..."
-        primaryAction={{
+        primaryAction={canCreate ? {
           label: 'New Document',
-          onClick: () => setIsModalOpen(true),
-        }}
+          onClick: () => { if (canCreate) setIsModalOpen(true); },
+        } : undefined}
         onRowClick={(doc) => setSelectedDocument(doc)}
       />
 
