@@ -387,3 +387,14 @@ test('executive supplier surfaces do not turn a rejected source into zero metric
   assert.match(dashboard, /suppliersUnavailable \? 'Supplier data unavailable for trend analysis'/);
   assert.match(dashboard, /suppliersUnavailable \? 'Supplier data unavailable for tier analysis'/);
 });
+
+test('executive governance surfaces preserve independent source availability', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const governanceDocumentsUnavailable = unavailableDataSources\.includes\('Governance documents'\)/);
+  assert.match(dashboard, /const reviewTasksUnavailable = unavailableDataSources\.includes\('Review tasks'\)/);
+  assert.match(dashboard, /reviewTasksUnavailable \? 'Review task data is unavailable for assessment\.'/);
+  assert.match(dashboard, /governanceDocumentsUnavailable \? 'Governance document data is unavailable; recorded review tasks remain visible\.'/);
+  assert.equal((dashboard.match(/reviewTasksUnavailable \? 'Not assessed' :/g) || []).length >= 4, true);
+  assert.match(dashboard, /governanceDocumentsUnavailable \? 'Not assessed' : data\.governanceDocuments\.length/);
+});
