@@ -120,6 +120,20 @@ test('saved report operations reject duplicates and lock reviewed values', () =>
   assert.match(history, /<fieldset disabled=\{busy\} aria-busy=\{busy\}/);
 });
 
+test('saved risk report actions consume the exact backend permissions', () => {
+  const history = read('../frontend/src/pages/RiskReportHistory.tsx');
+  const routes = read('src/routes/riskIntelligence.ts');
+  assert.match(history, /hasPermission\('Risks', 'edit'\)/);
+  assert.match(history, /hasPermission\('Risks', 'approve'\)/);
+  assert.match(history, /hasPermission\('Risks', 'export'\)/);
+  assert.match(history, /const permitted=action==='submit'\?canEditRisk:canApproveRisk/);
+  assert.match(history, /!selected\|\|!permitted/);
+  assert.match(history, /!selected\|\|!canExportRisk/);
+  assert.match(history, /disabled=\{busy\|\|!canExportRisk\}/);
+  assert.match(routes, /requirePermission\('Risks',action === 'submit' \? 'edit' : 'approve'\)/);
+  assert.match(routes, /reports\/history\/:id\/download', requirePermission\('Risks','export'\)/);
+});
+
 test('risk report export rejects duplicate snapshot creation and captures scope', () => {
   const page = read('../frontend/src/pages/Risks.tsx');
   assert.match(page, /const reportLock = useRef\(false\)/);
