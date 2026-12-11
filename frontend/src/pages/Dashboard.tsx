@@ -30,6 +30,7 @@ import {
   normalizeFrameworkKey,
   type Snapshot,
 } from '@/services/dashboard/dashboardMetrics';
+import { calculateVendorExposureScore } from '@/lib/vendorExposureMetrics';
 import { buildUpcomingReviews, calculateEvidenceHealth } from '@/services/dashboard/shellSummary';
 import { countOverdueSupplierReviews } from '@/lib/supplierReviewMetrics';
 import { getExecutiveContinuousAssuranceWidgets } from '@/services/continuousAssurance/continuousAssurance';
@@ -2110,11 +2111,10 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     }),
     [executiveData.vendors],
   );
-  const vendorExposureScore = useMemo(() => {
-    if (!executiveData.vendors.length) return 0;
-    const weightedExposure = vendorTiers.critical * 35 + vendorTiers.high * 20 + vendorTiers.medium * 8;
-    return clamp(100 - weightedExposure / executiveData.vendors.length);
-  }, [executiveData.vendors.length, vendorTiers.critical, vendorTiers.high, vendorTiers.medium]);
+  const vendorExposureScore = useMemo(
+    () => calculateVendorExposureScore(executiveData.vendors),
+    [executiveData.vendors],
+  );
   const resilienceScore = effectiveResilience.score;
   const aiGovernanceScore = effectiveAi.score;
   const recordedBoardPackStatus = reportingCenterState?.boardDashboard.boardPackStatus || 'Not assessed';
@@ -2123,7 +2123,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       { value: enterprisePosture.enterpriseScore, weight: 0.22 },
       { value: metrics.complianceCoverage, weight: 0.2 },
       ...(auditAverage === null ? [] : [{ value: auditAverage, weight: 0.18 }]),
-      { value: vendorExposureScore, weight: 0.14 },
+      ...(vendorExposureScore === null ? [] : [{ value: vendorExposureScore, weight: 0.14 }]),
       ...(resilienceScore === null ? [] : [{ value: resilienceScore, weight: 0.14 }]),
       ...(aiGovernanceScore === null ? [] : [{ value: aiGovernanceScore, weight: 0.12 }]),
     ];
@@ -2190,7 +2190,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
 
   const secondaryIndicators: Array<{ label: string; value: string | number; detail: string; tone: Tone }> = [
     { label: 'Evidence Health', value: formatPercent(executiveData.evidence.length ? (evidenceHealth.valid / executiveData.evidence.length) * 100 : 0), detail: `${evidenceHealth.expired} expired`, tone: evidenceHealth.expired > 0 ? 'warning' : 'success' as Tone },
-    { label: 'Third-Party Exposure', value: metrics.vendorExposure, detail: `${enterprisePosture.exceptions.highRiskVendors} high-risk`, tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : 'success' as Tone },
+    { label: 'Third-Party Exposure', value: metrics.vendorExposure, detail: executiveData.vendors.length ? `${enterprisePosture.exceptions.highRiskVendors} high-risk` : 'No supplier records', tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : metrics.vendorExposure === 'Not assessed' ? 'default' : 'success' as Tone },
     { label: 'Policy Governance', value: executiveData.reviewTasks.filter((task) => task.status !== 'completed').length, detail: `${executiveData.governanceDocuments.length} docs`, tone: executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success' as Tone },
     { label: 'Training Completion', value: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), detail: `${effectiveTrainingSummary.overdueAssignments || 0} overdue`, tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate) },
     { label: 'Open Issues', value: openIssues, detail: `${metrics.criticalIssueCount} critical`, tone: getToneFromCount(metrics.criticalIssueCount, 1, 2) },
@@ -2247,7 +2247,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     { icon: <RiskIcon size={18} />, title: 'Controls & Assurance', metric: `${controlCounts.implemented} implemented`, trend: `${controlCounts.inProgress} in progress`, tone: controlCounts.failed > 0 ? 'warning' : 'success', cta: 'Review controls', path: 'controls' },
     { icon: <ReportsIcon size={18} />, title: 'Evidence Management', metric: `${evidenceHealth.valid} valid`, trend: `${evidenceHealth.dueForReview} due`, tone: evidenceHealth.expired > 0 ? 'warning' : 'success', cta: 'Request evidence', path: 'evidence' },
     { icon: <AuditIcon size={18} />, title: 'Audit Readiness', metric: formatOptionalPercent(auditAverage), trend: `${enterprisePosture.exceptions.auditBlockers} blockers`, tone: auditAverage === null ? 'warning' : getToneFromScore(auditAverage), cta: 'Open audit', path: 'audit-readiness' },
-    { icon: <VendorIcon size={18} />, title: 'Third-Party Risk', metric: metrics.vendorExposure, trend: `${enterprisePosture.exceptions.highRiskVendors} high-risk`, tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : 'success', cta: 'Review vendors', path: 'tprm-dashboard' },
+    { icon: <VendorIcon size={18} />, title: 'Third-Party Risk', metric: metrics.vendorExposure, trend: executiveData.vendors.length ? `${enterprisePosture.exceptions.highRiskVendors} high-risk` : 'No supplier records', tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : metrics.vendorExposure === 'Not assessed' ? 'default' : 'success', cta: 'Review vendors', path: 'tprm-dashboard' },
     { icon: <PolicyIcon size={18} />, title: 'Governance & Policies', metric: `${executiveData.governanceDocuments.length} documents`, trend: `${executiveData.reviewTasks.filter((task) => task.status !== 'completed').length} pending`, tone: executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success', cta: 'Open governance', path: 'governance-documents' },
     { icon: <TrainingIcon size={18} />, title: 'Training & Awareness', metric: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), trend: `${effectiveTrainingSummary.activeCampaigns || 0} campaigns`, tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate), cta: 'Open training', path: 'training' },
   ];
@@ -2362,9 +2362,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Vendor Exposure',
-      value: Math.round(vendorExposureScore),
-      tone: getToneFromScore(vendorExposureScore),
-      statusLabel: getKpiStatusLabel('Vendor Exposure', vendorExposureScore, getToneFromScore(vendorExposureScore)),
+      value: vendorExposureScore === null ? 'Not assessed' : Math.round(vendorExposureScore),
+      tone: vendorExposureScore === null ? 'warning' : getToneFromScore(vendorExposureScore),
+      statusLabel: vendorExposureScore === null ? 'No supplier records' : getKpiStatusLabel('Vendor Exposure', vendorExposureScore, getToneFromScore(vendorExposureScore)),
       path: 'vendor-workspace',
       delta: 'No trend',
       trendPoints: vendorKpiTrend,
@@ -2455,7 +2455,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Vendor Forecast',
-      currentValue: clamp(vendorExposureScore),
+      currentValue: vendorExposureScore === null ? null : clamp(vendorExposureScore),
       forecastValue: null,
       detail: 'No recorded forecast model output',
       confidence: 'Unavailable',
@@ -2591,9 +2591,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Vendor Concentration',
-      value: vendorTiers.critical > 0 ? 'Vendor concentration risk detected' : vendorTiers.high > 0 ? 'High-risk vendor pocket' : 'Vendor posture within tolerance',
-      note: `${enterprisePosture.exceptions.highRiskVendors} high-risk vendors currently tracked.`,
-      tone: enterprisePosture.exceptions.highRiskVendors > 0 ? 'warning' as Tone : 'success' as Tone,
+      value: executiveData.vendors.length === 0 ? 'Vendor posture not assessed' : vendorTiers.critical > 0 ? 'Vendor concentration risk detected' : vendorTiers.high > 0 ? 'High-risk vendor pocket' : 'Vendor posture within tolerance',
+      note: executiveData.vendors.length === 0 ? 'No supplier records are available for assessment.' : `${enterprisePosture.exceptions.highRiskVendors} high-risk vendors currently tracked.`,
+      tone: executiveData.vendors.length === 0 ? 'default' as Tone : enterprisePosture.exceptions.highRiskVendors > 0 ? 'warning' as Tone : 'success' as Tone,
       routeKey: 'tprm-dashboard',
       trend: 'Current snapshot',
       action: 'Open third-party workspace',

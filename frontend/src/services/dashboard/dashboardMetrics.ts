@@ -128,7 +128,7 @@ export type DashboardMetrics = {
   complianceCoverage: number;
   criticalIssueCount: number;
   remediationProgress: number;
-  vendorExposure: 'Low' | 'Medium' | 'High';
+  vendorExposure: 'Not assessed' | 'Low' | 'Medium' | 'High';
   inherentAverage: number;
   residualAverage: number;
   targetAverage: number;
@@ -242,7 +242,11 @@ function getFrameworkDisplayName(
   return match?.label || titleCase(key);
 }
 
-function getVendorExposure(highRiskVendors: number): 'Low' | 'Medium' | 'High' {
+function getVendorExposure(
+  vendorCount: number,
+  highRiskVendors: number,
+): 'Not assessed' | 'Low' | 'Medium' | 'High' {
+  if (vendorCount === 0) return 'Not assessed';
   if (highRiskVendors >= 3) return 'High';
   if (highRiskVendors >= 1) return 'Medium';
   return 'Low';
@@ -669,7 +673,10 @@ export function buildDashboardMetrics(input: MetricsInput): DashboardMetrics {
     ),
   );
   const appetiteThresholdAverage = avg(APPETITE_CATEGORIES.map((item) => item.threshold));
-  const vendorExposure = getVendorExposure(input.enterprisePosture.exceptions.highRiskVendors);
+  const vendorExposure = getVendorExposure(
+    input.vendors.length,
+    input.enterprisePosture.exceptions.highRiskVendors,
+  );
 
   const decisions: DashboardDecision[] = [
     {

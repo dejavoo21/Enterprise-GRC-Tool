@@ -89,3 +89,20 @@ test('enterprise posture excludes absent audit readiness but retains recorded ze
   assert.ok(recordedZero.enterpriseScore < absent.enterpriseScore);
   assert.ok(recordedFull.enterpriseScore > absent.enterpriseScore);
 });
+
+test('vendor exposure remains unassessed until supplier records exist', async () => {
+  const moduleUrl = pathToFileURL(resolve(process.cwd(), '../frontend/src/lib/vendorExposureMetrics.ts')).href;
+  const { calculateVendorExposureScore } = await import(moduleUrl);
+
+  assert.equal(calculateVendorExposureScore([]), null);
+  assert.equal(calculateVendorExposureScore([{ riskTier: 'low' }]), 100);
+  assert.equal(calculateVendorExposureScore([{ riskTier: 'critical' }]), 65);
+
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+  const metrics = read('../frontend/src/services/dashboard/dashboardMetrics.ts');
+  assert.match(dashboard, /vendorExposureScore === null \? \[\] : \[\{ value: vendorExposureScore/);
+  assert.match(dashboard, /value: vendorExposureScore === null \? 'Not assessed'/);
+  assert.match(dashboard, /currentValue: vendorExposureScore === null \? null/);
+  assert.match(dashboard, /value: executiveData\.vendors\.length === 0 \? 'Vendor posture not assessed'/);
+  assert.match(metrics, /vendorExposure: 'Not assessed' \| 'Low' \| 'Medium' \| 'High'/);
+});
