@@ -124,3 +124,28 @@ test('Role Management mutations recheck create and edit permissions', () => {
   assert.match(page, /disabled=\{Boolean\(busyRoleId\) \|\| !canCreateUsers\}/);
   assert.match(page, /pendingAdminAssignment && canEditUsers/);
 });
+
+test('Permission Matrix and SoD mutations recheck create and edit permissions', () => {
+  const page = readFileSync('../frontend/src/pages/admin/AccessGovernanceViews.tsx', 'utf8');
+
+  assert.match(page, /const permitted = editingRule === 'new' \? canCreateUsers : canEditUsers/);
+  assert.match(page, /disabled=\{!canEditUsers\} title=\{!canEditUsers \? 'Requires Users\.edit permission\.'/);
+  assert.match(page, /disabled=\{!canEditUsers\}[\s\S]*actions\.togglePermission/);
+  assert.match(page, /disabled=\{!canCreateUsers\}[\s\S]*setEditingRule\('new'\)/);
+  assert.match(page, /canSave=\{editingRule === 'new' \? canCreateUsers : canEditUsers\}/);
+  assert.match(page, /if \(!canSave\).*Creating SoD rules requires Users\.create permission/);
+  assert.match(page, /if \(!canEditUsers\) \{ setStepUpIntent\(null\); return; \}/);
+});
+
+test('Access Review mutations recheck create approve and export permissions', () => {
+  const page = readFileSync('../frontend/src/pages/admin/AccessGovernanceViews.tsx', 'utf8');
+
+  assert.match(page, /const canExportUsers = hasPermission\('Users', 'export'\)/);
+  assert.match(page, /if \(!canCreateUsers\) \{ setLaunchError\('Launching access reviews requires Users\.create permission\.'/);
+  assert.match(page, /if \(!canApproveUsers\) \{ setDecisionError\('Access review decisions require Users\.approve permission\.'/);
+  assert.match(page, /disabled=\{launchBusy \|\| !canCreateUsers\}/);
+  assert.match(page, /review\.status !== 'completed' \|\| !canExportUsers/);
+  assert.match(page, /Boolean\(review\.evidenceExportedAt\) \|\| !canApproveUsers/);
+  assert.match(page, /decisionBusy \|\| !canApproveUsers/);
+  assert.match(page, /if \(!canExportUsers\) \{ setPendingExportReviewId\(null\); return; \}/);
+});

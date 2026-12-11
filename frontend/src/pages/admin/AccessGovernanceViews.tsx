@@ -235,7 +235,10 @@ function UserAccessModal({ user, roles, conflicts, canEdit, onClose, onSaveRole,
 
 export function PermissionMatrixPage() {
   const { state, actions, constants, loading } = useAccessGovernanceStore();
+  const { hasPermission } = useAuth();
   const { workspaceId } = useWorkspace();
+  const canCreateUsers = hasPermission('Users', 'create');
+  const canEditUsers = hasPermission('Users', 'edit');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedMatrixWorkspaceId = searchParams.get('workspace') || '';
   const requestedRuleId = searchParams.get('rule') || '';
@@ -278,6 +281,11 @@ export function PermissionMatrixPage() {
 
   const saveRule = async (input: Pick<SodRule, 'title' | 'description' | 'severity' | 'rules'>) => {
     if (ruleMutationLock.current) return;
+    const permitted = editingRule === 'new' ? canCreateUsers : canEditUsers;
+    if (!permitted) {
+      setRuleFeedback(editingRule === 'new' ? 'Creating SoD rules requires Users.create permission.' : 'Editing SoD rules requires Users.edit permission.');
+      return;
+    }
     ruleMutationLock.current = true;
     setRuleBusy(true);
     setRuleFeedback('');
@@ -334,7 +342,7 @@ export function PermissionMatrixPage() {
       <PageHeader
         title="Permission Matrix"
         description="Control role permissions by module and action, review segregation-of-duties conflicts, and save governed entitlement changes."
-        action={<Button variant="primary" onClick={() => { clearRequestedMatrix(); clearRequestedPermission(); setStepUpIntent('save'); }}>Save Changes</Button>}
+        action={<Button variant="primary" disabled={!canEditUsers} title={!canEditUsers ? 'Requires Users.edit permission.' : undefined} onClick={() => { if (!canEditUsers) return; clearRequestedMatrix(); clearRequestedPermission(); setStepUpIntent('save'); }}>Save Changes</Button>}
       />
 
       <SummaryMetricStrip metrics={metrics} />
@@ -346,7 +354,7 @@ export function PermissionMatrixPage() {
       <PageSectionCard
         title="Role Permission Matrix"
         subtitle="Modules are rows, roles are columns, and each action can be enabled or disabled per role."
-        action={<Button variant="outline" onClick={() => { clearRequestedMatrix(); clearRequestedPermission(); setStepUpIntent('reset'); }}>Reset to Default</Button>}
+        action={<Button variant="outline" disabled={!canEditUsers} title={!canEditUsers ? 'Requires Users.edit permission.' : undefined} onClick={() => { if (!canEditUsers) return; clearRequestedMatrix(); clearRequestedPermission(); setStepUpIntent('reset'); }}>Reset to Default</Button>}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[3], flexWrap: 'wrap', marginBottom: theme.spacing[4] }}>
           <label style={{ display: 'grid', gap: theme.spacing[1], minWidth: 'min(100%, 260px)' }}>Filter modules<input type="search" value={search} onChange={(event) => { clearRequestedMatrix(); clearRequestedPermission(); setSearch(event.target.value); }} placeholder="Module name" style={{ width: '100%', padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
@@ -384,7 +392,9 @@ export function PermissionMatrixPage() {
                           type="checkbox"
                           aria-label={`${role.name}: ${moduleName} ${action}`}
                           checked={state.permissionMatrix[role.id]?.[moduleName]?.[action] || false}
-                          onChange={() => { clearRequestedPermission(); actions.togglePermission(role.id, moduleName, action); }}
+                          disabled={!canEditUsers}
+                          title={!canEditUsers ? 'Requires Users.edit permission.' : undefined}
+                          onChange={() => { if (!canEditUsers) return; clearRequestedPermission(); actions.togglePermission(role.id, moduleName, action); }}
                         />
                       </td>
                     ))}
@@ -397,7 +407,7 @@ export function PermissionMatrixPage() {
       </PageSectionCard>
       </div>
 
-      <PageSectionCard title="Segregation of Duties Rules" subtitle="Persisted workspace rules define permission combinations that must be independently separated." action={<Button variant="outline" onClick={() => { clearRequestedRule(); setEditingRule('new'); setRuleFeedback(''); }}>New SoD rule</Button>}>
+      <PageSectionCard title="Segregation of Duties Rules" subtitle="Persisted workspace rules define permission combinations that must be independently separated." action={<Button variant="outline" disabled={!canCreateUsers} title={!canCreateUsers ? 'Requires Users.create permission.' : undefined} onClick={() => { if (!canCreateUsers) return; clearRequestedRule(); setEditingRule('new'); setRuleFeedback(''); }}>New SoD rule</Button>}>
         {ruleFeedback ? <AdminNotice error={!ruleFeedback.includes('saved')}>{ruleFeedback}</AdminNotice> : null}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: theme.spacing[3] }}>
           {state.sodRules.map((rule) => <button key={rule.id} ref={node => { if (rule.id === requestedRuleId) ruleRef.current = node; }} type="button" onClick={() => { clearRequestedRule(); setEditingRule(rule); setRuleFeedback(''); }} style={{ display: 'grid', gap: theme.spacing[2], padding: theme.spacing[4], border: `1px solid ${rule.id === requestedRuleId ? theme.colors.primary : theme.colors.border}`, borderRadius: theme.borderRadius.lg, background: rule.id === requestedRuleId ? theme.colors.primaryLight : theme.colors.surface, color: theme.colors.text.main, textAlign: 'left', cursor: 'pointer' }}>
@@ -432,12 +442,13 @@ export function PermissionMatrixPage() {
         )}
       </PageSectionCard>
 
-      {editingRule !== null ? <SodRuleEditorModal key={editingRule === 'new' ? 'new' : editingRule.id} rule={editingRule === 'new' ? null : editingRule} busy={ruleBusy} modules={constants.PERMISSION_MODULES} actions={constants.PERMISSION_ACTIONS} onClose={() => { if (!ruleMutationLock.current) setEditingRule(null); }} onSave={saveRule} /> : null}
+      {editingRule !== null ? <SodRuleEditorModal key={editingRule === 'new' ? 'new' : editingRule.id} rule={editingRule === 'new' ? null : editingRule} busy={ruleBusy} canSave={editingRule === 'new' ? canCreateUsers : canEditUsers} modules={constants.PERMISSION_MODULES} actions={constants.PERMISSION_ACTIONS} onClose={() => { if (!ruleMutationLock.current) setEditingRule(null); }} onSave={saveRule} /> : null}
 
       <StepUpVerificationModal
         isOpen={stepUpIntent !== null}
         onClose={() => setStepUpIntent(null)}
         onVerified={async (stepUpToken) => {
+          if (!canEditUsers) { setStepUpIntent(null); return; }
           if (stepUpIntent === 'save') await actions.savePermissionMatrix(stepUpToken);
           if (stepUpIntent === 'reset') await actions.resetPermissionMatrix(stepUpToken);
           setStepUpIntent(null);
@@ -450,7 +461,7 @@ export function PermissionMatrixPage() {
   );
 }
 
-function SodRuleEditorModal({ rule, busy, modules, actions, onClose, onSave }: { rule: SodRule | null; busy: boolean; modules: PermissionModule[]; actions: PermissionAction[]; onClose: () => void; onSave: (input: Pick<SodRule, 'title' | 'description' | 'severity' | 'rules'>) => Promise<void> }) {
+function SodRuleEditorModal({ rule, busy, canSave, modules, actions, onClose, onSave }: { rule: SodRule | null; busy: boolean; canSave: boolean; modules: PermissionModule[]; actions: PermissionAction[]; onClose: () => void; onSave: (input: Pick<SodRule, 'title' | 'description' | 'severity' | 'rules'>) => Promise<void> }) {
   const initialCondition = { module: modules[0], action: actions[0] };
   const [title, setTitle] = useState(rule?.title || '');
   const [description, setDescription] = useState(rule?.description || '');
@@ -458,6 +469,7 @@ function SodRuleEditorModal({ rule, busy, modules, actions, onClose, onSave }: {
   const [conditions, setConditions] = useState<Array<{ module: PermissionModule; action: PermissionAction }>>(() => rule?.rules.length ? rule.rules.map(condition => ({ ...condition })) : [initialCondition, { ...initialCondition, action: actions[1] }]);
   const [formError, setFormError] = useState('');
   const submit = async () => {
+    if (!canSave) { setFormError(rule ? 'Editing SoD rules requires Users.edit permission.' : 'Creating SoD rules requires Users.create permission.'); return; }
     const normalizedTitle = title.trim();
     const normalizedDescription = description.trim();
     if (!normalizedTitle || !normalizedDescription || conditions.length < 2) { setFormError('Title, description and at least two permission conditions are required.'); return; }
@@ -465,7 +477,7 @@ function SodRuleEditorModal({ rule, busy, modules, actions, onClose, onSave }: {
     setFormError('');
     await onSave({ title: normalizedTitle, description: normalizedDescription, severity, rules: conditions });
   };
-  return <Modal isOpen onClose={onClose} title={rule ? 'Edit SoD rule' : 'Create SoD rule'} footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void submit()}>{busy ? 'Saving rule...' : 'Save rule'}</Button></>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p className="adminHelp">Rules identify conflicting permission combinations. Saving recalculates derived findings but does not change role permissions.</p><label>Rule title<input value={title} maxLength={150} disabled={busy} onChange={event => setTitle(event.target.value)} /></label><label>Description<textarea value={description} maxLength={1000} disabled={busy} onChange={event => setDescription(event.target.value)} /></label><label>Severity<select value={severity} disabled={busy} onChange={event => setSeverity(event.target.value as 'high' | 'medium')}><option value="medium">Medium</option><option value="high">High</option></select></label><fieldset disabled={busy} style={{ display: 'grid', gap: theme.spacing[2], margin: 0, padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }}><legend>Conflicting permission conditions</legend>{conditions.map((condition, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: theme.spacing[2] }}><select aria-label={`Condition ${index + 1} module`} value={condition.module} onChange={event => setConditions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, module: event.target.value as PermissionModule } : item))}>{modules.map(module => <option key={module}>{module}</option>)}</select><select aria-label={`Condition ${index + 1} action`} value={condition.action} onChange={event => setConditions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, action: event.target.value as PermissionAction } : item))}>{actions.map(action => <option key={action}>{action}</option>)}</select><Button variant="outline" disabled={conditions.length <= 2} onClick={() => setConditions(current => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</Button></div>)}<Button variant="outline" disabled={conditions.length >= 10} onClick={() => setConditions(current => [...current, { ...initialCondition }])}>Add condition</Button></fieldset>{formError ? <AdminNotice error>{formError}</AdminNotice> : null}</div></Modal>;
+  return <Modal isOpen onClose={onClose} title={rule ? 'Edit SoD rule' : 'Create SoD rule'} footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy || !canSave} title={!canSave ? `Requires Users.${rule ? 'edit' : 'create'} permission.` : undefined} onClick={() => void submit()}>{busy ? 'Saving rule...' : 'Save rule'}</Button></>}><fieldset disabled={busy || !canSave} style={{ margin: 0, padding: 0, border: 0 }}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p className="adminHelp">Rules identify conflicting permission combinations. Saving recalculates derived findings but does not change role permissions.</p><label>Rule title<input value={title} maxLength={150} onChange={event => setTitle(event.target.value)} /></label><label>Description<textarea value={description} maxLength={1000} onChange={event => setDescription(event.target.value)} /></label><label>Severity<select value={severity} onChange={event => setSeverity(event.target.value as 'high' | 'medium')}><option value="medium">Medium</option><option value="high">High</option></select></label><fieldset style={{ display: 'grid', gap: theme.spacing[2], margin: 0, padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }}><legend>Conflicting permission conditions</legend>{conditions.map((condition, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: theme.spacing[2] }}><select aria-label={`Condition ${index + 1} module`} value={condition.module} onChange={event => setConditions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, module: event.target.value as PermissionModule } : item))}>{modules.map(module => <option key={module}>{module}</option>)}</select><select aria-label={`Condition ${index + 1} action`} value={condition.action} onChange={event => setConditions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, action: event.target.value as PermissionAction } : item))}>{actions.map(action => <option key={action}>{action}</option>)}</select><Button variant="outline" disabled={conditions.length <= 2} onClick={() => setConditions(current => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</Button></div>)}<Button variant="outline" disabled={conditions.length >= 10} onClick={() => setConditions(current => [...current, { ...initialCondition }])}>Add condition</Button></fieldset>{!canSave ? <AdminNotice>{rule ? 'Editing SoD rules requires Users.edit permission.' : 'Creating SoD rules requires Users.create permission.'}</AdminNotice> : null}{formError ? <AdminNotice error>{formError}</AdminNotice> : null}</div></fieldset></Modal>;
 }
 
 export function RoleManagementPage() {
@@ -720,6 +732,10 @@ export function RoleManagementPage() {
 
 export function AccessReviewsPage() {
   const { state, actions, constants, loading } = useAccessGovernanceStore();
+  const { hasPermission } = useAuth();
+  const canCreateUsers = hasPermission('Users', 'create');
+  const canApproveUsers = hasPermission('Users', 'approve');
+  const canExportUsers = hasPermission('Users', 'export');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedReviewId = searchParams.get('record') || '';
   const requestedReview = state.accessReviews.find((review) => review.id === requestedReviewId) || null;
@@ -756,6 +772,7 @@ export function AccessReviewsPage() {
 
   const launchReview = async () => {
     if (launchLock.current) return;
+    if (!canCreateUsers) { setLaunchError('Launching access reviews requires Users.create permission.'); return; }
 
     clearRequestedReview();
     launchLock.current = true;
@@ -785,6 +802,7 @@ export function AccessReviewsPage() {
 
   const recordDecision = async () => {
     if (!pendingDecision || decisionLock.current) return;
+    if (!canApproveUsers) { setDecisionError('Access review decisions require Users.approve permission.'); return; }
 
     decisionLock.current = true;
     try {
@@ -824,7 +842,7 @@ export function AccessReviewsPage() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: theme.spacing[4] }}>
         <PageSectionCard title="Launch Access Review" subtitle="Select the roles, modules, and users in scope before sending the campaign to reviewers.">
-          <fieldset disabled={launchBusy} aria-busy={launchBusy} style={{ display: 'grid', gap: theme.spacing[3], border: 0, padding: 0, margin: 0 }}>
+          <fieldset disabled={launchBusy || !canCreateUsers} aria-busy={launchBusy} style={{ display: 'grid', gap: theme.spacing[3], border: 0, padding: 0, margin: 0 }}>
             <label htmlFor="access-review-name" style={{ display: 'grid', gap: theme.spacing[1], fontSize: theme.typography.sizes.sm, color: theme.colors.text.main }}>
               <span style={{ fontWeight: theme.typography.weights.medium }}>Campaign name</span>
               <input id="access-review-name" value={reviewName} onChange={(event) => setReviewName(event.target.value)} placeholder="For example, quarterly privileged access review" style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} />
@@ -892,11 +910,13 @@ export function AccessReviewsPage() {
             </fieldset>
             <Button
               variant="primary"
-              disabled={launchBusy || !reviewName.trim() || !dueDate || !selectedUserIds.length || !reviewers.length || (!selectedRoles.length && !selectedModules.length)}
+              disabled={launchBusy || !canCreateUsers || !reviewName.trim() || !dueDate || !selectedUserIds.length || !reviewers.length || (!selectedRoles.length && !selectedModules.length)}
+              title={!canCreateUsers ? 'Requires Users.create permission.' : undefined}
               onClick={() => void launchReview()}
             >
               {launchBusy ? 'Launching...' : 'Launch Access Review'}
             </Button>
+            {!canCreateUsers ? <AdminNotice>Launching access reviews requires Users.create permission.</AdminNotice> : null}
             {launchError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{launchError}</div> : null}
           </fieldset>
         </PageSectionCard>
@@ -936,7 +956,7 @@ export function AccessReviewsPage() {
                   </div>
                   <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                     <Badge variant={review.excessivePrivilegeFlags ? 'danger' : 'success'} size="sm">{review.excessivePrivilegeFlags} flags</Badge>
-                    <Button variant="outline" disabled={review.status !== 'completed'} title={review.status !== 'completed' ? 'Complete every review item before exporting audit evidence.' : undefined} onClick={() => { clearRequestedReview(); setPendingExportReviewId(review.id); }}>Export Evidence</Button>
+                    <Button variant="outline" disabled={review.status !== 'completed' || !canExportUsers} title={!canExportUsers ? 'Requires Users.export permission.' : review.status !== 'completed' ? 'Complete every review item before exporting audit evidence.' : undefined} onClick={() => { if (!canExportUsers) return; clearRequestedReview(); setPendingExportReviewId(review.id); }}>Export Evidence</Button>
                   </div>
                 </div>
                 <div style={{ height: 10, borderRadius: theme.borderRadius.full, backgroundColor: theme.colors.borderLight }}>
@@ -952,9 +972,9 @@ export function AccessReviewsPage() {
                         {decision.notes ? <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>{decision.notes}</div> : null}
                       </div>
                       <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                        <Button variant="outline" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'approved' }); setDecisionNotes(''); setDecisionError(''); }}>Approve</Button>
-                        <Button variant="secondary" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'flagged' }); setDecisionNotes(''); setDecisionError(''); }}>Flag</Button>
-                        <Button variant="danger" disabled={Boolean(review.evidenceExportedAt)} title={review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'revoked' }); setDecisionNotes(''); setDecisionError(''); }}>Revoke</Button>
+                        <Button variant="outline" disabled={Boolean(review.evidenceExportedAt) || !canApproveUsers} title={!canApproveUsers ? 'Requires Users.approve permission.' : review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { if (!canApproveUsers) return; clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'approved' }); setDecisionNotes(''); setDecisionError(''); }}>Approve</Button>
+                        <Button variant="secondary" disabled={Boolean(review.evidenceExportedAt) || !canApproveUsers} title={!canApproveUsers ? 'Requires Users.approve permission.' : review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { if (!canApproveUsers) return; clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'flagged' }); setDecisionNotes(''); setDecisionError(''); }}>Flag</Button>
+                        <Button variant="danger" disabled={Boolean(review.evidenceExportedAt) || !canApproveUsers} title={!canApproveUsers ? 'Requires Users.approve permission.' : review.evidenceExportedAt ? 'Exported review decisions are locked.' : undefined} onClick={() => { if (!canApproveUsers) return; clearRequestedReview(); setPendingDecision({ reviewId: review.id, userId: decision.userId, userName: decision.userName, decision: 'revoked' }); setDecisionNotes(''); setDecisionError(''); }}>Revoke</Button>
                       </div>
                     </div>
                   ))}
@@ -973,13 +993,14 @@ export function AccessReviewsPage() {
           onClose={() => { if (!decisionBusy) setPendingDecision(null); }}
           title={`${pendingDecision.decision === 'approved' ? 'Approve' : pendingDecision.decision === 'flagged' ? 'Flag' : 'Revoke'} access for ${pendingDecision.userName}`}
           width="620px"
-          footer={<><Button variant="outline" disabled={decisionBusy} onClick={() => setPendingDecision(null)}>Cancel</Button><Button variant={pendingDecision.decision === 'revoked' ? 'danger' : 'primary'} disabled={decisionBusy || (pendingDecision.decision !== 'approved' && !decisionNotes.trim())} onClick={recordDecision}>{decisionBusy ? 'Saving...' : 'Record Decision'}</Button></>}
+          footer={<><Button variant="outline" disabled={decisionBusy} onClick={() => setPendingDecision(null)}>Cancel</Button><Button variant={pendingDecision.decision === 'revoked' ? 'danger' : 'primary'} disabled={decisionBusy || !canApproveUsers || (pendingDecision.decision !== 'approved' && !decisionNotes.trim())} title={!canApproveUsers ? 'Requires Users.approve permission.' : undefined} onClick={recordDecision}>{decisionBusy ? 'Saving...' : 'Record Decision'}</Button></>}
         >
           <div className="adminPage">
             <p className="adminHelp">Review the selected outcome before it is added to the campaign audit history.</p>
-            <fieldset disabled={decisionBusy} aria-busy={decisionBusy} style={{ margin: 0, padding: 0, border: 0 }}>
+            <fieldset disabled={decisionBusy || !canApproveUsers} aria-busy={decisionBusy} style={{ margin: 0, padding: 0, border: 0 }}>
               <label htmlFor="access-review-decision-notes">Decision notes{pendingDecision.decision === 'approved' ? ' (optional)' : ''}<textarea id="access-review-decision-notes" value={decisionNotes} onChange={(event) => setDecisionNotes(event.target.value)} rows={4} placeholder="Record the reviewer rationale and any required follow-up." /></label>
               {decisionError ? <AdminNotice error>{decisionError}</AdminNotice> : null}
+              {!canApproveUsers ? <AdminNotice>Access review decisions require Users.approve permission.</AdminNotice> : null}
             </fieldset>
           </div>
         </Modal>
@@ -990,6 +1011,7 @@ export function AccessReviewsPage() {
         onClose={() => setPendingExportReviewId(null)}
         onVerified={async (stepUpToken) => {
           if (!pendingExportReviewId) return;
+          if (!canExportUsers) { setPendingExportReviewId(null); return; }
           const content = await actions.exportAccessReviewEvidence(pendingExportReviewId, stepUpToken);
           const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
           const url = URL.createObjectURL(blob);

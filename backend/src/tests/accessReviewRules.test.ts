@@ -49,8 +49,8 @@ test('access review persistence rejects foreign users and does not invent review
   assert.match(page, /useState<string\[]>\(\[\]\)/);
   assert.doesNotMatch(page, /2026-05-31|Security Office, Compliance Lead|Reviewers, comma separated/);
   assert.doesNotMatch(page, /Retained during review|Excessive privilege requires remediation|Access revoked by reviewer decision/);
-  assert.match(page, /disabled=\{review\.status !== 'completed'\}/);
-  assert.match(page, /disabled=\{Boolean\(review\.evidenceExportedAt\)\}/);
+  assert.match(page, /disabled=\{review\.status !== 'completed' \|\| !canExportUsers\}/);
+  assert.match(page, /disabled=\{Boolean\(review\.evidenceExportedAt\) \|\| !canApproveUsers\}/);
   assert.match(page, /role="region" aria-label="Role permission matrix" tabIndex=\{0\}/);
   assert.match(page, /aria-label=\{`\$\{role\.name\}: \$\{moduleName\} \$\{action\}`\}/);
   assert.match(page, /repeat\(auto-fit, minmax\(min\(100%, 380px\), 1fr\)\)/);
