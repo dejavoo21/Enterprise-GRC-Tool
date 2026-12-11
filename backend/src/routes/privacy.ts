@@ -23,6 +23,7 @@ import {
   decideDpia,
   getDpiaById,
   getDpiaHistory,
+  listDsarLifecycleEvents,
   getPrivacyState,
   submitDpia,
   transitionDsarRecord,
@@ -334,28 +335,40 @@ router.post('/dsars', requirePermission('Users', 'edit'), async (req, res) => {
   }
 });
 
+router.get('/dsars/:id/history', requirePermission('Users', 'view'), async (req, res) => {
+  try {
+    if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid DSAR identifier is required.' } });
+    const data = await listDsarLifecycleEvents(getWorkspaceId(req), req.params.id);
+    res.json({ data, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load DSAR history';
+    const unavailable = message === 'DSAR is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'DSAR_NOT_FOUND' : 'PRIVACY_DSAR_HISTORY_FAILED', message: unavailable ? message : 'Failed to load DSAR history' } });
+  }
+});
+
 router.post('/dsars/:id/transition', requirePermission('Users', 'edit'), async (req, res) => {
   try {
     if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid DSAR identifier is required.' } });
     const action = req.body?.action;
-    if (action !== 'start' && action !== 'complete') return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'DSAR action must be start or complete.' } });
-    const record = await transitionDsarRecord(getWorkspaceId(req), req.params.id, action, req.body?.evidence);
+    if (action !== 'start' && action !== 'complete' && action !== 'reject') return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'DSAR action must be start, complete, or reject.' } });
+    const record = await transitionDsarRecord(getWorkspaceId(req), req.params.id, action, req.body?.evidence, req.authUser!.userId, req.body?.rationale);
     await recordActivity(buildActivityFromRequest(req, {
-      action: action === 'complete' ? 'DSAR completed' : 'DSAR started',
+      action: action === 'complete' ? 'DSAR completed' : action === 'reject' ? 'DSAR rejected' : 'DSAR started',
       category: 'user',
       targetType: 'privacy_dsar',
       targetId: record.id,
       targetName: record.requestId,
       newValue: record,
       outcome: 'success',
-      severity: action === 'complete' && !record.slaCompliant ? 'high' : 'medium',
-      notes: action === 'complete' ? 'DSAR completion recorded with reviewed evidence references.' : 'DSAR work moved into progress.',
+      severity: action === 'complete' && !record.slaCompliant ? 'high' : action === 'reject' ? 'high' : 'medium',
+      notes: action === 'complete' ? 'DSAR completion recorded with reviewed evidence references.' : action === 'reject' ? 'DSAR rejection recorded with reviewed rationale and actor provenance.' : 'DSAR work moved into progress.',
     }));
     res.json({ data: record, error: null });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to transition DSAR';
     const unavailable = message === 'DSAR is unavailable in this workspace.';
-    const validation = message.includes('DSAR') || message.includes('Evidence reference') || message.includes('Completion requires');
+    const validation = error instanceof PrivacyDsarValidationError || message.includes('DSAR') || message.includes('Evidence reference') || message.includes('Completion requires') || message.includes('Rejection rationale');
     res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'DSAR_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_DSAR_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to transition DSAR' } });
   }
 });

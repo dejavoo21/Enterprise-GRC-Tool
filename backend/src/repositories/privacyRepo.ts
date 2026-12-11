@@ -4,7 +4,7 @@ import { normalizePrivacyAuditIntake } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake } from '../services/privacyBreachRules.js';
 import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
-import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
+import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
@@ -24,6 +24,7 @@ import type {
   DataQualityRecord,
   DataTransferRecord,
   DpiaRecord,
+  DsarLifecycleEvent,
   DsarRecord,
   PrivacyAuditRecord,
   PrivacyBreachRecord,
@@ -185,8 +186,26 @@ function mapDsar(row: Row): DsarRecord {
     evidence: asArray(row.evidence),
     completionDate: row.completion_date ? toIso(row.completion_date) : null,
     slaCompliant: Boolean(row.sla_compliant),
+    rejectedAt: row.rejected_at ? toIso(row.rejected_at) : null,
+    rejectedBy: row.rejected_by ? String(row.rejected_by) : null,
+    rejectionRationale: row.rejection_rationale ? String(row.rejection_rationale) : null,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+
+function mapDsarLifecycleEvent(row: Row): DsarLifecycleEvent {
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspace_id),
+    dsarId: String(row.dsar_id),
+    action: row.action as DsarLifecycleEvent['action'],
+    fromStatus: String(row.from_status),
+    toStatus: String(row.to_status),
+    actorId: String(row.actor_id),
+    rationale: row.rationale ? String(row.rationale) : null,
+    evidence: asArray(row.evidence),
+    createdAt: toIso(row.created_at),
   };
 }
 function mapBreach(row: Row): PrivacyBreachRecord {
@@ -655,7 +674,14 @@ export async function createDsarRecord(workspaceId: string, input: Partial<DsarR
   );
   return mapDsar(result.rows[0] as Row);
 }
-export async function transitionDsarRecord(workspaceId: string, id: string, action: DsarLifecycleAction, evidence: unknown) {
+export async function transitionDsarRecord(
+  workspaceId: string,
+  id: string,
+  action: DsarLifecycleAction,
+  evidence: unknown,
+  actorId: string,
+  rationale?: unknown,
+) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -665,18 +691,32 @@ export async function transitionDsarRecord(workspaceId: string, id: string, acti
     );
     if (!currentResult.rowCount) throw new Error('DSAR is unavailable in this workspace.');
     const current = currentResult.rows[0] as Row;
-    const reviewedEvidence = assertDsarLifecycleTransition(String(current.status), action, evidence);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new Error('A valid DSAR decision actor is required.');
+    const reviewedRationale = action === 'reject' ? normalizeDsarRejection(String(current.status), rationale) : null;
+    const reviewedEvidence = action === 'reject' ? [] : assertDsarLifecycleTransition(String(current.status), action, evidence);
+    const nextStatus = action === 'complete' ? 'completed' : action === 'reject' ? 'rejected' : 'in_progress';
     const completionDate = action === 'complete' ? new Date().toISOString() : null;
+    const rejectedAt = action === 'reject' ? new Date().toISOString() : null;
     const result = await client.query(
       `UPDATE privacy_dsars
        SET status=$3,
            evidence=CASE WHEN $3='completed' THEN $4::jsonb ELSE evidence END,
            completion_date=$5,
            sla_compliant=CASE WHEN $3='completed' THEN $6 ELSE sla_compliant END,
+            rejected_at=$7,
+            rejected_by=$8,
+            rejection_rationale=$9,
            updated_at=NOW()
        WHERE workspace_id=$1 AND id=$2
        RETURNING *`,
-      [workspaceId, id, action === 'complete' ? 'completed' : 'in_progress', JSON.stringify(reviewedEvidence), completionDate, completionDate ? isDsarWithinSla(String(current.due_date), completionDate) : Boolean(current.sla_compliant)],
+      [workspaceId, id, nextStatus, JSON.stringify(reviewedEvidence), completionDate, completionDate ? isDsarWithinSla(String(current.due_date), completionDate) : Boolean(current.sla_compliant), rejectedAt, action === 'reject' ? reviewedActor : null, reviewedRationale],
+    );
+    await client.query(
+      `INSERT INTO privacy_dsar_lifecycle_events
+       (id, workspace_id, dsar_id, action, from_status, to_status, actor_id, rationale, evidence)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
+      [generateId('dsar_event'), workspaceId, id, action, String(current.status), nextStatus, reviewedActor, reviewedRationale, JSON.stringify(reviewedEvidence)],
     );
     await client.query('COMMIT');
     return mapDsar(result.rows[0] as Row);
@@ -686,6 +726,19 @@ export async function transitionDsarRecord(workspaceId: string, id: string, acti
   } finally {
     client.release();
   }
+}
+
+export async function listDsarLifecycleEvents(workspaceId: string, id: string): Promise<DsarLifecycleEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_dsars WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('DSAR is unavailable in this workspace.');
+  const result = await query(
+    `SELECT * FROM privacy_dsar_lifecycle_events
+     WHERE workspace_id=$1 AND dsar_id=$2
+     ORDER BY created_at DESC, id DESC
+     LIMIT 100`,
+    [workspaceId, id],
+  );
+  return result.rows.map((row) => mapDsarLifecycleEvent(row as Row));
 }
 export async function createPrivacyBreachRecord(workspaceId: string, input: Partial<PrivacyBreachRecord>) {
   const reviewed = normalizePrivacyBreachIntake(input);

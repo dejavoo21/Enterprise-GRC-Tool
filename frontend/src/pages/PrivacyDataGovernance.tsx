@@ -22,6 +22,7 @@ import {
   createDataInventoryEntry,
   createRopaEntry,
   createDsarEntry,
+  fetchDsarHistory,
   transitionDsarEntry,
   createPrivacyBreachEntry,
   createRetentionEntry,
@@ -48,6 +49,7 @@ import { theme } from '../theme';
 import type {
   DpiaLifecycleEvent,
   DpiaRecord,
+  DsarLifecycleEvent,
   DsarRecord,
   PrivacyBreachRecord,
   RetentionRecord,
@@ -150,6 +152,7 @@ export function PrivacyDataGovernance() {
   const actionSequence = useRef(0);
   const stateRequestSequence = useRef(0);
   const classificationRequestSequence = useRef(0);
+  const dsarHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -166,9 +169,14 @@ export function PrivacyDataGovernance() {
   const [rejectingDpia, setRejectingDpia] = useState<DpiaRecord | null>(null);
   const [rejectionRationale, setRejectionRationale] = useState('');
   const [rejectionError, setRejectionError] = useState<string | null>(null);
-  const [dsarTransition, setDsarTransition] = useState<{ record: DsarRecord; action: 'start' | 'complete' } | null>(null);
+  const [dsarTransition, setDsarTransition] = useState<{ record: DsarRecord; action: 'start' | 'complete' | 'reject' } | null>(null);
   const [dsarEvidence, setDsarEvidence] = useState('');
+  const [dsarRationale, setDsarRationale] = useState('');
   const [dsarAcknowledged, setDsarAcknowledged] = useState(false);
+  const [historyDsar, setHistoryDsar] = useState<DsarRecord | null>(null);
+  const [dsarHistory, setDsarHistory] = useState<DsarLifecycleEvent[]>([]);
+  const [dsarHistoryLoading, setDsarHistoryLoading] = useState(false);
+  const [dsarHistoryError, setDsarHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -207,6 +215,7 @@ export function PrivacyDataGovernance() {
     actionLock.current = false;
     setWorking(null);
     classificationRequestSequence.current++;
+    dsarHistoryRequestSequence.current++;
     selectedInventoryIdRef.current = null;
     setIsDpiaModalOpen(false);
     setRegisterEntry(null);
@@ -221,7 +230,12 @@ export function PrivacyDataGovernance() {
     setRejectionError(null);
     setDsarTransition(null);
     setDsarEvidence('');
+    setDsarRationale('');
     setDsarAcknowledged(false);
+    setHistoryDsar(null);
+    setDsarHistory([]);
+    setDsarHistoryLoading(false);
+    setDsarHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -360,12 +374,13 @@ export function PrivacyDataGovernance() {
     await loadState();
   };
 
-  const openDsarTransition = (record: DsarRecord, action: 'start' | 'complete') => {
+  const openDsarTransition = (record: DsarRecord, action: 'start' | 'complete' | 'reject') => {
     if (working || actionLock.current) return;
     clearRouteRecord();
     setError(null);
     setDsarTransition({ record, action });
     setDsarEvidence('');
+    setDsarRationale('');
     setDsarAcknowledged(false);
   };
 
@@ -373,6 +388,7 @@ export function PrivacyDataGovernance() {
     if (working || actionLock.current) return;
     setDsarTransition(null);
     setDsarEvidence('');
+    setDsarRationale('');
     setDsarAcknowledged(false);
   };
 
@@ -384,11 +400,43 @@ export function PrivacyDataGovernance() {
       setError('At least one evidence reference is required to complete a DSAR.');
       return;
     }
-    await handleAction(`dsar-${record.id}-${action}`, () => transitionDsarEntry(record.id, action, evidence), () => {
+    if (action === 'reject' && (dsarRationale.trim().length < 10 || dsarRationale.trim().length > 1000)) {
+      setError('Rejection rationale must be between 10 and 1000 characters.');
+      return;
+    }
+    await handleAction(`dsar-${record.id}-${action}`, () => transitionDsarEntry(record.id, action, evidence, dsarRationale.trim() || undefined), () => {
       setDsarTransition(null);
       setDsarEvidence('');
+      setDsarRationale('');
       setDsarAcknowledged(false);
     });
+  };
+
+  const openDsarHistory = async (record: DsarRecord) => {
+    const sequence = ++dsarHistoryRequestSequence.current;
+    const workspaceId = currentWorkspace.id;
+    setHistoryDsar(record);
+    setDsarHistory([]);
+    setDsarHistoryError(null);
+    setDsarHistoryLoading(true);
+    try {
+      const history = await fetchDsarHistory(record.id);
+      if (sequence !== dsarHistoryRequestSequence.current || currentWorkspaceIdRef.current !== workspaceId) return;
+      setDsarHistory(history);
+    } catch (requestError) {
+      if (sequence !== dsarHistoryRequestSequence.current || currentWorkspaceIdRef.current !== workspaceId) return;
+      setDsarHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load DSAR history.');
+    } finally {
+      if (sequence === dsarHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setDsarHistoryLoading(false);
+    }
+  };
+
+  const closeDsarHistory = () => {
+    dsarHistoryRequestSequence.current++;
+    setHistoryDsar(null);
+    setDsarHistory([]);
+    setDsarHistoryLoading(false);
+    setDsarHistoryError(null);
   };
 
   const addBreach = async (draft: Partial<PrivacyBreachRecord>) => {
@@ -868,7 +916,8 @@ export function PrivacyDataGovernance() {
                     </div>
                     <Badge variant={statusVariant(item.status)} size="sm">{item.status.replace(/_/g, ' ')}</Badge>
                   </div>
-                  {item.status === 'submitted' || item.status === 'in_progress' ? <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end' }}><Button variant="outline" onClick={() => openDsarTransition(item, item.status === 'submitted' ? 'start' : 'complete')} disabled={Boolean(working)}>{item.status === 'submitted' ? 'Start Request' : 'Complete Request'}</Button></div> : null}
+                  {item.status === 'rejected' && item.rejectionRationale ? <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Rejected {item.rejectedAt ? formatDate(item.rejectedAt) : 'with recorded provenance'}: {item.rejectionRationale}</div> : null}
+                  <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openDsarHistory(item)} disabled={Boolean(working)}>View History</Button>{item.status === 'submitted' || item.status === 'in_progress' ? <><Button variant="outline" onClick={() => openDsarTransition(item, 'reject')} disabled={Boolean(working)}>Reject Request</Button><Button variant="outline" onClick={() => openDsarTransition(item, item.status === 'submitted' ? 'start' : 'complete')} disabled={Boolean(working)}>{item.status === 'submitted' ? 'Start Request' : 'Complete Request'}</Button></> : null}</div>
                 </Card></div>
               ))}
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
@@ -1046,13 +1095,23 @@ export function PrivacyDataGovernance() {
           {rejectionError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{rejectionError}</div> : null}
         </fieldset>
       </Modal>
-      <Modal accessibleDialog isOpen={Boolean(dsarTransition)} onClose={closeDsarTransition} title={dsarTransition?.action === 'complete' ? 'Complete data subject request' : 'Start data subject request'} width="620px" footer={<><Button variant="secondary" onClick={closeDsarTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmDsarTransition()} disabled={Boolean(working) || !dsarAcknowledged || (dsarTransition?.action === 'complete' && !dsarEvidence.trim())}>{working ? 'Saving...' : dsarTransition?.action === 'complete' ? 'Complete Request' : 'Start Request'}</Button></>}>
+      <Modal accessibleDialog isOpen={Boolean(dsarTransition)} onClose={closeDsarTransition} title={dsarTransition?.action === 'complete' ? 'Complete data subject request' : dsarTransition?.action === 'reject' ? 'Reject data subject request' : 'Start data subject request'} width="620px" footer={<><Button variant="secondary" onClick={closeDsarTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmDsarTransition()} disabled={Boolean(working) || !dsarAcknowledged || (dsarTransition?.action === 'complete' && !dsarEvidence.trim()) || (dsarTransition?.action === 'reject' && dsarRationale.trim().length < 10)}>{working ? 'Saving...' : dsarTransition?.action === 'complete' ? 'Complete Request' : dsarTransition?.action === 'reject' ? 'Reject Request' : 'Start Request'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
-          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Review the lifecycle change for <strong>{dsarTransition?.record.requestId}</strong>. Completion time and SLA outcome are calculated by the server.</p>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Review the lifecycle change for <strong>{dsarTransition?.record.requestId}</strong>. {dsarTransition?.action === 'reject' ? 'Rejection is terminal and retains the reviewer, time, and rationale.' : 'Completion time and SLA outcome are calculated by the server.'}</p>
           {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
           {dsarTransition?.action === 'complete' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={4} value={dsarEvidence} onChange={(event) => setDsarEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; this does not upload or verify a binary attachment.</span></label> : null}
+          {dsarTransition?.action === 'reject' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Rejection rationale<textarea rows={4} minLength={10} maxLength={1000} value={dsarRationale} onChange={(event) => setDsarRationale(event.target.value)} required style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Record the reviewed legal or operational basis. This does not notify the data subject.</span></label> : null}
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={dsarAcknowledged} onChange={(event) => setDsarAcknowledged(event.target.checked)} /> <span>I confirm this lifecycle change reflects the reviewed request record.</span></label>
         </fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyDsar)} onClose={closeDsarHistory} title="Data subject request history" width="680px" footer={<Button variant="secondary" onClick={closeDsarHistory}>Close</Button>}>
+        <div style={{ display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable lifecycle events recorded for <strong>{historyDsar?.requestId}</strong>.</p>
+          {dsarHistoryLoading ? <div role="status">Loading lifecycle history...</div> : null}
+          {dsarHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{dsarHistoryError}</div> : null}
+          {!dsarHistoryLoading && !dsarHistoryError && dsarHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No lifecycle events are recorded. This may be a legacy request created before governed history was enabled.</div> : null}
+          {dsarHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], flexWrap: 'wrap' }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.sm }}>{event.fromStatus.replace(/_/g, ' ')} to {event.toStatus.replace(/_/g, ' ')}</div><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Actor: {event.actorId}</div>{event.rationale ? <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm }}>{event.rationale}</div> : null}{event.evidence.length > 0 ? <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'} recorded</div> : null}</Card>)}
+        </div>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(withdrawingConsent)} onClose={closeConsentWithdrawal} title="Withdraw consent" width="620px" footer={<><Button variant="secondary" onClick={closeConsentWithdrawal} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmConsentWithdrawal()} disabled={Boolean(working) || !consentWithdrawalAcknowledged || consentWithdrawalRationale.trim().length < 10}>{working ? 'Saving...' : 'Withdraw Consent'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>

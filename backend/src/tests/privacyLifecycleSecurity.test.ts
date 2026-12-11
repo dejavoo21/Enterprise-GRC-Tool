@@ -137,7 +137,7 @@ test('DSAR lifecycle is permission protected, reviewed and evidence backed', () 
   const api = read('../frontend/src/lib/api.ts');
   const page = read('../frontend/src/pages/PrivacyDataGovernance.tsx');
   assert.match(routes, /router\.post\('\/dsars\/:id\/transition', requirePermission\('Users', 'edit'\)/);
-  assert.match(routes, /transitionDsarRecord\(getWorkspaceId\(req\), req\.params\.id, action, req\.body\?\.evidence\)/);
+  assert.match(routes, /transitionDsarRecord\(getWorkspaceId\(req\), req\.params\.id, action, req\.body\?\.evidence, req\.authUser!\.userId, req\.body\?\.rationale\)/);
   assert.match(routes, /targetType: 'privacy_dsar'/);
   assert.match(api, /transitionDsarEntry[\s\S]*apiCall[\s\S]*\/privacy\/dsars\/\$\{encodeURIComponent\(id\)\}\/transition/);
   assert.match(page, /openDsarTransition\(item, item\.status === 'submitted' \? 'start' : 'complete'\)/);
@@ -145,6 +145,17 @@ test('DSAR lifecycle is permission protected, reviewed and evidence backed', () 
   assert.match(page, /Completion time and SLA outcome are calculated by the server/);
   assert.match(page, /References metadata only; this does not upload or verify a binary attachment/);
   assert.match(page, /I confirm this lifecycle change reflects the reviewed request record/);
+  assert.match(page, /Reject Request/);
+  assert.match(page, /Rejection rationale must be between 10 and 1000 characters/);
+  assert.match(page, /Rejection is terminal and retains the reviewer, time, and rationale/);
+  assert.match(page, /This does not notify the data subject/);
+  assert.match(routes, /DSAR action must be start, complete, or reject/);
+  assert.match(routes, /DSAR rejection recorded with reviewed rationale and actor provenance/);
+  assert.match(routes, /router\.get\('\/dsars\/:id\/history', requirePermission\('Users', 'view'\)/);
+  assert.match(api, /fetchDsarHistory[\s\S]*\/privacy\/dsars\/\$\{encodeURIComponent\(id\)\}\/history/);
+  assert.match(page, /View History/);
+  assert.match(page, /No lifecycle events are recorded\. This may be a legacy request created before governed history was enabled/);
+  assert.match(page, /dsarHistoryRequestSequence/);
 });
 
 test('privacy breach intake records facts without claiming notification delivery', () => {

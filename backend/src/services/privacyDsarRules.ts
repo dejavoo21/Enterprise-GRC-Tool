@@ -67,7 +67,14 @@ export function normalizeDsarIntake(input: Partial<DsarRecord>, now = new Date()
   };
 }
 
-export type DsarLifecycleAction = 'start' | 'complete';
+export type DsarLifecycleAction = 'start' | 'complete' | 'reject';
+
+export function normalizeDsarRejection(currentStatus: string, rationale: unknown): string {
+  if (currentStatus !== 'submitted' && currentStatus !== 'in_progress') {
+    throw new PrivacyDsarValidationError('Only submitted or in-progress DSARs can be rejected.');
+  }
+  return boundedText(rationale, 'Rejection rationale', 10, 1000);
+}
 
 export function assertDsarLifecycleTransition(
   currentStatus: string,

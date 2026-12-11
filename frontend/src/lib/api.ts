@@ -586,6 +586,7 @@ import type {
   DataQualityRecord,
   DataTransferRecord,
   DpiaRecord,
+  DsarLifecycleEvent,
   DsarRecord,
   PrivacyAuditRecord,
   PrivacyBreachRecord,
@@ -1463,11 +1464,16 @@ export async function createDsarEntry(payload: Partial<DsarRecord>): Promise<Dsa
   return result.data;
 }
 
-export async function transitionDsarEntry(id: string, action: 'start' | 'complete', evidence: string[] = []): Promise<DsarRecord> {
+export async function transitionDsarEntry(id: string, action: 'start' | 'complete' | 'reject', evidence: string[] = [], rationale?: string): Promise<DsarRecord> {
   const result = await apiCall<{ data: DsarRecord; error: null }>(
     `${API_BASE}/privacy/dsars/${encodeURIComponent(id)}/transition`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, evidence }) },
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, evidence, rationale }) },
   );
+  return result.data;
+}
+
+export async function fetchDsarHistory(id: string): Promise<DsarLifecycleEvent[]> {
+  const result = await apiCall<{ data: DsarLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/dsars/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

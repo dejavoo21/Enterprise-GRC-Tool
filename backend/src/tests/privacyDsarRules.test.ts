@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
+import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
 
 const validIntake = {
   requestId: '  DSAR-2026-001  ',
@@ -78,14 +78,37 @@ test('DSAR completion requires bounded unique evidence references', () => {
   assert.throws(() => assertDsarLifecycleTransition('in_progress', 'complete', ['x'.repeat(501)]), /2 and 500/);
 });
 
+test('DSAR rejection requires an eligible request and substantive rationale', () => {
+  assert.equal(normalizeDsarRejection('submitted', '  Identity could not be verified.  '), 'Identity could not be verified.');
+  assert.equal(normalizeDsarRejection('in_progress', 'Legal exemption applies to the reviewed request.'), 'Legal exemption applies to the reviewed request.');
+  assert.throws(() => normalizeDsarRejection('completed', 'A valid reviewed rationale.'), /Only submitted or in-progress/);
+  assert.throws(() => normalizeDsarRejection('rejected', 'A valid reviewed rationale.'), /Only submitted or in-progress/);
+  assert.throws(() => normalizeDsarRejection('submitted', 'Too short'), /between 10 and 1000/);
+  assert.throws(() => normalizeDsarRejection('submitted', 'x'.repeat(1001)), /between 10 and 1000/);
+});
+
 test('DSAR transition is row locked and owns completion outcomes', () => {
   const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
   const transition = repository.slice(repository.indexOf('export async function transitionDsarRecord'), repository.indexOf('export async function createPrivacyBreachRecord'));
   assert.match(transition, /BEGIN/);
   assert.match(transition, /workspace_id=\$1 AND id=\$2 FOR UPDATE/);
   assert.match(transition, /assertDsarLifecycleTransition/);
+  assert.match(transition, /normalizeDsarRejection/);
+  assert.match(transition, /privacy_dsar_lifecycle_events/);
+  assert.match(transition, /actor_id, rationale, evidence/);
+  assert.match(transition, /action === 'reject' \? 'rejected'/);
   assert.match(transition, /completionDate = action === 'complete' \? new Date\(\)\.toISOString\(\) : null/);
   assert.match(transition, /isDsarWithinSla\(String\(current\.due_date\), completionDate\)/);
   assert.match(transition, /COMMIT/);
   assert.match(transition, /ROLLBACK/);
+});
+
+test('DSAR history is workspace scoped, bounded, and exposes no foreign request', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const history = repository.slice(repository.indexOf('export async function listDsarLifecycleEvents'), repository.indexOf('export async function createPrivacyBreachRecord'));
+  assert.match(history, /SELECT 1 FROM privacy_dsars WHERE workspace_id=\$1 AND id=\$2/);
+  assert.match(history, /WHERE workspace_id=\$1 AND dsar_id=\$2/);
+  assert.match(history, /ORDER BY created_at DESC, id DESC/);
+  assert.match(history, /LIMIT 100/);
+  assert.match(history, /DSAR is unavailable in this workspace/);
 });

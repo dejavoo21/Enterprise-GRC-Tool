@@ -183,8 +183,24 @@ export interface DsarRecord {
   evidence: string[];
   completionDate?: string | null;
   slaCompliant: boolean;
+  rejectedAt?: string | null;
+  rejectedBy?: string | null;
+  rejectionRationale?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface DsarLifecycleEvent {
+  id: string;
+  workspaceId: string;
+  dsarId: string;
+  action: 'start' | 'complete' | 'reject';
+  fromStatus: string;
+  toStatus: string;
+  actorId: string;
+  rationale?: string | null;
+  evidence: string[];
+  createdAt: string;
 }
 
 export interface PrivacyBreachRecord {
