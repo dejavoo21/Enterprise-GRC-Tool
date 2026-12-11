@@ -7,6 +7,7 @@ import * as frameworksRepo from '../repositories/frameworksRepo.js';
 import * as aiAssistantService from '../services/aiAssistantService.js';
 import { getWorkspaceId } from '../workspace.js';
 import { validateAiQuestion } from '../services/aiInputValidation.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 const router = Router();
 
@@ -88,7 +89,7 @@ router.get('/:id/proposal', async (req, res) => {
 
 // POST /api/v1/ai/training-engagements/:id/ask
 // Answers a question about the training engagement
-router.post('/:id/ask', async (req, res) => {
+router.post('/:id/ask', requirePermission('Training', 'view'), async (req, res) => {
   if (!aiAssistantService.isAIServiceAvailable(process.env.AI_TRAINING_MODE || 'auto')) {
     return res.status(503).json({
       data: null,

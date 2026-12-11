@@ -4,6 +4,7 @@ import type { BoardReportData, BoardReportAudience, BoardReportNarrativeResponse
 import { getWorkspaceId } from '../workspace.js';
 import { buildBoardReportData } from './boardReports.js';
 import { generateBoardReportNarrative, isAIServiceAvailable } from '../services/aiAssistantService.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 const router = Router();
 
@@ -35,7 +36,7 @@ router.get('/overview', async (req, res) => {
 
 // POST /api/v1/ai/board-report/generate
 // Generates an AI narrative for the board report
-router.post('/generate', async (req, res) => {
+router.post('/generate', requirePermission('Reports', 'view'), async (req, res) => {
   if (!isAIServiceAvailable(process.env.AI_BOARD_REPORT_MODE || 'auto')) {
     const response: ApiResponse<null> = {
       data: null,

@@ -138,10 +138,10 @@ app.use('/api/v1/frameworks', requireAuth, requireAuthenticatedWorkspace, requir
 app.use('/api/v1/framework-assessment-scopes', requireAuth, requireAuthenticatedWorkspace, frameworkAssessmentScopesRouter);
 app.use('/api/v1/reports/data-protection', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports', { POST: 'view' }), dataProtectionReportsRouter);
 app.use('/api/v1/kpi', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports'), kpiRouter);
-app.use('/api/v1/ai/training-engagements', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Training'), trainingAiRouter);
+app.use('/api/v1/ai/training-engagements', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Training', { POST: 'view' }), trainingAiRouter);
 app.use('/api/v1/links', requireAuth, requireAuthenticatedWorkspace, controlLinkingRouter);
 app.use('/api/v1/reports/board', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports'), boardReportsRouter);
-app.use('/api/v1/ai/board-report', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports'), boardReportsAiRouter);
+app.use('/api/v1/ai/board-report', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports', { POST: 'view' }), boardReportsAiRouter);
 app.use('/api/v1/reports/board/export', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports', { POST: 'export' }), boardReportsExportRouter);
 app.use('/api/v1/reporting-center', requireAuth, requireAuthenticatedWorkspace, reportingCenterRouter);
 app.use('/api/v1/business-continuity', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Resilience'), businessContinuityRouter);
