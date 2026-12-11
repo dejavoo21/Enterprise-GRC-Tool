@@ -8,6 +8,7 @@ import { AwarenessCampaignModal } from '../components/AwarenessCampaignModal';
 import type { TrainingDashboard, TrainingCourse, AwarenessCampaign } from '../types/training';
 import { DELIVERY_FORMAT_LABELS, formatTrainingStatus } from '../types/training';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { useFrameworks } from '../context/FrameworkContext';
 import { apiCall } from '../lib/api';
 import './Training.css';
@@ -148,6 +149,9 @@ function TrainingTab({
   onAssignTraining,
   onEditCourse,
   onArchiveCourse,
+  canCreate,
+  canEdit,
+  canDelete,
 }: {
   courses: TrainingCourse[];
   getFrameworkName: (code: string) => string;
@@ -155,6 +159,9 @@ function TrainingTab({
   onAssignTraining: () => void;
   onEditCourse: (course: TrainingCourse) => void;
   onArchiveCourse: (course: TrainingCourse) => void;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
 }) {
   return (
     <Card>
@@ -168,8 +175,8 @@ function TrainingTab({
           Training Courses
         </h3>
         <div className="training-section-actions">
-          <Button variant="outline" onClick={onAssignTraining} disabled={courses.length === 0}>Assign Training</Button>
-          <Button variant="primary" onClick={onAddCourse}>Add Training Module</Button>
+          <Button variant="outline" onClick={onAssignTraining} disabled={courses.length === 0 || !canCreate} title={!canCreate ? 'Requires Training.create permission.' : undefined}>Assign Training</Button>
+          <Button variant="primary" onClick={onAddCourse} disabled={!canCreate} title={!canCreate ? 'Requires Training.create permission.' : undefined}>Add Training Module</Button>
         </div>
       </div>
 
@@ -304,6 +311,8 @@ function TrainingTab({
                   {course.isCustom && (
                     <div style={{ display: 'flex', gap: theme.spacing[2] }}>
                       <button
+                        disabled={!canEdit}
+                        title={!canEdit ? 'Requires Training.edit permission.' : undefined}
                         onClick={() => onEditCourse(course)}
                         style={{
                           padding: `${theme.spacing[1]} ${theme.spacing[2]}`,
@@ -318,6 +327,8 @@ function TrainingTab({
                         Edit
                       </button>
                       <button
+                        disabled={!canDelete}
+                        title={!canDelete ? 'Requires Training.delete permission.' : undefined}
                         onClick={() => onArchiveCourse(course)}
                         style={{
                           padding: `${theme.spacing[1]} ${theme.spacing[2]}`,
@@ -343,7 +354,7 @@ function TrainingTab({
   );
 }
 
-function AwarenessTab({ campaigns, selectedCampaign, missingRequestedCampaign, onCreate, onSelect, onClose, onTransition, transitioningCampaignId }: { campaigns: AwarenessCampaign[]; selectedCampaign: AwarenessCampaign | null; missingRequestedCampaign: boolean; onCreate: () => void; onSelect: (campaign: AwarenessCampaign) => void; onClose: () => void; onTransition: (campaign: AwarenessCampaign, status: 'active' | 'completed' | 'cancelled') => Promise<void>; transitioningCampaignId: string | null }) {
+function AwarenessTab({ campaigns, selectedCampaign, missingRequestedCampaign, onCreate, onSelect, onClose, onTransition, transitioningCampaignId, canCreate, canEdit }: { campaigns: AwarenessCampaign[]; selectedCampaign: AwarenessCampaign | null; missingRequestedCampaign: boolean; onCreate: () => void; onSelect: (campaign: AwarenessCampaign) => void; onClose: () => void; onTransition: (campaign: AwarenessCampaign, status: 'active' | 'completed' | 'cancelled') => Promise<void>; transitioningCampaignId: string | null; canCreate: boolean; canEdit: boolean }) {
   return (
     <Card>
       <div className="training-section-heading">
@@ -355,7 +366,7 @@ function AwarenessTab({ campaigns, selectedCampaign, missingRequestedCampaign, o
         }}>
           Awareness Campaigns
         </h3>
-        <Button variant="primary" onClick={onCreate}>New Campaign</Button>
+        <Button variant="primary" disabled={!canCreate} title={!canCreate ? 'Requires Training.create permission.' : undefined} onClick={onCreate}>New Campaign</Button>
       </div>
 
       {selectedCampaign ? (
@@ -461,8 +472,8 @@ function AwarenessTab({ campaigns, selectedCampaign, missingRequestedCampaign, o
                     <span style={{ color: theme.colors.text.muted }}>Pending</span>
                   )}
                   <div style={{ display: 'flex', gap: theme.spacing[2], marginTop: theme.spacing[2], flexWrap: 'wrap' }}>
-                    {campaign.status === 'planned' ? <Button size="sm" variant="secondary" disabled={transitioningCampaignId !== null} onClick={() => void onTransition(campaign, 'active')}>{transitioningCampaignId === campaign.id ? 'Activating...' : 'Activate'}</Button> : null}
-                    {campaign.status === 'active' ? <Button size="sm" variant="primary" disabled={transitioningCampaignId !== null} onClick={() => void onTransition(campaign, 'completed')}>{transitioningCampaignId === campaign.id ? 'Completing...' : 'Complete'}</Button> : null}
+                    {campaign.status === 'planned' ? <Button size="sm" variant="secondary" disabled={transitioningCampaignId !== null || !canEdit} title={!canEdit ? 'Requires Training.edit permission.' : undefined} onClick={() => void onTransition(campaign, 'active')}>{transitioningCampaignId === campaign.id ? 'Activating...' : 'Activate'}</Button> : null}
+                    {campaign.status === 'active' ? <Button size="sm" variant="primary" disabled={transitioningCampaignId !== null || !canEdit} title={!canEdit ? 'Requires Training.edit permission.' : undefined} onClick={() => void onTransition(campaign, 'completed')}>{transitioningCampaignId === campaign.id ? 'Completing...' : 'Complete'}</Button> : null}
                   </div>
                 </td>
               </tr>
@@ -476,6 +487,10 @@ function AwarenessTab({ campaigns, selectedCampaign, missingRequestedCampaign, o
 
 export function Training() {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Training', 'create');
+  const canEdit = hasPermission('Training', 'edit');
+  const canDelete = hasPermission('Training', 'delete');
   const { getFrameworkName } = useFrameworks();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedCampaignId = searchParams.get('tab') === 'awareness' ? searchParams.get('record') || '' : '';
@@ -574,22 +589,25 @@ export function Training() {
   const closeCampaign = () => { clearCampaignIntent(); setSelectedCampaignId(''); };
 
   const handleAddCourse = () => {
+    if (!canCreate) return;
     setEditingCourse(null);
     setCourseModalOpen(true);
   };
 
   const handleEditCourse = (course: TrainingCourse) => {
+    if (!canEdit) return;
     setEditingCourse(course);
     setCourseModalOpen(true);
   };
 
   const handleArchiveCourse = (course: TrainingCourse) => {
+    if (!canDelete) return;
     setArchiveError('');
     setArchiveCourse(course);
   };
 
   const confirmArchiveCourse = async () => {
-    if (!archiveCourse || archiveLock.current) return;
+    if (!canDelete || !archiveCourse || archiveLock.current) return;
     archiveLock.current = true;
     const sequence = ++archiveSequence.current;
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
@@ -631,7 +649,7 @@ export function Training() {
   };
 
   const transitionCampaign = async (campaign: AwarenessCampaign, status: 'active' | 'completed' | 'cancelled') => {
-    if (campaignTransitionLock.current) return;
+    if (!canEdit || campaignTransitionLock.current) return;
     campaignTransitionLock.current = true;
     const sequence = ++campaignTransitionSequence.current;
     const requestedWorkspaceId = currentWorkspaceIdRef.current;
@@ -731,12 +749,15 @@ export function Training() {
               courses={courseList}
               getFrameworkName={getFrameworkName}
               onAddCourse={handleAddCourse}
-              onAssignTraining={() => setAssignmentModalOpen(true)}
+              onAssignTraining={() => { if (canCreate) setAssignmentModalOpen(true); }}
               onEditCourse={handleEditCourse}
               onArchiveCourse={handleArchiveCourse}
+              canCreate={canCreate}
+              canEdit={canEdit}
+              canDelete={canDelete}
             />
           ) : (
-            <AwarenessTab campaigns={campaignList} selectedCampaign={selectedCampaign} missingRequestedCampaign={Boolean(requestedCampaignId && !selectedCampaign)} onCreate={() => setCampaignModalOpen(true)} onSelect={selectCampaign} onClose={closeCampaign} onTransition={transitionCampaign} transitioningCampaignId={transitioningCampaignId} />
+            <AwarenessTab campaigns={campaignList} selectedCampaign={selectedCampaign} missingRequestedCampaign={Boolean(requestedCampaignId && !selectedCampaign)} onCreate={() => { if (canCreate) setCampaignModalOpen(true); }} onSelect={selectCampaign} onClose={closeCampaign} onTransition={transitionCampaign} transitioningCampaignId={transitioningCampaignId} canCreate={canCreate} canEdit={canEdit} />
           )}
         </>
       ) : null}
@@ -760,7 +781,7 @@ export function Training() {
         onClose={closeArchiveCourse}
         title="Archive training course"
         width="560px"
-        footer={<><Button variant="secondary" disabled={archiveBusy} onClick={closeArchiveCourse}>Cancel</Button><Button variant="danger" disabled={archiveBusy} onClick={() => void confirmArchiveCourse()}>{archiveBusy ? 'Archiving...' : 'Archive course'}</Button></>}
+        footer={<><Button variant="secondary" disabled={archiveBusy} onClick={closeArchiveCourse}>Cancel</Button><Button variant="danger" disabled={archiveBusy || !canDelete} title={!canDelete ? 'Requires Training.delete permission.' : undefined} onClick={() => void confirmArchiveCourse()}>{archiveBusy ? 'Archiving...' : 'Archive course'}</Button></>}
       >
         <div className="training-archive-confirmation">
           <p>Archive <strong>{archiveCourse?.title}</strong>?</p>
