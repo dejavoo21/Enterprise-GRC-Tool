@@ -98,6 +98,19 @@ export interface RopaRecord {
   updatedAt: string;
 }
 
+export interface PrivacyRopaLifecycleEvent {
+  id: string;
+  workspaceId: string;
+  ropaId: string;
+  action: 'start' | 'complete';
+  fromStatus: PrivacyStatus;
+  toStatus: PrivacyStatus;
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface DpiaRecord {
   id: string;
   workspaceId: string;

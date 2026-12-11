@@ -32,6 +32,8 @@ import {
   decideRetentionRecord,
   listRetentionDecisionEvents,
   createRopaRecord,
+  transitionRopaRecord,
+  listRopaLifecycleEvents,
   createThirdPartyPrivacyRecord,
   listThirdPartyPrivacyAssessmentEvents,
   createTransferRecord,
@@ -62,7 +64,7 @@ import { PrivacyLineageValidationError } from '../services/privacyLineageRules.j
 import { PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
-import { PrivacyRopaValidationError } from '../services/privacyRopaRules.js';
+import { PrivacyRopaValidationError, type PrivacyRopaAction } from '../services/privacyRopaRules.js';
 import { PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
 import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
@@ -175,6 +177,34 @@ router.post('/ropa', requirePermission('Reports', 'create'), async (req, res) =>
   } catch (error) {
     const validation = error instanceof PrivacyRopaValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_ROPA_CREATE_FAILED', message: validation ? error.message : 'Failed to create RoPA record' } });
+  }
+});
+
+router.get('/ropa/:id/history', requirePermission('Reports', 'view'), async (req, res) => {
+  try { res.json({ data: await listRopaLifecycleEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load RoPA review history';
+    const unavailable = message === 'RoPA record is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_ROPA_NOT_FOUND' : 'PRIVACY_ROPA_HISTORY_FAILED', message: unavailable ? message : 'Failed to load RoPA review history' } });
+  }
+});
+
+router.post('/ropa/:id/transition', requirePermission('Reports', 'edit'), async (req, res) => {
+  try {
+    const allowed: PrivacyRopaAction[] = ['start', 'complete'];
+    if (!allowed.includes(req.body?.action)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported RoPA review transition.' } });
+    const record = await transitionRopaRecord(getWorkspaceId(req), req.params.id, req.body.action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'RoPA review updated', category: 'policy', targetType: 'privacy_ropa', targetId: record.id, targetName: record.processingActivity,
+      newValue: record, outcome: 'success', severity: 'medium',
+      notes: 'Human-reviewed processing activity status recorded. Completion records evidence references but does not independently verify legal compliance.',
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update RoPA review';
+    const unavailable = message === 'RoPA record is unavailable in this workspace.';
+    const validation = error instanceof PrivacyRopaValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_ROPA_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_ROPA_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to update RoPA review' } });
   }
 });
 

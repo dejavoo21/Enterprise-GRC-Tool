@@ -2,6 +2,8 @@ import type { RopaRecord } from '../types/privacy.js';
 
 export class PrivacyRopaValidationError extends Error {}
 
+export type PrivacyRopaAction = 'start' | 'complete';
+
 type RopaIntake = Pick<
   RopaRecord,
   'processingActivity' | 'purpose' | 'legalBasis' | 'dataCategories' | 'dataSubjects' | 'recipients' | 'crossBorderTransfers' | 'retentionPeriod' | 'securityMeasures' | 'controllers' | 'processors' | 'reviewDate' | 'status'
@@ -56,4 +58,27 @@ export function normalizeRopaIntake(input: Partial<RopaRecord>): RopaIntake {
     reviewDate: isoTimestamp(input.reviewDate),
     status: 'planned',
   };
+}
+
+function evidenceReferences(value: unknown, required: boolean): string[] {
+  if (!Array.isArray(value)) throw new PrivacyRopaValidationError('Evidence references must be an array.');
+  const evidence = value.map((item) => boundedText(item, 'Evidence reference', 1, 500));
+  if (evidence.length > 20 || (required && evidence.length === 0)) {
+    throw new PrivacyRopaValidationError(required ? 'At least one and no more than 20 evidence references are required.' : 'No more than 20 evidence references are allowed.');
+  }
+  if (new Set(evidence).size !== evidence.length) throw new PrivacyRopaValidationError('Evidence references must be unique.');
+  return evidence;
+}
+
+export function normalizeRopaDecision(current: RopaRecord, action: PrivacyRopaAction, input: { rationale?: unknown; evidence?: unknown }) {
+  const rationale = boundedText(input.rationale, 'Review rationale', 10, 2000);
+  if (action === 'start') {
+    if (current.status !== 'planned') throw new PrivacyRopaValidationError('Only planned RoPA records can begin review.');
+    const evidence = evidenceReferences(input.evidence ?? [], false);
+    if (evidence.length) throw new PrivacyRopaValidationError('Starting a RoPA review does not accept completion evidence.');
+    return { status: 'in_progress' as const, rationale, evidence };
+  }
+  if (action !== 'complete') throw new PrivacyRopaValidationError('Unsupported RoPA review transition.');
+  if (current.status !== 'in_progress') throw new PrivacyRopaValidationError('Only in-progress RoPA records can complete review.');
+  return { status: 'complete' as const, rationale, evidence: evidenceReferences(input.evidence, true) };
 }

@@ -11,7 +11,7 @@ import { normalizeDataLineageIntake, normalizeDataLineageReview, PrivacyLineageV
 import { calculateDataQualityScore, normalizeDataQualityDecision, PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
 import { normalizePrivacyRiskDecision, normalizePrivacyRiskIntake, PrivacyRiskValidationError, type PrivacyRiskAction } from '../services/privacyRiskRules.js';
-import { normalizeRopaIntake } from '../services/privacyRopaRules.js';
+import { normalizeRopaDecision, normalizeRopaIntake, PrivacyRopaValidationError, type PrivacyRopaAction } from '../services/privacyRopaRules.js';
 import { normalizeRetentionDecision, normalizeRetentionIntake, PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
 import { normalizeThirdPartyPrivacyAssessment, normalizeThirdPartyPrivacyIntake, PrivacyThirdPartyValidationError, type ThirdPartyPrivacyAssessmentAction } from '../services/privacyThirdPartyRules.js';
 import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
@@ -43,6 +43,7 @@ import type {
   PrivacyFrameworkRecord,
   PrivacyReportRecord,
   PrivacyReportType,
+  PrivacyRopaLifecycleEvent,
   PrivacyRiskRecord,
   PrivacyRiskLifecycleEvent,
   PrivacyTransferDecisionEvent,
@@ -117,6 +118,13 @@ function mapRopa(row: Row): RopaRecord {
     status: row.status as PrivacyStatus,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapRopaLifecycleEvent(row: Row): PrivacyRopaLifecycleEvent {
+  return {
+    id: String(row.id), workspaceId: String(row.workspace_id), ropaId: String(row.ropa_id),
+    action: row.action as PrivacyRopaAction, fromStatus: row.from_status as PrivacyStatus, toStatus: row.to_status as PrivacyStatus,
+    actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at),
   };
 }
 function mapDpia(row: Row): DpiaRecord {
@@ -622,6 +630,36 @@ export async function createRopaRecord(workspaceId: string, input: Partial<RopaR
     [generateId('ropa'), workspaceId, reviewed.processingActivity, reviewed.purpose, reviewed.legalBasis, JSON.stringify(reviewed.dataCategories), JSON.stringify(reviewed.dataSubjects), JSON.stringify(reviewed.recipients), JSON.stringify(reviewed.crossBorderTransfers), reviewed.retentionPeriod, JSON.stringify(reviewed.securityMeasures), JSON.stringify(reviewed.controllers), JSON.stringify(reviewed.processors), reviewed.reviewDate, reviewed.status],
   );
   return mapRopa(result.rows[0] as Row);
+}
+export async function transitionRopaRecord(workspaceId: string, id: string, action: PrivacyRopaAction, actorId: string, input: { rationale?: unknown; evidence?: unknown }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM privacy_ropa WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('RoPA record is unavailable in this workspace.');
+    const current = mapRopa(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyRopaValidationError('A valid RoPA review actor is required.');
+    const reviewed = normalizeRopaDecision(current, action, input);
+    const result = await client.query('UPDATE privacy_ropa SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *', [workspaceId, id, reviewed.status]);
+    await client.query(
+      `INSERT INTO privacy_ropa_lifecycle_events(id,workspace_id,ropa_id,action,from_status,to_status,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
+      [generateId('ropa_event'), workspaceId, id, action, current.status, reviewed.status, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapRopa(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function listRopaLifecycleEvents(workspaceId: string, id: string): Promise<PrivacyRopaLifecycleEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_ropa WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('RoPA record is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_ropa_lifecycle_events WHERE workspace_id=$1 AND ropa_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapRopaLifecycleEvent(row as Row));
 }
 export async function createDpiaRecord(workspaceId: string, input: Partial<DpiaRecord>, actorId: string) {
   const reviewed = normalizeDpiaDraft(input);

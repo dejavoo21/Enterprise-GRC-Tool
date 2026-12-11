@@ -598,6 +598,7 @@ import type {
   PrivacyBreachLifecycleEvent,
   PrivacyReportRecord,
   PrivacyReportType,
+  PrivacyRopaLifecycleEvent,
   PrivacyRiskRecord,
   PrivacyRiskLifecycleEvent,
   PrivacyTransferDecisionEvent,
@@ -1400,6 +1401,18 @@ export async function createRopaEntry(payload: Partial<RopaRecord>): Promise<Rop
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function transitionRopaEntry(id: string, action: 'start' | 'complete', payload: { rationale: string; evidence: string[] }): Promise<RopaRecord> {
+  const result = await apiCall<{ data: RopaRecord; error: null }>(`${API_BASE}/privacy/ropa/${encodeURIComponent(id)}/transition`, {
+    method: 'POST', body: JSON.stringify({ action, ...payload }),
+  });
+  return result.data;
+}
+
+export async function fetchRopaHistory(id: string): Promise<PrivacyRopaLifecycleEvent[]> {
+  const result = await apiCall<{ data: PrivacyRopaLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/ropa/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

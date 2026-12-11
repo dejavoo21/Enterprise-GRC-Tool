@@ -21,6 +21,8 @@ import {
   createDpiaEntry,
   createDataInventoryEntry,
   createRopaEntry,
+  transitionRopaEntry,
+  fetchRopaHistory,
   createDsarEntry,
   fetchDsarHistory,
   transitionDsarEntry,
@@ -98,6 +100,7 @@ import type {
   PrivacySeverity,
   PrivacyState,
   RopaRecord,
+  PrivacyRopaLifecycleEvent,
 } from '../types/privacy';
 import { EsgRiskLinkSelector } from '../components/EsgRiskLinkSelector';
 
@@ -195,6 +198,7 @@ export function PrivacyDataGovernance() {
   const qualityHistoryRequestSequence = useRef(0);
   const governanceHistoryRequestSequence = useRef(0);
   const lineageHistoryRequestSequence = useRef(0);
+  const ropaHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -320,6 +324,14 @@ export function PrivacyDataGovernance() {
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
+  const [ropaTransition, setRopaTransition] = useState<{ record: RopaRecord; action: 'start' | 'complete' } | null>(null);
+  const [ropaRationale, setRopaRationale] = useState('');
+  const [ropaEvidence, setRopaEvidence] = useState('');
+  const [ropaAcknowledged, setRopaAcknowledged] = useState(false);
+  const [historyRopa, setHistoryRopa] = useState<RopaRecord | null>(null);
+  const [ropaHistory, setRopaHistory] = useState<PrivacyRopaLifecycleEvent[]>([]);
+  const [ropaHistoryLoading, setRopaHistoryLoading] = useState(false);
+  const [ropaHistoryError, setRopaHistoryError] = useState<string | null>(null);
   const routeRecordId = searchParams.get('record') || '';
   const requestedRecordType = searchParams.get('recordType');
   const routeRecordType = isPrivacyActivityTargetType(requestedRecordType) ? requestedRecordType : null;
@@ -417,6 +429,8 @@ export function PrivacyDataGovernance() {
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
+    ropaHistoryRequestSequence.current++;
+    setRopaTransition(null); setRopaRationale(''); setRopaEvidence(''); setRopaAcknowledged(false); setHistoryRopa(null); setRopaHistory([]); setRopaHistoryLoading(false); setRopaHistoryError(null);
     setDpiaHistory({});
     void loadState();
     return () => { sequenceRef.current++; };
@@ -546,6 +560,23 @@ export function PrivacyDataGovernance() {
     await createRopaEntry(draft);
     await loadState();
   };
+  const openRopaTransition = (record: RopaRecord) => {
+    if (working || actionLock.current || record.status === 'complete') return;
+    setError(null); setRopaTransition({ record, action: record.status === 'planned' ? 'start' : 'complete' }); setRopaRationale(''); setRopaEvidence(''); setRopaAcknowledged(false);
+  };
+  const closeRopaTransition = () => { if (!working && !actionLock.current) { setRopaTransition(null); setRopaRationale(''); setRopaEvidence(''); setRopaAcknowledged(false); } };
+  const confirmRopaTransition = async () => {
+    if (!ropaTransition || !ropaAcknowledged) return;
+    await handleAction(`ropa-${ropaTransition.record.id}-${ropaTransition.action}`, () => transitionRopaEntry(ropaTransition.record.id, ropaTransition.action, { rationale: ropaRationale.trim(), evidence: ropaEvidence.split(',').map((item) => item.trim()).filter(Boolean) }), () => { setRopaTransition(null); setRopaRationale(''); setRopaEvidence(''); setRopaAcknowledged(false); });
+  };
+  const openRopaHistory = async (record: RopaRecord) => {
+    const sequence = ++ropaHistoryRequestSequence.current; const workspaceId = currentWorkspace.id;
+    setHistoryRopa(record); setRopaHistory([]); setRopaHistoryError(null); setRopaHistoryLoading(true);
+    try { const history = await fetchRopaHistory(record.id); if (sequence === ropaHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setRopaHistory(history); }
+    catch (requestError) { if (sequence === ropaHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setRopaHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load RoPA review history.'); }
+    finally { if (sequence === ropaHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setRopaHistoryLoading(false); }
+  };
+  const closeRopaHistory = () => { ropaHistoryRequestSequence.current++; setHistoryRopa(null); setRopaHistory([]); setRopaHistoryLoading(false); setRopaHistoryError(null); };
 
   const addDsar = async (draft: Partial<DsarRecord>) => {
     await createDsarEntry(draft);
@@ -1237,6 +1268,10 @@ export function PrivacyDataGovernance() {
                     <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
                       {item.legalBasis} · {item.recipients.join(', ')} · transfers {item.crossBorderTransfers.join(', ') || 'None'}
                     </div>
+                    <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}>
+                      <Button variant="outline" onClick={() => void openRopaHistory(item)} disabled={Boolean(working)}>View History</Button>
+                      {item.status === 'planned' || item.status === 'in_progress' ? <Button variant="outline" onClick={() => openRopaTransition(item)} disabled={Boolean(working)}>{item.status === 'planned' ? 'Start Review' : 'Complete Review'}</Button> : null}
+                    </div>
                   </Card></div>
                 ))}
               </div>
@@ -1693,6 +1728,24 @@ export function PrivacyDataGovernance() {
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record a human-reviewed quality step for <strong>{qualityTransition?.record.datasetName}</strong>. The aggregate is calculated by LAFLO from the six supplied dimensions; no automated measurement or remediation is performed.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}{qualityTransition?.action === 'complete' ? <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: theme.spacing[2] }}>{(['completeness', 'accuracy', 'consistency', 'timeliness', 'validity', 'uniqueness'] as const).map((field) => <label key={field} style={{ display: 'grid', gap: theme.spacing[1] }}>{field[0].toUpperCase() + field.slice(1)}<input type="number" min="0" max="100" step="0.01" value={qualityDimensions[field]} onChange={(event) => setQualityDimensions((current) => ({ ...current, [field]: Number(event.target.value) }))} /></label>)}</div><label style={{ display: 'grid', gap: theme.spacing[1] }}>Remediation action<textarea rows={3} minLength={2} maxLength={2000} value={qualityRemediation} onChange={(event) => setQualityRemediation(event.target.value)} required /></label></> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Review rationale<textarea rows={4} minLength={10} maxLength={2000} value={qualityRationale} onChange={(event) => setQualityRationale(event.target.value)} required /></label>{qualityTransition?.action === 'complete' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={qualityEvidence} onChange={(event) => setQualityEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; no dataset content is uploaded or independently measured.</span></label> : null}<label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={qualityAcknowledged} onChange={(event) => setQualityAcknowledged(event.target.checked)} /> <span>I confirm the dimensions, remediation context and evidence reflect a manual review.</span></label></fieldset>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(historyQuality)} onClose={closeQualityHistory} title="Data quality review history" width="720px" footer={<Button variant="secondary" onClick={closeQualityHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed events for <strong>{historyQuality?.datasetName}</strong>.</p>{qualityHistoryLoading ? <div role="status">Loading quality history...</div> : null}{qualityHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{qualityHistoryError}</div> : null}{!qualityHistoryLoading && !qualityHistoryError && qualityHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No review events are recorded. This may be a legacy assessment created before governed history was enabled.</div> : null}{qualityHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')} · Score {event.priorQualityScore}% to {event.qualityScore}%</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Completeness {event.completeness}% · Accuracy {event.accuracy}% · Consistency {event.consistency}% · Timeliness {event.timeliness}% · Validity {event.validity}% · Uniqueness {event.uniqueness}%</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div></Modal>
+      <Modal accessibleDialog isOpen={Boolean(ropaTransition)} onClose={closeRopaTransition} title={ropaTransition?.action === 'complete' ? 'Complete RoPA review' : 'Start RoPA review'} width="680px" footer={<><Button variant="secondary" onClick={closeRopaTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmRopaTransition()} disabled={Boolean(working) || !ropaAcknowledged || ropaRationale.trim().length < 10 || (ropaTransition?.action === 'complete' && !ropaEvidence.trim())}>{working ? 'Saving...' : 'Confirm Review'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Record a human-reviewed lifecycle step for <strong>{ropaTransition?.record.processingActivity}</strong>. Completion records review evidence but does not independently establish legal compliance.</p>
+          {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Review rationale<textarea rows={4} minLength={10} maxLength={2000} value={ropaRationale} onChange={(event) => setRopaRationale(event.target.value)} required /></label>
+          {ropaTransition?.action === 'complete' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={ropaEvidence} onChange={(event) => setRopaEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; no attachment is uploaded or independently verified.</span></label> : null}
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={ropaAcknowledged} onChange={(event) => setRopaAcknowledged(event.target.checked)} /> <span>I confirm this status change reflects a manual review of the processing activity.</span></label>
+        </fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyRopa)} onClose={closeRopaHistory} title="RoPA review history" width="680px" footer={<Button variant="secondary" onClick={closeRopaHistory}>Close</Button>}>
+        <div style={{ display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed events for <strong>{historyRopa?.processingActivity}</strong>.</p>
+          {ropaHistoryLoading ? <div role="status">Loading RoPA review history...</div> : null}
+          {ropaHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{ropaHistoryError}</div> : null}
+          {!ropaHistoryLoading && !ropaHistoryError && ropaHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No review events are recorded. This may be a legacy record created before governed history was enabled.</div> : null}
+          {ropaHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}
+        </div>
+      </Modal>
       <PrivacyRegisterModal key={`${currentWorkspace.id}-${registerEntry || 'closed'}`} kind={registerEntry} onClose={() => setRegisterEntry(null)} onInventory={addInventory} onRopa={addRopa} onDsar={addDsar} onBreach={addBreach} onRetention={addRetention} onTransfer={addTransfer} onConsent={addConsent} onProcessor={addProcessor} onGovernance={addGovernance} onLineage={addLineage} onQuality={addQuality} onAudit={addAudit} onRisk={addRisk} onDiscovery={addDiscovery} />
     </div>
   );
