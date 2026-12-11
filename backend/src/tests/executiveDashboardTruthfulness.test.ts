@@ -332,6 +332,7 @@ test('executive action center distinguishes unavailable sources from recorded ze
     assert.match(dashboard, new RegExp(`unavailableDataSources\\.includes\\('${source}'\\) \\? 'Not assessed'`));
     assert.match(dashboard, new RegExp(`unavailableDataSources\\.includes\\('${source}'\\) \\? 'default'`));
   }
+  assert.match(dashboard, /item\.tone === 'success' \? 'success' : 'default'/);
 });
 
 test('executive issue summaries disclose unavailable source data', () => {
