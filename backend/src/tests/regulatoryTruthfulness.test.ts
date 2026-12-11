@@ -136,10 +136,10 @@ test('regulatory obligations select and validate canonical controls and evidence
 
 test('regulatory mutations reject concurrent requests and lock reviewed values', () => {
   const modal = read('../frontend/src/components/RegulatoryEntryModal.tsx');
-  assert.match(modal, /if \(submitLock\.current\) return/);
+  assert.match(modal, /if \(!allowed \|\| submitLock\.current\) return/);
   assert.match(modal, /submitLock\.current = false/);
   const page = read('../frontend/src/pages/RegulatoryChangeManagement.tsx');
-  assert.match(modal, /<fieldset disabled=\{saving\} aria-busy=\{saving\}/);
+  assert.match(modal, /<fieldset disabled=\{saving \|\| !allowed\} aria-busy=\{saving\}/);
   assert.match(page, /const actionLock = useRef\(false\)/);
   assert.match(page, /const actionSequence = useRef\(0\)/);
   assert.equal((page.match(/actionSequence\.current \+= 1/g) || []).length, 1);
@@ -149,16 +149,30 @@ test('regulatory mutations reject concurrent requests and lock reviewed values',
   assert.match(page, /const finishAction = [\s\S]*if \(action\.sequence !== actionSequence\.current\) return;[\s\S]*actionLock\.current = false/);
   assert.match(page, /const reviewedEntryKind = entryKind/);
   assert.match(page, /const transitionTask = async/);
-  assert.match(page, /const openDecision = [\s\S]*if \(actionLock\.current\) return;/);
+  assert.match(page, /const openDecision = [\s\S]*if \(!canApprove \|\| actionLock\.current\) return;/);
   assert.match(page, /const closeDecision = \(\) => \{[\s\S]*if \(busyAction \|\| actionLock\.current\) return;/);
   assert.match(page, /onClose=\{closeDecision\}/);
   assert.match(page, /onClick=\{closeDecision\} disabled=\{Boolean\(busyAction\)\}/);
-  assert.match(page, /<fieldset disabled=\{Boolean\(busyAction\)\} aria-busy=\{Boolean\(busyAction\)\}/);
+  assert.match(page, /<fieldset disabled=\{Boolean\(busyAction\) \|\| !canApprove\} aria-busy=\{Boolean\(busyAction\)\}/);
   assert.match(modal, /const submitSequence = useRef\(0\)/);
   assert.match(modal, /submitSequence\.current \+= 1/);
   assert.match(modal, /const sequence = \+\+submitSequence\.current/);
   assert.match(modal, /if \(sequence === submitSequence\.current\) onClose\(\)/);
   assert.match(modal, /if \(sequence === submitSequence\.current\) \{[\s\S]*submitLock\.current = false;[\s\S]*setSaving\(false\)/);
+});
+
+test('regulatory actions consume exact effective permissions', () => {
+  const page = read('../frontend/src/pages/RegulatoryChangeManagement.tsx');
+  const modal = read('../frontend/src/components/RegulatoryEntryModal.tsx');
+  assert.match(page, /const canCreate = hasPermission\('Regulatory', 'create'\)/);
+  assert.match(page, /const canEdit = hasPermission\('Regulatory', 'edit'\)/);
+  assert.match(page, /const canApprove = hasPermission\('Regulatory', 'approve'\)/);
+  assert.match(page, /const canExport = hasPermission\('Regulatory', 'export'\)/);
+  assert.match(page, /if \(!canCreate\) throw new Error\('Regulatory\.create permission is required\.'/);
+  assert.match(page, /if \(!canApprove \|\| actionLock\.current \|\| !decisionTarget/);
+  assert.match(page, /if \(!canExport\) return;/);
+  assert.match(modal, /disabled=\{saving \|\| !canSave \|\| !allowed\}/);
+  assert.match(modal, /active=\{isOpen && kind === 'obligation' && allowed\}/);
 });
 
 test('regulatory reporting is permission gated, downloadable and responsive', () => {

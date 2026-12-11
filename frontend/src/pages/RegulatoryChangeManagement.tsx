@@ -17,6 +17,7 @@ import {
 import { createRegulatoryChange, createRegulatoryObligation, createRegulatoryRequirement, createRegulatoryTask, decideRegulatoryChange, fetchRegulatoryReportSummary, fetchRegulatoryWorkspaceState, runRegulatoryImpactAssessment, submitRegulatoryChange, updateRegulatoryTaskStatus } from '../lib/api';
 import type { RegulatoryEntryKind } from '../components/RegulatoryEntryModal';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { theme } from '../theme';
 import type {
   ChangeSeverity,
@@ -105,6 +106,11 @@ function MiniBarList({
 export function RegulatoryChangeManagement() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Regulatory', 'create');
+  const canEdit = hasPermission('Regulatory', 'edit');
+  const canApprove = hasPermission('Regulatory', 'approve');
+  const canExport = hasPermission('Regulatory', 'export');
   const taskFilter = searchParams.get('task');
   const requestedType = searchParams.get('recordType') || '';
   const requestedId = searchParams.get('record') || '';
@@ -233,6 +239,7 @@ export function RegulatoryChangeManagement() {
   }, [requestedKey, searchParams, setSearchParams]);
 
   const openEntry = (kind: RegulatoryEntryKind) => {
+    if (!canCreate) return;
     clearRequestedRecord();
     setEntryKind(kind);
   };
@@ -278,6 +285,7 @@ export function RegulatoryChangeManagement() {
   }, [state]);
 
   const runImpact = async (change: RegulatoryChangeLogEntry) => {
+    if (!canEdit) return;
     const action = beginAction();
     if (!action) return;
     try {
@@ -290,6 +298,7 @@ export function RegulatoryChangeManagement() {
   };
 
   const saveEntry = async (payload: Record<string, unknown>) => {
+    if (!canCreate) throw new Error('Regulatory.create permission is required.');
     const action = beginAction();
     if (!action) throw new Error('Another regulatory action is already in progress.');
     const reviewedEntryKind = entryKind;
@@ -303,6 +312,7 @@ export function RegulatoryChangeManagement() {
   };
 
   const transitionChange = async (change: RegulatoryChangeLogEntry) => {
+    if (!canEdit) return;
     const action = beginAction();
     if (!action) return;
     setBusyAction(change.id);
@@ -313,7 +323,7 @@ export function RegulatoryChangeManagement() {
   };
 
   const openDecision = (change: RegulatoryChangeLogEntry, decision: 'approved' | 'rejected') => {
-    if (actionLock.current) return;
+    if (!canApprove || actionLock.current) return;
     setDecisionTarget({ change, decision });
     setDecisionNotes('');
     setDecisionError(null);
@@ -327,7 +337,7 @@ export function RegulatoryChangeManagement() {
   };
 
   const confirmDecision = async () => {
-    if (actionLock.current || !decisionTarget || decisionNotes.trim().length < 3) return;
+    if (!canApprove || actionLock.current || !decisionTarget || decisionNotes.trim().length < 3) return;
     const action = beginAction();
     if (!action) return;
     const reviewedDecision = decisionTarget;
@@ -350,6 +360,7 @@ export function RegulatoryChangeManagement() {
   };
 
   const transitionTask = async (taskId: string, status: 'in_progress' | 'completed') => {
+    if (!canEdit) return;
     const action = beginAction();
     if (!action) return;
     setBusyAction(taskId);
@@ -358,6 +369,7 @@ export function RegulatoryChangeManagement() {
   };
 
   const downloadReportingSummary = async () => {
+    if (!canExport) return;
     const action = beginAction();
     if (!action) return;
     setBusyAction('report-summary');
@@ -411,8 +423,8 @@ export function RegulatoryChangeManagement() {
         action={
           <>
             <Button variant="outline" onClick={loadState}>Refresh</Button>
-            <Button variant="secondary" onClick={() => openEntry('obligation')}>Add Obligation</Button>
-            <Button variant="primary" onClick={() => openEntry('change')}>Log Change</Button>
+            <Button variant="secondary" onClick={() => openEntry('obligation')} disabled={!canCreate} title={!canCreate ? 'Requires Regulatory.create permission.' : undefined}>Add Obligation</Button>
+            <Button variant="primary" onClick={() => openEntry('change')} disabled={!canCreate} title={!canCreate ? 'Requires Regulatory.create permission.' : undefined}>Log Change</Button>
           </>
         }
       />
@@ -428,9 +440,9 @@ export function RegulatoryChangeManagement() {
       <PageToolbar
         actions={
           <>
-            <Button variant="secondary" onClick={() => openEntry('requirement')}>Add Regulation</Button>
-            <Button variant="secondary" onClick={() => openEntry('task')} disabled={!state.changes.length}>Add Action</Button>
-            <Button variant="primary" onClick={() => topChanges[0] && runImpact(topChanges[0])} disabled={!topChanges[0] || busyAction === topChanges[0]?.id}>
+            <Button variant="secondary" onClick={() => openEntry('requirement')} disabled={!canCreate} title={!canCreate ? 'Requires Regulatory.create permission.' : undefined}>Add Regulation</Button>
+            <Button variant="secondary" onClick={() => openEntry('task')} disabled={!state.changes.length || !canCreate} title={!canCreate ? 'Requires Regulatory.create permission.' : undefined}>Add Action</Button>
+            <Button variant="primary" onClick={() => topChanges[0] && runImpact(topChanges[0])} disabled={!topChanges[0] || busyAction === topChanges[0]?.id || !canEdit} title={!canEdit ? 'Requires Regulatory.edit permission.' : undefined}>
               {busyAction === topChanges[0]?.id ? 'Modelling...' : 'Generate Impact Index'}
             </Button>
           </>
@@ -679,11 +691,11 @@ export function RegulatoryChangeManagement() {
                     <span>Actions: {change.requiredActions.length}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <Button variant="primary" onClick={() => runImpact(change)} disabled={busyAction === change.id}>
+                    <Button variant="primary" onClick={() => runImpact(change)} disabled={busyAction === change.id || !canEdit} title={!canEdit ? 'Requires Regulatory.edit permission.' : undefined}>
                       {busyAction === change.id ? 'Modelling...' : 'Generate Impact Index'}
                     </Button>
-                    {change.approvalStatus === 'pending' && <Button variant="secondary" onClick={() => transitionChange(change)}>Submit</Button>}
-                    {change.approvalStatus === 'in_review' && <><Button variant="primary" onClick={() => openDecision(change, 'approved')}>Approve</Button><Button variant="secondary" onClick={() => openDecision(change, 'rejected')}>Reject</Button></>}
+                    {change.approvalStatus === 'pending' && <Button variant="secondary" onClick={() => transitionChange(change)} disabled={!canEdit} title={!canEdit ? 'Requires Regulatory.edit permission.' : undefined}>Submit</Button>}
+                    {change.approvalStatus === 'in_review' && <><Button variant="primary" onClick={() => openDecision(change, 'approved')} disabled={!canApprove} title={!canApprove ? 'Requires Regulatory.approve permission.' : undefined}>Approve</Button><Button variant="secondary" onClick={() => openDecision(change, 'rejected')} disabled={!canApprove} title={!canApprove ? 'Requires Regulatory.approve permission.' : undefined}>Reject</Button></>}
                   </div>
                 </div>
               </Card>
@@ -735,8 +747,8 @@ export function RegulatoryChangeManagement() {
                   {task.workflowStage} · {task.owner} · Due {formatDate(task.dueDate)}
                 </div>
                 <div style={{ marginTop: theme.spacing[2], display: 'flex', gap: theme.spacing[2] }}>
-                  {task.status === 'open' && <Button size="sm" variant="secondary" onClick={() => void transitionTask(task.id, 'in_progress')} disabled={Boolean(busyAction)}>Start</Button>}
-                  {(task.status === 'in_progress' || task.status === 'overdue') && <Button size="sm" variant="primary" onClick={() => void transitionTask(task.id, 'completed')} disabled={Boolean(busyAction)}>Complete</Button>}
+                  {task.status === 'open' && <Button size="sm" variant="secondary" onClick={() => void transitionTask(task.id, 'in_progress')} disabled={Boolean(busyAction) || !canEdit} title={!canEdit ? 'Requires Regulatory.edit permission.' : undefined}>Start</Button>}
+                  {(task.status === 'in_progress' || task.status === 'overdue') && <Button size="sm" variant="primary" onClick={() => void transitionTask(task.id, 'completed')} disabled={Boolean(busyAction) || !canEdit} title={!canEdit ? 'Requires Regulatory.edit permission.' : undefined}>Complete</Button>}
                 </div>
               </Card>
             ))}
@@ -760,7 +772,7 @@ export function RegulatoryChangeManagement() {
               <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Reporting Center</div>
               <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[2] }}>
                 <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>Download the current workspace summary covering changes, obligations, compliance impact, executive posture and readiness. This internal JSON snapshot does not imply approval or distribution.</div>
-                <Button variant="outline" disabled={Boolean(busyAction)} onClick={() => void downloadReportingSummary()}>{busyAction === 'report-summary' ? 'Preparing snapshot...' : 'Download reporting summary'}</Button>
+                <Button variant="outline" disabled={Boolean(busyAction) || !canExport} title={!canExport ? 'Requires Regulatory.export permission.' : undefined} onClick={() => void downloadReportingSummary()}>{busyAction === 'report-summary' ? 'Preparing snapshot...' : 'Download reporting summary'}</Button>
               </div>
             </Card>
             <Card style={{ padding: theme.spacing[4], minWidth: 0 }}>
@@ -862,16 +874,16 @@ export function RegulatoryChangeManagement() {
           ))}
         </div>
       </PageSectionCard>
-      <RegulatoryEntryModal key={`${currentWorkspace.id}-${entryKind || 'closed'}`} kind={entryKind} isOpen={entryKind !== null} requirements={state.requirements} changes={state.changes} onClose={() => setEntryKind(null)} onSubmit={saveEntry} />
+      <RegulatoryEntryModal key={`${currentWorkspace.id}-${entryKind || 'closed'}`} kind={entryKind} isOpen={entryKind !== null} requirements={state.requirements} changes={state.changes} allowed={canCreate} onClose={() => setEntryKind(null)} onSubmit={saveEntry} />
       <Modal
         accessibleDialog
         isOpen={Boolean(decisionTarget)}
         onClose={closeDecision}
         title={decisionTarget ? `${decisionTarget.decision === 'approved' ? 'Approve' : 'Reject'} regulatory change` : 'Review regulatory change'}
         width="620px"
-        footer={<><Button variant="secondary" onClick={closeDecision} disabled={Boolean(busyAction)}>Cancel</Button><Button variant={decisionTarget?.decision === 'rejected' ? 'danger' : 'primary'} onClick={() => void confirmDecision()} disabled={Boolean(busyAction) || decisionNotes.trim().length < 3}>{busyAction ? 'Saving...' : 'Record decision'}</Button></>}
+        footer={<><Button variant="secondary" onClick={closeDecision} disabled={Boolean(busyAction)}>Cancel</Button><Button variant={decisionTarget?.decision === 'rejected' ? 'danger' : 'primary'} onClick={() => void confirmDecision()} disabled={Boolean(busyAction) || decisionNotes.trim().length < 3 || !canApprove} title={!canApprove ? 'Requires Regulatory.approve permission.' : undefined}>{busyAction ? 'Saving...' : 'Record decision'}</Button></>}
       >
-        <fieldset disabled={Boolean(busyAction)} aria-busy={Boolean(busyAction)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+        <fieldset disabled={Boolean(busyAction) || !canApprove} aria-busy={Boolean(busyAction)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
           <p style={{ margin: 0, color: theme.colors.text.secondary }}>Record the reviewer rationale. The existing independent-review rule remains enforced by the server.</p>
           <label htmlFor="regulatory-decision-notes" style={{ display: 'grid', gap: theme.spacing[1], fontSize: theme.typography.sizes.sm }}>
             Review notes
