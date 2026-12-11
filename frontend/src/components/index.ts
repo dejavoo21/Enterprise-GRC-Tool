@@ -29,6 +29,7 @@ export { ControlDetailPanel } from './ControlDetailPanel';
 export { ControlEffectivenessPanel } from './ControlEffectivenessPanel';
 export { ControlGovernanceSummary } from './ControlGovernanceSummary';
 export { EvidenceModal } from './EvidenceModal';
+export { EvidenceMetadataSelector } from './EvidenceMetadataSelector';
 export { PrivacyDpiaModal } from './PrivacyDpiaModal';
 export { PrivacyRegisterModal, type PrivacyRegisterKind } from './PrivacyRegisterModal';
 export { PrivacyClassificationModal } from './PrivacyClassificationModal';

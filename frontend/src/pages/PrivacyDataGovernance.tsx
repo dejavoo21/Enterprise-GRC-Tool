@@ -8,6 +8,7 @@ import {
   ControlGovernanceSummary,
   DataTableShell,
   EmptyStatePanel,
+  EvidenceMetadataSelector,
   Modal,
   PageHeader,
   PageSectionCard,
@@ -350,7 +351,7 @@ export function PrivacyDataGovernance() {
   const [complianceAssessment, setComplianceAssessment] = useState<PrivacyComplianceProgramRecord | 'new' | null>(null);
   const [complianceDraft, setComplianceDraft] = useState({ frameworkCode: '', score: 0, targetScore: 80, gapCount: 0, evidenceCoveragePercent: 0, riskExposureScore: 0, controlCoveragePercent: 0, readinessPercent: 0 });
   const [complianceRationale, setComplianceRationale] = useState('');
-  const [complianceEvidence, setComplianceEvidence] = useState('');
+  const [complianceEvidence, setComplianceEvidence] = useState<string[]>([]);
   const [complianceAcknowledged, setComplianceAcknowledged] = useState(false);
   const [historyCompliance, setHistoryCompliance] = useState<PrivacyComplianceProgramRecord | null>(null);
   const [complianceHistory, setComplianceHistory] = useState<PrivacyComplianceAssessmentEvent[]>([]);
@@ -460,7 +461,7 @@ export function PrivacyDataGovernance() {
     consentHistoryRequestSequence.current++;
     complianceHistoryRequestSequence.current++;
     setRopaTransition(null); setRopaRationale(''); setRopaEvidence(''); setRopaAcknowledged(false); setHistoryRopa(null); setRopaHistory([]); setRopaHistoryLoading(false); setRopaHistoryError(null);
-    setComplianceAssessment(null); setComplianceRationale(''); setComplianceEvidence(''); setComplianceAcknowledged(false); setHistoryCompliance(null); setComplianceHistory([]); setComplianceHistoryLoading(false); setComplianceHistoryError(null);
+    setComplianceAssessment(null); setComplianceRationale(''); setComplianceEvidence([]); setComplianceAcknowledged(false); setHistoryCompliance(null); setComplianceHistory([]); setComplianceHistoryLoading(false); setComplianceHistoryError(null);
     setDpiaHistory({});
     void loadState();
     return () => { sequenceRef.current++; };
@@ -1151,13 +1152,13 @@ export function PrivacyDataGovernance() {
       riskExposureScore: record.riskExposureScore, controlCoveragePercent: record.controlCoveragePercent,
       readinessPercent: record.readinessPercent,
     } : { frameworkCode: state?.frameworks.find((item) => item.status === 'active')?.code || '', score: 0, targetScore: 80, gapCount: 0, evidenceCoveragePercent: 0, riskExposureScore: 0, controlCoveragePercent: 0, readinessPercent: 0 });
-    setComplianceRationale(''); setComplianceEvidence(''); setComplianceAcknowledged(false); setError(null);
+    setComplianceRationale(''); setComplianceEvidence([]); setComplianceAcknowledged(false); setError(null);
   };
   const closeComplianceAssessment = () => { if (!working) setComplianceAssessment(null); };
   const confirmComplianceAssessment = async () => {
     await handleAction('compliance-assessment', () => recordPrivacyComplianceAssessment({
       ...complianceDraft,
-      evidence: complianceEvidence.split(',').map((item) => item.trim()).filter(Boolean),
+      evidence: [...complianceEvidence],
       rationale: complianceRationale.trim(),
     }), () => setComplianceAssessment(null));
   };
@@ -1846,14 +1847,14 @@ export function PrivacyDataGovernance() {
           {ropaHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}
         </div>
       </Modal>
-      <Modal accessibleDialog isOpen={Boolean(complianceAssessment)} onClose={closeComplianceAssessment} title={complianceAssessment === 'new' ? 'Record privacy compliance assessment' : 'Reassess privacy compliance'} width="780px" footer={<><Button variant="secondary" onClick={closeComplianceAssessment} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmComplianceAssessment()} disabled={Boolean(working) || !complianceAcknowledged || complianceRationale.trim().length < 10 || !complianceEvidence.trim() || !complianceDraft.frameworkCode.trim()}>{working ? 'Saving...' : 'Record assessment'}</Button></>}>
+      <Modal accessibleDialog isOpen={Boolean(complianceAssessment)} onClose={closeComplianceAssessment} title={complianceAssessment === 'new' ? 'Record privacy compliance assessment' : 'Reassess privacy compliance'} width="780px" footer={<><Button variant="secondary" onClick={closeComplianceAssessment} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmComplianceAssessment()} disabled={Boolean(working) || !complianceAcknowledged || complianceRationale.trim().length < 10 || complianceEvidence.length === 0 || !complianceDraft.frameworkCode.trim()}>{working ? 'Saving...' : 'Record assessment'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
           <p style={{ margin: 0, color: theme.colors.text.secondary }}>Record reviewed assessment facts and evidence references. LAFLO derives the status from the supplied score, target and gaps; this does not independently certify legal or framework compliance.</p>
           {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
           <label style={{ display: 'grid', gap: theme.spacing[1] }}>Privacy framework<select value={complianceDraft.frameworkCode} onChange={(event) => setComplianceDraft((current) => ({ ...current, frameworkCode: event.target.value }))} disabled={complianceAssessment !== 'new'} required><option value="">Select an active framework</option>{state?.frameworks.filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.code}>{item.name} ({item.code})</option>)}</select><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Only active frameworks registered in this workspace can be assessed.</span></label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: theme.spacing[2] }}>{(['score','targetScore','gapCount','evidenceCoveragePercent','riskExposureScore','controlCoveragePercent','readinessPercent'] as const).map((field) => <label key={field} style={{ display: 'grid', gap: theme.spacing[1] }}>{field.replace(/([A-Z])/g, ' $1').replace(/^./, (value) => value.toUpperCase())}<input type="number" min="0" max={field === 'gapCount' ? 100000 : 100} step={field === 'gapCount' ? 1 : 0.01} value={complianceDraft[field]} onChange={(event) => setComplianceDraft((current) => ({ ...current, [field]: Number(event.target.value) }))} required /></label>)}</div>
           <label style={{ display: 'grid', gap: theme.spacing[1] }}>Assessment rationale<textarea rows={4} minLength={10} maxLength={2000} value={complianceRationale} onChange={(event) => setComplianceRationale(event.target.value)} required /></label>
-          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={complianceEvidence} onChange={(event) => setComplianceEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; no attachment is uploaded or independently verified.</span></label>
+          <EvidenceMetadataSelector value={complianceEvidence} onChange={setComplianceEvidence} disabled={Boolean(working)} required />
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={complianceAcknowledged} onChange={(event) => setComplianceAcknowledged(event.target.checked)} /> <span>I confirm these metrics and evidence references reflect a human review.</span></label>
         </fieldset>
       </Modal>

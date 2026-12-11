@@ -1401,6 +1401,11 @@ export async function recordPrivacyComplianceAssessment(workspaceId: string, act
     );
     if (!frameworkResult.rowCount) throw new PrivacyComplianceValidationError('An active Privacy framework is required in this workspace.');
     const frameworkName = String(frameworkResult.rows[0].name);
+    const evidenceResult = await client.query(
+      `SELECT id FROM evidence WHERE workspace_id=$1 AND id::text=ANY($2::text[]) FOR SHARE`,
+      [workspaceId, reviewed.evidence],
+    );
+    if (evidenceResult.rowCount !== reviewed.evidence.length) throw new PrivacyComplianceValidationError('Assessment evidence must be available in this workspace.');
     const currentResult = await client.query('SELECT * FROM privacy_compliance_programs WHERE workspace_id=$1 AND framework_code=$2 FOR UPDATE', [workspaceId, reviewed.frameworkCode]);
     const current = currentResult.rowCount ? mapCompliance(currentResult.rows[0] as Row) : null;
     const id = current?.id || generateId('pcmp');

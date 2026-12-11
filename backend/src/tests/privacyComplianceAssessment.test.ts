@@ -33,6 +33,8 @@ test('privacy compliance persistence is workspace locked, permission governed an
   assert.match(block, /normalizePrivacyComplianceAssessment\(input\)/);
   assert.match(block, /privacy_frameworks[\s\S]*workspace_id=\$1 AND code=\$2 AND status='active'[\s\S]*FOR SHARE/);
   assert.match(block, /frameworkName = String\(frameworkResult\.rows\[0\]\.name\)/);
+  assert.match(block, /SELECT id FROM evidence WHERE workspace_id=\$1 AND id::text=ANY\(\$2::text\[\]\) FOR SHARE/);
+  assert.match(block, /Assessment evidence must be available in this workspace/);
   assert.match(block, /workspace_id=\$1 AND framework_code=\$2 FOR UPDATE/);
   assert.match(block, /INSERT INTO privacy_compliance_assessment_events/);
   assert.match(block, /client\.query\('BEGIN'\)/);
@@ -64,4 +66,5 @@ test('privacy compliance activity opens the exact current-workspace assessment',
   assert.match(page, /activityStyle\('privacy_compliance_program', item\.id\)/);
   assert.match(page, /Only active frameworks registered in this workspace can be assessed/);
   assert.match(page, /state\?\.frameworks\.filter\(\(item\) => item\.status === 'active'\)/);
+  assert.match(page, /EvidenceMetadataSelector value=\{complianceEvidence\}/);
 });
