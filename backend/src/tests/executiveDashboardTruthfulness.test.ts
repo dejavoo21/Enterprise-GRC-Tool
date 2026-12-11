@@ -177,7 +177,7 @@ test('cross-domain cards do not claim canonical relationships from workload coun
   assert.match(dashboard, /\{crossDomainLinks\.length\} signals/);
   assert.match(dashboard, /label: 'Audit assurance workload'[^\n]*effectiveAuditSummary\.length === 0 \? 'default'/);
   assert.match(dashboard, /label: 'Reporting attestation workload'[^\n]*!reportingCenterState \? 'default'/);
-  assert.match(dashboard, /label: 'Supplier risk posture'[^\n]*count: executiveData\.vendors\.length/);
+  assert.match(dashboard, /label: 'Supplier risk posture'[^\n]*count: suppliersUnavailable \? 'Not assessed' : executiveData\.vendors\.length/);
   assert.match(dashboard, /label: 'AI governance posture'[^\n]*effectiveAi\.score === null \? 'default'/);
   assert.match(dashboard, /label: 'Privacy governance posture'[^\n]*!privacyState \? 'default'/);
   assert.match(dashboard, /item\.status === 'success' \? 'success' : 'default'/);
@@ -472,4 +472,25 @@ test('executive KPIs and trends distinguish unavailable module data from empty h
   assert.match(dashboard, /label: 'Compliance Score'[\s\S]*?path: 'compliance-workspace',\s*delta: 'No trend'/);
   assert.match(dashboard, /aiGovernanceUnavailable \? 'AI Governance data unavailable for trend analysis' : 'No AI governance trend available yet'/);
   assert.match(dashboard, /trainingUnavailable \? 'Training data unavailable for trend analysis' : 'No training trend available yet'/);
+});
+
+test('executive cross-domain badges do not show zero for unavailable sources', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /count: number \| 'Not assessed'/);
+  assert.match(dashboard, /const privacyGovernanceUnavailable = unavailableDataSources\.includes\('Privacy Governance'\)/);
+  for (const guard of [
+    'risksUnavailable \\|\\| controlsUnavailable',
+    'controlsUnavailable \\|\\| evidenceUnavailable',
+    'auditReadinessUnavailable',
+    'controlsUnavailable',
+    'reportingCenterUnavailable \\|\\| !reportingCenterState',
+    'suppliersUnavailable',
+    'aiGovernanceUnavailable \\|\\| effectiveAi\\.score === null',
+    'privacyGovernanceUnavailable \\|\\| !privacyState',
+  ]) {
+    assert.match(dashboard, new RegExp(`count: ${guard} \\? 'Not assessed' :`));
+  }
+  assert.doesNotMatch(dashboard, /count: reportingCenterState\?\.generatedReports\.length \|\| 0/);
+  assert.doesNotMatch(dashboard, /count: privacyState\?\.summary\.openPrivacyRisks \|\| 0/);
 });
