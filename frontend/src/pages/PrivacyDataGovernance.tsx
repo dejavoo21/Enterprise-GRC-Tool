@@ -31,6 +31,8 @@ import {
   decideRetentionEntry,
   fetchRetentionDecisionHistory,
   createTransferEntry,
+  decidePrivacyTransferEntry,
+  fetchPrivacyTransferHistory,
   createConsentEntry,
   withdrawConsentEntry,
   createThirdPartyPrivacyEntry,
@@ -66,6 +68,7 @@ import type {
   RetentionRecord,
   PrivacyRetentionDecisionEvent,
   DataTransferRecord,
+  PrivacyTransferDecisionEvent,
   ConsentRecord,
   ThirdPartyPrivacyRecord,
   ThirdPartyPrivacyAssessmentEvent,
@@ -174,6 +177,7 @@ export function PrivacyDataGovernance() {
   const retentionHistoryRequestSequence = useRef(0);
   const auditHistoryRequestSequence = useRef(0);
   const privacyRiskHistoryRequestSequence = useRef(0);
+  const transferHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -249,6 +253,14 @@ export function PrivacyDataGovernance() {
   const [privacyRiskHistory, setPrivacyRiskHistory] = useState<PrivacyRiskLifecycleEvent[]>([]);
   const [privacyRiskHistoryLoading, setPrivacyRiskHistoryLoading] = useState(false);
   const [privacyRiskHistoryError, setPrivacyRiskHistoryError] = useState<string | null>(null);
+  const [transferDecision, setTransferDecision] = useState<{ record: DataTransferRecord; action: 'approve' | 'reject' } | null>(null);
+  const [transferRationale, setTransferRationale] = useState('');
+  const [transferEvidence, setTransferEvidence] = useState('');
+  const [transferAcknowledged, setTransferAcknowledged] = useState(false);
+  const [historyTransfer, setHistoryTransfer] = useState<DataTransferRecord | null>(null);
+  const [transferHistory, setTransferHistory] = useState<PrivacyTransferDecisionEvent[]>([]);
+  const [transferHistoryLoading, setTransferHistoryLoading] = useState(false);
+  const [transferHistoryError, setTransferHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -339,6 +351,7 @@ export function PrivacyDataGovernance() {
     setRetentionHistoryError(null);
     setAuditTransition(null); setAuditRationale(''); setAuditEvidence(''); setAuditAcknowledged(false); setHistoryAudit(null); setAuditHistory([]); setAuditHistoryLoading(false); setAuditHistoryError(null);
     setPrivacyRiskTransition(null); setPrivacyRiskRationale(''); setPrivacyRiskEvidence(''); setPrivacyRiskAcknowledged(false); setHistoryPrivacyRisk(null); setPrivacyRiskHistory([]); setPrivacyRiskHistoryLoading(false); setPrivacyRiskHistoryError(null);
+    setTransferDecision(null); setTransferRationale(''); setTransferEvidence(''); setTransferAcknowledged(false); setHistoryTransfer(null); setTransferHistory([]); setTransferHistoryLoading(false); setTransferHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -637,6 +650,24 @@ export function PrivacyDataGovernance() {
     await createTransferEntry(draft);
     await loadState();
   };
+
+  const openTransferDecision = (record: DataTransferRecord, action: 'approve' | 'reject') => {
+    if (working || actionLock.current) return;
+    setError(null); setTransferDecision({ record, action }); setTransferRationale(''); setTransferEvidence(''); setTransferAcknowledged(false);
+  };
+  const closeTransferDecision = () => { if (!working && !actionLock.current) { setTransferDecision(null); setTransferRationale(''); setTransferEvidence(''); setTransferAcknowledged(false); } };
+  const confirmTransferDecision = async () => {
+    if (!transferDecision) return;
+    await handleAction(`transfer-${transferDecision.record.id}-${transferDecision.action}`, () => decidePrivacyTransferEntry(transferDecision.record.id, transferDecision.action, { rationale: transferRationale.trim(), evidence: transferEvidence.split(',').map((item) => item.trim()).filter(Boolean) }), () => { setTransferDecision(null); setTransferRationale(''); setTransferEvidence(''); setTransferAcknowledged(false); });
+  };
+  const openTransferHistory = async (record: DataTransferRecord) => {
+    const sequence = ++transferHistoryRequestSequence.current; const workspaceId = currentWorkspace.id;
+    setHistoryTransfer(record); setTransferHistory([]); setTransferHistoryError(null); setTransferHistoryLoading(true);
+    try { const history = await fetchPrivacyTransferHistory(record.id); if (sequence === transferHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setTransferHistory(history); }
+    catch (requestError) { if (sequence === transferHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setTransferHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load transfer review history.'); }
+    finally { if (sequence === transferHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setTransferHistoryLoading(false); }
+  };
+  const closeTransferHistory = () => { transferHistoryRequestSequence.current++; setHistoryTransfer(null); setTransferHistory([]); setTransferHistoryLoading(false); setTransferHistoryError(null); };
 
   const addConsent = async (draft: Partial<ConsentRecord>) => {
     await createConsentEntry(draft);
@@ -1252,7 +1283,9 @@ export function PrivacyDataGovernance() {
               ))}
               {displayedTransfers.map((item) => (
                 <div id={`privacy-activity-privacy_transfer-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_transfer', item.id) }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}><div><strong>{item.transferName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.jurisdiction} · {item.transferMechanism}</div></div><Badge variant={severityVariant(item.transferRiskRating)} size="sm">{item.transferRiskRating}</Badge></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}><div><strong>{item.transferName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.jurisdiction} · {item.transferMechanism}</div></div><div style={{ display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}><Badge variant={severityVariant(item.transferRiskRating)} size="sm">{item.transferRiskRating}</Badge><Badge variant={statusVariant(item.reviewStatus)} size="sm">{item.reviewStatus.replace('_', ' ')}</Badge></div></div>
+                  <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>Safeguards recorded: SCC {item.sccInPlace ? 'yes' : 'no'} · BCR {item.bcrInPlace ? 'yes' : 'no'}. Recorded safeguards and review decisions do not independently establish legal adequacy.</div>
+                  <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openTransferHistory(item)} disabled={Boolean(working)}>View History</Button>{item.reviewStatus === 'pending_review' ? <><Button variant="outline" onClick={() => openTransferDecision(item, 'reject')} disabled={Boolean(working)}>Reject</Button><Button variant="outline" onClick={() => openTransferDecision(item, 'approve')} disabled={Boolean(working)}>Approve</Button></> : null}</div>
                 </Card></div>
               ))}
               {displayedThirdParties.map((item) => (
@@ -1488,6 +1521,10 @@ export function PrivacyDataGovernance() {
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record the reviewed audit decision for <strong>{auditTransition?.record.auditName}</strong>. Completion records outcome counts and evidence references; it does not constitute an independent assurance opinion.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: theme.spacing[3] }}><label style={{ display: 'grid', gap: theme.spacing[1] }}>Findings count<input type="number" min="0" max="100000" step="1" value={auditFindingsCount} onChange={(event) => setAuditFindingsCount(Number(event.target.value))} /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Recommendations count<input type="number" min="0" max="100000" step="1" value={auditRecommendationsCount} onChange={(event) => setAuditRecommendationsCount(Number(event.target.value))} /></label></div><label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={2000} value={auditRationale} onChange={(event) => setAuditRationale(event.target.value)} required /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={auditEvidence} onChange={(event) => setAuditEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only. Evidence is required to complete the audit.</span></label><label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={auditAcknowledged} onChange={(event) => setAuditAcknowledged(event.target.checked)} /> <span>I confirm the lifecycle and outcome counts reflect the reviewed audit record.</span></label></fieldset>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(historyAudit)} onClose={closeAuditHistory} title="Privacy audit history" width="720px" footer={<Button variant="secondary" onClick={closeAuditHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed lifecycle events for <strong>{historyAudit?.auditName}</strong>.</p>{auditHistoryLoading ? <div role="status">Loading audit history...</div> : null}{auditHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{auditHistoryError}</div> : null}{!auditHistoryLoading && !auditHistoryError && auditHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No lifecycle events are recorded. This may be a legacy audit created before governed history was enabled.</div> : null}{auditHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Findings: {event.priorFindingsCount} to {event.findingsCount} · Recommendations: {event.priorRecommendationsCount} to {event.recommendationsCount}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div></Modal>
+      <Modal accessibleDialog isOpen={Boolean(transferDecision)} onClose={closeTransferDecision} title={`${transferDecision?.action === 'approve' ? 'Approve' : 'Reject'} privacy transfer`} width="680px" footer={<><Button variant="secondary" onClick={closeTransferDecision} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmTransferDecision()} disabled={Boolean(working) || !transferAcknowledged || transferRationale.trim().length < 10 || !transferEvidence.trim()}>{working ? 'Saving...' : 'Record Review Decision'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record an authorised governance decision for <strong>{transferDecision?.record.transferName}</strong>. This decision does not itself establish legal adequacy or execute the transfer.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={2000} value={transferRationale} onChange={(event) => setTransferRationale(event.target.value)} required /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={transferEvidence} onChange={(event) => setTransferEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; no attachment or legal opinion is independently verified.</span></label><label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={transferAcknowledged} onChange={(event) => setTransferAcknowledged(event.target.checked)} /> <span>I confirm this review decision reflects the recorded transfer facts and referenced evidence.</span></label></fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyTransfer)} onClose={closeTransferHistory} title="Privacy transfer review history" width="720px" footer={<Button variant="secondary" onClick={closeTransferHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed decisions for <strong>{historyTransfer?.transferName}</strong>.</p>{transferHistoryLoading ? <div role="status">Loading transfer review history...</div> : null}{transferHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{transferHistoryError}</div> : null}{!transferHistoryLoading && !transferHistoryError && transferHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No review decisions are recorded. This may be a legacy transfer created before governed history was enabled.</div> : null}{transferHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div></Modal>
       <PrivacyRegisterModal key={`${currentWorkspace.id}-${registerEntry || 'closed'}`} kind={registerEntry} onClose={() => setRegisterEntry(null)} onInventory={addInventory} onRopa={addRopa} onDsar={addDsar} onBreach={addBreach} onRetention={addRetention} onTransfer={addTransfer} onConsent={addConsent} onProcessor={addProcessor} onGovernance={addGovernance} onLineage={addLineage} onQuality={addQuality} onAudit={addAudit} onRisk={addRisk} onDiscovery={addDiscovery} />
     </div>
   );

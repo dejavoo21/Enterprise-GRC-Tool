@@ -14,6 +14,7 @@ import { normalizeRopaIntake } from '../services/privacyRopaRules.js';
 import { normalizeRetentionDecision, normalizeRetentionIntake, PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
 import { normalizeThirdPartyPrivacyAssessment, normalizeThirdPartyPrivacyIntake, PrivacyThirdPartyValidationError, type ThirdPartyPrivacyAssessmentAction } from '../services/privacyThirdPartyRules.js';
 import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
+import { normalizePrivacyTransferDecision, PrivacyTransferDecisionValidationError, type PrivacyTransferDecisionAction } from '../services/privacyTransferDecisionRules.js';
 import type {
   ConsentRecord,
   DataDiscoveryRecord,
@@ -39,6 +40,7 @@ import type {
   PrivacyReportType,
   PrivacyRiskRecord,
   PrivacyRiskLifecycleEvent,
+  PrivacyTransferDecisionEvent,
   PrivacyState,
   PrivacyStatus,
   PrivacySummary,
@@ -288,9 +290,17 @@ function mapTransfer(row: Row): DataTransferRecord {
     sccInPlace: Boolean(row.scc_in_place),
     bcrInPlace: Boolean(row.bcr_in_place),
     transferRiskRating: row.transfer_risk_rating as DataTransferRecord['transferRiskRating'],
+    reviewStatus: (row.review_status || 'pending_review') as DataTransferRecord['reviewStatus'],
     reviewDate: toIso(row.review_date),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapTransferDecisionEvent(row: Row): PrivacyTransferDecisionEvent {
+  return {
+    id: String(row.id), workspaceId: String(row.workspace_id), transferId: String(row.transfer_id), action: row.action as PrivacyTransferDecisionEvent['action'],
+    fromStatus: row.from_status as PrivacyTransferDecisionEvent['fromStatus'], toStatus: row.to_status as PrivacyTransferDecisionEvent['toStatus'],
+    actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at),
   };
 }
 function mapThirdParty(row: Row): ThirdPartyPrivacyRecord {
@@ -941,6 +951,46 @@ export async function createTransferRecord(workspaceId: string, input: Partial<D
     [generateId('transfer'), workspaceId, reviewed.transferName, reviewed.transferType, reviewed.transferMechanism, reviewed.jurisdiction, reviewed.sccInPlace, reviewed.bcrInPlace, reviewed.transferRiskRating, reviewed.reviewDate],
   );
   return mapTransfer(result.rows[0] as Row);
+}
+export async function decidePrivacyTransfer(
+  workspaceId: string,
+  id: string,
+  action: PrivacyTransferDecisionAction,
+  actorId: string,
+  input: { rationale?: unknown; evidence?: unknown },
+) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM privacy_transfers WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Privacy transfer is unavailable in this workspace.');
+    const current = mapTransfer(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyTransferDecisionValidationError('A valid transfer decision actor is required.');
+    const reviewed = normalizePrivacyTransferDecision(current, action, input);
+    const result = await client.query(
+      'UPDATE privacy_transfers SET review_status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *',
+      [workspaceId, id, reviewed.reviewStatus],
+    );
+    await client.query(
+      `INSERT INTO privacy_transfer_decision_events
+       (id,workspace_id,transfer_id,action,from_status,to_status,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
+      [generateId('transfer_event'), workspaceId, id, action, current.reviewStatus, reviewed.reviewStatus, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapTransfer(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function listPrivacyTransferDecisionEvents(workspaceId: string, id: string): Promise<PrivacyTransferDecisionEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_transfers WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Privacy transfer is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_transfer_decision_events WHERE workspace_id=$1 AND transfer_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapTransferDecisionEvent(row as Row));
 }
 export async function createThirdPartyPrivacyRecord(workspaceId: string, input: Partial<ThirdPartyPrivacyRecord>) {
   const reviewed = normalizeThirdPartyPrivacyIntake(input);

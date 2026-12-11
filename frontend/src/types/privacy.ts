@@ -288,9 +288,23 @@ export interface DataTransferRecord {
   sccInPlace: boolean;
   bcrInPlace: boolean;
   transferRiskRating: PrivacySeverity;
+  reviewStatus: 'pending_review' | 'approved' | 'rejected';
   reviewDate: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PrivacyTransferDecisionEvent {
+  id: string;
+  workspaceId: string;
+  transferId: string;
+  action: 'approve' | 'reject';
+  fromStatus: 'pending_review';
+  toStatus: 'approved' | 'rejected';
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
 }
 
 export interface ThirdPartyPrivacyRecord {

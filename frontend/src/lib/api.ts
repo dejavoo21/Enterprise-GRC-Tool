@@ -596,6 +596,7 @@ import type {
   PrivacyReportType,
   PrivacyRiskRecord,
   PrivacyRiskLifecycleEvent,
+  PrivacyTransferDecisionEvent,
   PrivacyState,
   RetentionRecord,
   PrivacyRetentionDecisionEvent,
@@ -1552,6 +1553,18 @@ export async function createTransferEntry(payload: Partial<DataTransferRecord>):
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function decidePrivacyTransferEntry(id: string, action: 'approve' | 'reject', payload: { rationale: string; evidence: string[] }): Promise<DataTransferRecord> {
+  const result = await apiCall<{ data: DataTransferRecord; error: null }>(`${API_BASE}/privacy/transfers/${encodeURIComponent(id)}/decision`, {
+    method: 'POST', body: JSON.stringify({ action, ...payload }),
+  });
+  return result.data;
+}
+
+export async function fetchPrivacyTransferHistory(id: string): Promise<PrivacyTransferDecisionEvent[]> {
+  const result = await apiCall<{ data: PrivacyTransferDecisionEvent[]; error: null }>(`${API_BASE}/privacy/transfers/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

@@ -28,6 +28,8 @@ import {
   createThirdPartyPrivacyRecord,
   listThirdPartyPrivacyAssessmentEvents,
   createTransferRecord,
+  decidePrivacyTransfer,
+  listPrivacyTransferDecisionEvents,
   decideDpia,
   getDpiaById,
   getDpiaHistory,
@@ -53,6 +55,7 @@ import { PrivacyRopaValidationError } from '../services/privacyRopaRules.js';
 import { PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
 import { PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 import { PrivacyTransferValidationError } from '../services/privacyTransferRules.js';
+import { PrivacyTransferDecisionValidationError, type PrivacyTransferDecisionAction } from '../services/privacyTransferDecisionRules.js';
 import { getWorkspaceId } from '../workspace.js';
 import type { PrivacyReportType } from '../types/privacy.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
@@ -537,6 +540,34 @@ router.post('/transfers', requirePermission('Vendors', 'assign'), async (req, re
   } catch (error) {
     const validation = error instanceof PrivacyTransferValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_TRANSFER_CREATE_FAILED', message: validation ? error.message : 'Failed to create transfer record' } });
+  }
+});
+
+router.get('/transfers/:id/history', requirePermission('Vendors', 'view'), async (req, res) => {
+  try { res.json({ data: await listPrivacyTransferDecisionEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load transfer decision history';
+    const unavailable = message === 'Privacy transfer is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_TRANSFER_NOT_FOUND' : 'PRIVACY_TRANSFER_HISTORY_FAILED', message: unavailable ? message : 'Failed to load transfer decision history' } });
+  }
+});
+
+router.post('/transfers/:id/decision', requirePermission('Vendors', 'approve'), async (req, res) => {
+  try {
+    const allowed: PrivacyTransferDecisionAction[] = ['approve', 'reject'];
+    if (!allowed.includes(req.body?.action)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported transfer review decision.' } });
+    const record = await decidePrivacyTransfer(getWorkspaceId(req), req.params.id, req.body.action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'Privacy transfer review decision recorded', category: 'vendor', targetType: 'privacy_transfer', targetId: record.id, targetName: record.transferName,
+      newValue: record, outcome: 'success', severity: record.reviewStatus === 'rejected' ? 'high' : 'medium',
+      notes: 'Governance review recorded. This record does not itself establish legal adequacy or execute a transfer.',
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to record transfer review decision';
+    const unavailable = message === 'Privacy transfer is unavailable in this workspace.';
+    const validation = error instanceof PrivacyTransferDecisionValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_TRANSFER_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_TRANSFER_DECISION_FAILED', message: unavailable || validation ? message : 'Failed to record transfer review decision' } });
   }
 });
 
