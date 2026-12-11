@@ -117,8 +117,21 @@ test('audit entry blocks dismissal while saving and reflows narrow forms', () =>
   assert.match(modal, /if\(sequence===submitSequence\.current\)onClose\(\)/);
   assert.match(modal, /if\(sequence===submitSequence\.current\)\{submitLock\.current=false;setSaving\(false\);\}/);
   assert.match(modal, /aria-busy=\{saving\}/);
-  assert.match(modal, /<fieldset disabled=\{saving\}/);
+  assert.match(modal, /<fieldset disabled=\{saving\|\|!allowed\}/);
   assert.match(modal, /repeat\(auto-fit,minmax\(220px,1fr\)\)/);
+});
+
+test('audit mutation controls enforce effective frontend permissions', () => {
+  const page = read('../frontend/src/pages/AuditReadiness.tsx');
+  const modal = read('../frontend/src/components/AuditEntryModal.tsx');
+  assert.match(page, /hasPermission\('Audits', 'create'\)/);
+  assert.match(page, /hasPermission\('Audits', 'edit'\)/);
+  assert.match(page, /hasPermission\('Audits', 'approve'\)/);
+  assert.match(page, /if\(!canCreateAudit\)throw new Error/);
+  assert.match(page, /runVerificationAction\('edit'/);
+  assert.match(page, /runVerificationAction\('approve'/);
+  assert.match(modal, /if\(!allowed\)\{setError/);
+  assert.match(modal, /disabled=\{!allowed\|\|!canSave\|\|saving\}/);
 });
 
 test('audit entry retains rejected writes with an announced error', () => {
