@@ -54,7 +54,7 @@ test('supplier incidents cannot be hard deleted outside their governed lifecycle
   const routes = read('src/routes/tprm.ts');
   assert.doesNotMatch(repo, /export async function deleteIncident/);
   const deletion = routes.slice(routes.indexOf("router.delete('/incidents/:id'"), routes.indexOf('export default router'));
-  assert.match(deletion, /requireRole\(ROLES\.ADMIN_LIKE\)/);
+  assert.match(deletion, /requirePermission\('Vendors', 'delete'\)/);
   assert.match(deletion, /res\.status\(409\)/);
   assert.match(deletion, /INCIDENT_DELETE_PROHIBITED/);
   assert.match(deletion, /must be resolved and closed through the lifecycle workflow/);

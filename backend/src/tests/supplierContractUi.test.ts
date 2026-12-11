@@ -49,9 +49,9 @@ test('supplier register details are keyboard accessible and lock lifecycle actio
   assert.match(page, /ref=\{detailRef\}[\s\S]*role="dialog"[\s\S]*aria-modal="false"[\s\S]*aria-labelledby="supplier-detail-title"/);
   assert.match(page, /event\.key==='Escape'&&!busy/);
   assert.match(page, /requestAnimationFrame\(\(\)=>selectedTriggerRef\.current\?\.focus\(\)\)/);
-  assert.match(page, /className="supplierButton" disabled=\{busy\} onClick=\{onEdit\}/);
+  assert.match(page, /className="supplierButton" disabled=\{busy\|\|!canEdit\}[^>]+onClick=\{onEdit\}/);
   assert.match(page, /const lifecycleLock=useRef\(false\)/);
-  assert.match(page, /const requestTransition=\(next:string\)=>\{if\(!selected\|\|lifecycleLock\.current\)return/);
+  assert.match(page, /const requestTransition=\(next:string\)=>\{if\(!selected\|\|lifecycleLock\.current\|\|!canEdit\|\|\(transitionRequiresApproval\(next\)&&!canApprove\)\)return/);
   assert.match(page, /<Modal accessibleDialog isOpen onClose=\{closeTransitionReview\} title="Review lifecycle change"/);
   assert.match(page, /Current status/);
   assert.match(page, /Proposed status/);

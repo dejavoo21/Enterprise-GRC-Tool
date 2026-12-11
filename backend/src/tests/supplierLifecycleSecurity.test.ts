@@ -10,6 +10,28 @@ test('supplier creation and lifecycle decisions retain explicit permission gates
   const tprmRoute = source('routes/tprm.ts');
   assert.match(vendorsRoute, /router\.post\('\/', requirePermission\('Vendors', 'create'\)/);
   assert.match(tprmRoute, /requirePermission\('Vendors', 'approve'\)/);
+  assert.doesNotMatch(tprmRoute, /requireRole|ROLES\./);
+  assert.equal((tprmRoute.match(/requirePermission\('Vendors', 'create'\)/g) || []).length, 5);
+  assert.equal((tprmRoute.match(/requirePermission\('Vendors', 'delete'\)/g) || []).length, 5);
+  assert.ok((tprmRoute.match(/requirePermission\('Vendors', 'edit'\)/g) || []).length >= 10);
+});
+
+test('supplier workspaces expose mutations only through effective permission checks', () => {
+  const management = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/SupplierContractManagement.tsx'), 'utf8');
+  const incidents = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/SupplierIncidents.tsx'), 'utf8');
+  const questionnaires = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/SupplierQuestionnaires.tsx'), 'utf8');
+  const subprocessors = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/SupplierSubprocessors.tsx'), 'utf8');
+  for (const page of [management, incidents, questionnaires, subprocessors]) {
+    assert.match(page, /useAuth/);
+    assert.match(page, /hasPermission\('Vendors', 'edit'\)|hasPermission\('Vendors','edit'\)/);
+  }
+  for (const page of [management, incidents, questionnaires, subprocessors]) {
+    assert.match(page, /hasPermission\('Vendors', 'create'\)|hasPermission\('Vendors','create'\)/);
+  }
+  assert.match(management, /hasPermission\('Vendors','approve'\)/);
+  assert.match(questionnaires, /hasPermission\('Vendors', 'approve'\)/);
+  assert.match(questionnaires, /next === 'reviewed' && !canApprove/);
+  assert.match(questionnaires, /selected\.status\) && canEdit/);
 });
 
 test('assessment and contract histories are scoped by workspace and parent record', () => {
@@ -62,7 +84,7 @@ test('contracts cannot bypass reviewed archival through legacy deletion', () => 
   const routes = source('routes/tprm.ts');
   assert.doesNotMatch(repository, /export async function deleteContract/);
   const deletion = routes.slice(routes.indexOf("router.delete('/contracts/:id'"), routes.indexOf('// Vendor Incidents'));
-  assert.match(deletion, /requireRole\(ROLES\.ADMIN_LIKE\)/);
+  assert.match(deletion, /requirePermission\('Vendors', 'delete'\)/);
   assert.match(deletion, /res\.status\(409\)/);
   assert.match(deletion, /CONTRACT_DELETE_PROHIBITED/);
   assert.match(deletion, /archived through the reviewed lifecycle workflow/);

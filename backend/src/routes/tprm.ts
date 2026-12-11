@@ -13,7 +13,7 @@
 import { Router } from 'express';
 import type { ApiResponse } from '../types/models.js';
 import * as tprmRepo from '../repositories/tprmRepo.js';
-import { requireAuth, requireRole, ROLES, getAuthenticatedWorkspaceId } from '../middleware/authMiddleware.js';
+import { requireAuth, getAuthenticatedWorkspaceId } from '../middleware/authMiddleware.js';
 import { getActivityLog, logActivity, buildLogInputFromRequest } from '../services/activityLogService.js';
 import { requireAuthenticatedWorkspace } from '../workspace.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
@@ -104,7 +104,7 @@ router.get('/assessments/:id/history', async (req, res) => {
   res.json({ data, error: null });
 });
 
-router.post('/assessments', requireRole(ROLES.CAN_EDIT), async (req, res) => {
+router.post('/assessments', requirePermission('Vendors', 'create'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const { vendorId, assessmentType, riskTier, dueDate, assessorId, notes } = req.body;
@@ -148,7 +148,7 @@ router.post('/assessments', requireRole(ROLES.CAN_EDIT), async (req, res) => {
   }
 });
 
-router.patch('/assessments/:id', requireRole(ROLES.CAN_EDIT), async (req, res) => {
+router.patch('/assessments/:id', requirePermission('Vendors', 'edit'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const assessment = await tprmRepo.updateAssessment(workspaceId, req.params.id, req.body);
@@ -202,7 +202,7 @@ router.post('/assessments/:id/transition', requirePermission('Vendors', 'edit'),
   } catch (error) { res.status(409).json({ data:null,error:{code:'ASSESSMENT_TRANSITION_FAILED',message:error instanceof Error?error.message:'Unable to change assessment status.'} }); }
 });
 
-router.delete('/assessments/:id', requireRole(ROLES.ADMIN_LIKE), async (req, res) => {
+router.delete('/assessments/:id', requirePermission('Vendors', 'delete'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const deleted = await tprmRepo.deleteAssessment(workspaceId, req.params.id);
@@ -402,7 +402,7 @@ router.post('/questionnaires/:id/transition', requirePermission('Vendors', 'edit
   return execute();
 });
 
-router.delete('/questionnaires/:id', requireRole(ROLES.ADMIN_LIKE), async (req, res) => {
+router.delete('/questionnaires/:id', requirePermission('Vendors', 'delete'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const deleted = await tprmRepo.deleteQuestionnaire(workspaceId, req.params.id);
@@ -635,7 +635,7 @@ router.get('/subprocessors/:id/activity', async (req, res) => {
   }
 });
 
-router.post('/subprocessors', requireRole(ROLES.CAN_EDIT), async (req, res) => {
+router.post('/subprocessors', requirePermission('Vendors', 'create'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const { vendorId, name, description, serviceType, dataAccess, dataTypes, location, riskTier, contractEndDate, notes } = req.body;
@@ -683,7 +683,7 @@ router.post('/subprocessors', requireRole(ROLES.CAN_EDIT), async (req, res) => {
   }
 });
 
-router.patch('/subprocessors/:id', requireRole(ROLES.CAN_EDIT), async (req, res) => {
+router.patch('/subprocessors/:id', requirePermission('Vendors', 'edit'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const subprocessor = await tprmRepo.updateSubprocessor(workspaceId, req.params.id, req.body);
@@ -749,7 +749,7 @@ router.post('/subprocessors/:id/transition', requirePermission('Vendors', 'edit'
   }
 });
 
-router.delete('/subprocessors/:id', requireRole(ROLES.ADMIN_LIKE), async (req, res) => {
+router.delete('/subprocessors/:id', requirePermission('Vendors', 'delete'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const deleted = await tprmRepo.deleteSubprocessor(workspaceId, req.params.id);
@@ -834,7 +834,7 @@ router.get('/contracts/:id', async (req, res) => {
   }
 });
 
-router.post('/contracts', requireRole(ROLES.CAN_EDIT), async (req, res) => {
+router.post('/contracts', requirePermission('Vendors', 'create'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const {
@@ -898,7 +898,7 @@ router.post('/contracts', requireRole(ROLES.CAN_EDIT), async (req, res) => {
   }
 });
 
-router.patch('/contracts/:id', requireRole(ROLES.CAN_EDIT), async (req, res) => {
+router.patch('/contracts/:id', requirePermission('Vendors', 'edit'), async (req, res) => {
   try {
     const workspaceId = getAuthenticatedWorkspaceId(req);
     const contract = await tprmRepo.updateContract(workspaceId, req.params.id, req.body);
@@ -957,7 +957,7 @@ router.post('/contracts/:id/transition', requirePermission('Vendors', 'edit'), a
   } catch(error){res.status(409).json({data:null,error:{code:'CONTRACT_TRANSITION_FAILED',message:error instanceof Error?error.message:'Unable to change contract status.'}});}
 });
 
-router.delete('/contracts/:id', requireRole(ROLES.ADMIN_LIKE), (_req, res) => {
+router.delete('/contracts/:id', requirePermission('Vendors', 'delete'), (_req, res) => {
   res.status(409).json({
     data: null,
     error: {
@@ -1142,7 +1142,7 @@ router.post('/incidents/:id/transition', requirePermission('Vendors', 'edit'), a
   }
 });
 
-router.delete('/incidents/:id', requireRole(ROLES.ADMIN_LIKE), (_req, res) => {
+router.delete('/incidents/:id', requirePermission('Vendors', 'delete'), (_req, res) => {
   res.status(409).json({
     data: null,
     error: {
