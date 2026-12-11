@@ -282,3 +282,14 @@ test('unassessed executive KPIs use neutral rather than warning posture', () => 
   assert.match(dashboard, /tone: auditAverage === null \? 'default' as Tone : enterprisePosture\.exceptions\.auditBlockers > 0 \? 'warning'/);
   assert.doesNotMatch(dashboard, /tone: (?:enterpriseRiskScore|metrics\.complianceCoverage|auditAverage|vendorExposureScore|resilienceScore|aiGovernanceScore) === null \? 'warning'/);
 });
+
+test('governance review workload is not presented as exceptions or overdue policy evidence', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /label: 'Policy Reviews'[^\r\n]*'Not assessed'[^\r\n]*'No governance records'/);
+  assert.match(dashboard, /label: 'Pending Policy Reviews'/);
+  assert.match(dashboard, /label: 'Pending policy reviews'/);
+  assert.match(dashboard, /title: 'Governance & Policies'[^\r\n]*'Not assessed'[^\r\n]*'No governance records'/);
+  assert.doesNotMatch(dashboard, /label: 'Policy Exceptions'/);
+  assert.doesNotMatch(dashboard, /label: 'Overdue policies'/);
+});
