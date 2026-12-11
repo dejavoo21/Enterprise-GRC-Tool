@@ -106,3 +106,37 @@ test('vendor exposure remains unassessed until supplier records exist', async ()
   assert.match(dashboard, /value: executiveData\.vendors\.length === 0 \? 'Vendor posture not assessed'/);
   assert.match(metrics, /vendorExposure: 'Not assessed' \| 'Low' \| 'Medium' \| 'High'/);
 });
+
+test('compliance coverage remains unassessed without recorded inputs', async () => {
+  const moduleUrl = pathToFileURL(resolve(process.cwd(), '../frontend/src/lib/complianceCoverageMetrics.ts')).href;
+  const { calculateComplianceCoverage } = await import(moduleUrl);
+
+  assert.equal(calculateComplianceCoverage({
+    controlsCoverage: null,
+    evidenceCoverage: null,
+    auditAverage: null,
+    frameworkRiskCoverage: null,
+    evidenceFreshness: null,
+  }), null);
+  assert.equal(calculateComplianceCoverage({
+    controlsCoverage: 0,
+    evidenceCoverage: 0,
+    auditAverage: null,
+    frameworkRiskCoverage: null,
+    evidenceFreshness: null,
+  }), 0);
+  assert.equal(calculateComplianceCoverage({
+    controlsCoverage: 80,
+    evidenceCoverage: 60,
+    auditAverage: 70,
+    frameworkRiskCoverage: null,
+    evidenceFreshness: 90,
+  }), 75);
+
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+  const metrics = read('../frontend/src/services/dashboard/dashboardMetrics.ts');
+  assert.match(dashboard, /metrics\.complianceCoverage === null \? \[\] : \[\{ value: metrics\.complianceCoverage/);
+  assert.match(dashboard, /value: metrics\.complianceCoverage === null \? 'Not assessed'/);
+  assert.match(dashboard, /currentValue: metrics\.complianceCoverage === null \? null/);
+  assert.match(metrics, /complianceCoverage: number \| null/);
+});

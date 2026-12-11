@@ -13,6 +13,7 @@ import {
   type Risk as EngineRisk,
 } from '@/services/grcEngine/riskEngine';
 import type { Tone } from '@/pages/dashboard/DashboardSections';
+import { calculateComplianceCoverage } from '@/lib/complianceCoverageMetrics';
 
 export type Snapshot = {
   score: number;
@@ -20,7 +21,7 @@ export type Snapshot = {
   failedControls: number;
   expiringEvidence: number;
   highRiskVendors: number;
-  coverage: number;
+  coverage: number | null;
 };
 
 export type AppetiteRow = {
@@ -125,7 +126,7 @@ export type CompactKpi = {
 };
 
 export type DashboardMetrics = {
-  complianceCoverage: number;
+  complianceCoverage: number | null;
   criticalIssueCount: number;
   remediationProgress: number;
   vendorExposure: 'Not assessed' | 'Low' | 'Medium' | 'High';
@@ -313,7 +314,7 @@ export function buildWeightedRiskProfile(input: {
   enterprisePosture: EnterpriseRiskPosture;
   filteredEngineRisks: EngineRisk[];
   auditAverage: number | null;
-  complianceCoverage: number;
+  complianceCoverage: number | null;
 }): WeightedRiskProfile {
   const { controls, risks, evidence, vendors, enterprisePosture, filteredEngineRisks, auditAverage, complianceCoverage } = input;
   const notImplemented = controls.filter((control) => control.status === 'not_implemented').length;
@@ -355,12 +356,14 @@ export function buildWeightedRiskProfile(input: {
       score: clamp(vendors.length ? (enterprisePosture.exceptions.highRiskVendors / vendors.length) * 100 : 0),
       contribution: 0,
     },
-    {
-      label: 'Regulatory impact weight',
-      weight: 0.12,
-      score: clamp(100 - avg([complianceCoverage, ...(auditAverage === null ? [] : [auditAverage])])),
-      contribution: 0,
-    },
+    ...(complianceCoverage === null && auditAverage === null
+      ? []
+      : [{
+          label: 'Regulatory impact weight',
+          weight: 0.12,
+          score: clamp(100 - avg([...(complianceCoverage === null ? [] : [complianceCoverage]), ...(auditAverage === null ? [] : [auditAverage])])),
+          contribution: 0,
+        }]),
   ].map((factor) => ({
     ...factor,
     contribution: Math.round(factor.score * factor.weight),
@@ -561,7 +564,7 @@ export function buildFrameworkRows(input: {
 export function buildChangeSignals(input: {
   enterprisePosture: EnterpriseRiskPosture;
   previousSnapshot: Snapshot | null;
-  complianceCoverage: number;
+  complianceCoverage: number | null;
 }): ChangeSignal[] {
   const previous = input.previousSnapshot;
   return [
@@ -601,12 +604,14 @@ export function buildChangeSignals(input: {
           ? 'warning'
           : 'success',
     },
-    {
-      label: 'Framework coverage changed',
-      delta: input.complianceCoverage - (previous?.coverage || 0),
-      action: 'Review framework posture',
-      tone: input.complianceCoverage < (previous?.coverage || 0) ? 'warning' : 'success',
-    },
+    ...(input.complianceCoverage === null || previous?.coverage == null
+      ? []
+      : [{
+          label: 'Framework coverage changed',
+          delta: input.complianceCoverage - previous.coverage,
+          action: 'Review framework posture',
+          tone: input.complianceCoverage < previous.coverage ? 'warning' as Tone : 'success' as Tone,
+        }]),
   ];
 }
 
@@ -616,32 +621,26 @@ export function buildDashboardMetrics(input: MetricsInput): DashboardMetrics {
   );
   const mappedControls = input.controls.filter((control) => (control.frameworks || []).length > 0);
   const implementedControls = input.controls.filter((control) => control.status === 'implemented').length;
-  const controlsCoverage = clamp(
-    mappedControls.length > 0
+  const controlsCoverage = input.controls.length > 0
+    ? clamp(
+      mappedControls.length > 0
       ? (mappedControls.filter((control) => control.status === 'implemented').length / mappedControls.length) * 100
-      : input.controls.length > 0
-        ? (implementedControls / input.controls.length) * 100
-        : 0,
-  );
-  const evidenceCoverage = clamp(
-    input.controls.length > 0
-      ? (Math.min(input.evidence.length, input.controls.length) / input.controls.length) * 100
-      : 0,
-  );
-  const staleEvidencePenalty = clamp(
-    input.evidence.length > 0
-      ? (input.enterprisePosture.exceptions.expiringEvidence / input.evidence.length) * 100
-      : 0,
-  );
-  const complianceCoverage = clamp(
-    avg([
-      controlsCoverage,
-      evidenceCoverage,
-      ...(input.auditAverage === null ? [] : [input.auditAverage]),
-      frameworkRiskCoverage || controlsCoverage || input.auditAverage || 0,
-      100 - staleEvidencePenalty,
-    ]),
-  );
+      : (implementedControls / input.controls.length) * 100,
+    )
+    : null;
+  const evidenceCoverage = input.controls.length > 0
+    ? clamp((Math.min(input.evidence.length, input.controls.length) / input.controls.length) * 100)
+    : null;
+  const evidenceFreshness = input.evidence.length > 0
+    ? 100 - clamp((input.enterprisePosture.exceptions.expiringEvidence / input.evidence.length) * 100)
+    : null;
+  const complianceCoverage = calculateComplianceCoverage({
+    controlsCoverage,
+    evidenceCoverage,
+    auditAverage: input.auditAverage,
+    frameworkRiskCoverage: frameworkRiskCoverage > 0 ? frameworkRiskCoverage : null,
+    evidenceFreshness,
+  });
   const criticalIssueCount = input.issues.filter(
     (issue) => issue.priority === 'Critical' && issue.status !== 'Resolved',
   ).length;
@@ -789,9 +788,9 @@ export function buildDashboardMetrics(input: MetricsInput): DashboardMetrics {
       },
       {
         title: 'Coverage',
-        metric: `${complianceCoverage}%`,
+        metric: complianceCoverage === null ? 'Not assessed' : `${complianceCoverage}%`,
         trend: `${input.selectedFrameworks.length} in scope`,
-        status: getRiskStatusTone(100 - complianceCoverage),
+        status: complianceCoverage === null ? 'default' : getRiskStatusTone(100 - complianceCoverage),
         driver: 'Framework control coverage and mapped assurance.',
         action: 'Review controls',
         path: 'controls',

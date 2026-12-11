@@ -2121,7 +2121,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const executiveHealthIndex = useMemo(() => {
     const components = [
       { value: enterprisePosture.enterpriseScore, weight: 0.22 },
-      { value: metrics.complianceCoverage, weight: 0.2 },
+      ...(metrics.complianceCoverage === null ? [] : [{ value: metrics.complianceCoverage, weight: 0.2 }]),
       ...(auditAverage === null ? [] : [{ value: auditAverage, weight: 0.18 }]),
       ...(vendorExposureScore === null ? [] : [{ value: vendorExposureScore, weight: 0.14 }]),
       ...(resilienceScore === null ? [] : [{ value: resilienceScore, weight: 0.14 }]),
@@ -2243,7 +2243,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
 
   const overviewCards: Array<{ icon: ReactNode; title: string; metric: string; trend: string; tone: Tone; cta: string; path: string }> = [
     { icon: <RiskIcon size={18} />, title: 'Risk Management', metric: `${enterprisePosture.exceptions.risksOutsideAppetite} outside appetite`, trend: enterprisePosture.appetiteStatus, tone: enterprisePosture.appetiteStatus === 'Outside' ? 'warning' : 'success', cta: 'View risks', path: 'risks' },
-    { icon: <ReportsIcon size={18} />, title: 'Compliance & Frameworks', metric: formatPercent(metrics.complianceCoverage), trend: `${frameworkRows.length} mapped`, tone: getToneFromScore(metrics.complianceCoverage), cta: 'Open compliance', path: 'reports' },
+    { icon: <ReportsIcon size={18} />, title: 'Compliance & Frameworks', metric: formatOptionalPercent(metrics.complianceCoverage), trend: frameworkRows.length ? `${frameworkRows.length} mapped` : 'No assessed frameworks', tone: metrics.complianceCoverage === null ? 'default' : getToneFromScore(metrics.complianceCoverage), cta: 'Open compliance', path: 'reports' },
     { icon: <RiskIcon size={18} />, title: 'Controls & Assurance', metric: `${controlCounts.implemented} implemented`, trend: `${controlCounts.inProgress} in progress`, tone: controlCounts.failed > 0 ? 'warning' : 'success', cta: 'Review controls', path: 'controls' },
     { icon: <ReportsIcon size={18} />, title: 'Evidence Management', metric: `${evidenceHealth.valid} valid`, trend: `${evidenceHealth.dueForReview} due`, tone: evidenceHealth.expired > 0 ? 'warning' : 'success', cta: 'Request evidence', path: 'evidence' },
     { icon: <AuditIcon size={18} />, title: 'Audit Readiness', metric: formatOptionalPercent(auditAverage), trend: `${enterprisePosture.exceptions.auditBlockers} blockers`, tone: auditAverage === null ? 'warning' : getToneFromScore(auditAverage), cta: 'Open audit', path: 'audit-readiness' },
@@ -2344,9 +2344,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Compliance Score',
-      value: Math.round(clamp(metrics.complianceCoverage)),
-      tone: getToneFromScore(metrics.complianceCoverage),
-      statusLabel: getKpiStatusLabel('Compliance Score', metrics.complianceCoverage, getToneFromScore(metrics.complianceCoverage)),
+      value: metrics.complianceCoverage === null ? 'Not assessed' : Math.round(clamp(metrics.complianceCoverage)),
+      tone: metrics.complianceCoverage === null ? 'warning' : getToneFromScore(metrics.complianceCoverage),
+      statusLabel: metrics.complianceCoverage === null ? 'No recorded compliance assessment' : getKpiStatusLabel('Compliance Score', metrics.complianceCoverage, getToneFromScore(metrics.complianceCoverage)),
       path: 'compliance-workspace',
       delta: 'No trend',
       trendPoints: complianceKpiTrend,
@@ -2437,7 +2437,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Compliance Forecast',
-      currentValue: clamp(metrics.complianceCoverage),
+      currentValue: metrics.complianceCoverage === null ? null : clamp(metrics.complianceCoverage),
       forecastValue: null,
       detail: 'No recorded forecast model output',
       confidence: 'Unavailable',
@@ -3154,7 +3154,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           actionLabel="View Compliance Analytics"
           onAction={() => navigateTo('compliance-workspace')}
           metrics={[
-            { label: 'Coverage', value: formatPercent(metrics.complianceCoverage), color: theme.colors.primary },
+            { label: 'Coverage', value: formatOptionalPercent(metrics.complianceCoverage), color: theme.colors.primary },
             { label: 'Implemented', value: controlCounts.implemented, color: theme.colors.semantic.success },
             { label: 'Exceptions', value: controlCounts.inProgress + controlCounts.failed, color: theme.colors.semantic.warning },
             { label: 'Frameworks', value: frameworkRows.length, color: theme.colors.text.main },
