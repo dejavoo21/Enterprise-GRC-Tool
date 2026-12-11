@@ -36,7 +36,8 @@ test('workspace mutations reject synchronous duplicates and freeze reviewed valu
   assert.match(management, /const actionLock = useRef\(false\)/);
   assert.match(management, /if \(actionLock\.current\) return/);
   assert.equal((management.match(/aria-busy=\{(?:saving|creating)\}/g) || []).length, 2);
-  assert.equal((management.match(/<fieldset disabled=\{(?:saving|creating)\}/g) || []).length, 2);
+  assert.match(management, /<fieldset disabled=\{saving\}/);
+  assert.match(management, /<fieldset disabled=\{!canCreateWorkspace \|\| creating\}/);
   assert.match(management, /const requestArchiveClose = \(\) => \{ if \(!busyId && !actionLock\.current\) setArchiveTarget\(null\); \}/);
   assert.match(management, /onClose=\{requestArchiveClose\}/);
   assert.match(management, /onClick=\{requestArchiveClose\}>Cancel/);
