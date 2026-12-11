@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
@@ -47,6 +48,13 @@ test('executive analytics do not manufacture historical score or severity trends
   assert.doesNotMatch(dashboard, /Documents due for review[\s\S]*governanceDocuments\.length/);
   assert.doesNotMatch(dashboard, /Policy updates[\s\S]*pendingReviews/);
   assert.doesNotMatch(dashboard, /Control updates[\s\S]*overdueActions/);
+  assert.match(dashboard, /const auditAverage = scopedAuditSummary\.length[\s\S]*: null/);
+  assert.match(dashboard, /audit: auditAverage === null \? undefined/);
+  assert.match(dashboard, /value: auditAverage === null \? 'Not assessed'/);
+  assert.match(metrics, /auditAverage: number \| null/);
+  assert.match(metrics, /auditAverage === null \? \[\] : \[auditAverage\]/);
+  assert.match(read('..\/frontend\/src\/services\/grcEngine\/riskEngine\.ts'), /auditScore = context\.audit\?\.readinessScore == null \? null/);
+  assert.doesNotMatch(read('..\/frontend\/src\/services\/grcEngine\/riskEngine\.ts'), /readinessScore \?\? 70/);
   assert.match(dashboard, /return points\.some\(\(point\) => point\.value > 0\) \? points : \[\]/);
 });
 
@@ -69,4 +77,15 @@ test('executive health trend requires a recorded prior snapshot', () => {
   assert.match(dashboard, /const enterpriseTrendLabel = previousSnapshot === null[\s\S]*\? 'No trend'[\s\S]*enterprisePosture\.trend > 0[\s\S]*\? 'Improving'[\s\S]*enterprisePosture\.trend < 0[\s\S]*\? 'Under watch'[\s\S]*: 'Stable'/);
   assert.equal((dashboard.match(/trend=\{enterpriseTrendLabel\}/g) || []).length, 2);
   assert.doesNotMatch(dashboard, /enterprisePosture\.trend >= 0 \? 'Improving'/);
+});
+
+test('enterprise posture excludes absent audit readiness but retains recorded zero', async () => {
+  const moduleUrl = pathToFileURL(resolve(process.cwd(), '../frontend/src/services/grcEngine/riskEngine.ts')).href;
+  const { createEnterpriseRiskPosture } = await import(moduleUrl);
+  const absent = createEnterpriseRiskPosture({ risks: [] });
+  const recordedZero = createEnterpriseRiskPosture({ risks: [], audit: { readinessScore: 0 } });
+  const recordedFull = createEnterpriseRiskPosture({ risks: [], audit: { readinessScore: 100 } });
+
+  assert.ok(recordedZero.enterpriseScore < absent.enterpriseScore);
+  assert.ok(recordedFull.enterpriseScore > absent.enterpriseScore);
 });

@@ -505,7 +505,7 @@ export function createEnterpriseRiskPosture(
   const evidenceFreshnessDays = Math.max(1, context.evidenceFreshnessDays ?? 90);
   const vendorAssessmentMaxAgeDays = Math.max(1, context.vendorAssessmentMaxAgeDays ?? 365);
   const trainingScore = context.training?.completionScore == null ? null : clamp(context.training.completionScore);
-  const auditScore = clamp(context.audit?.readinessScore ?? 70);
+  const auditScore = context.audit?.readinessScore == null ? null : clamp(context.audit.readinessScore);
 
   const evaluated = context.risks.map((risk) => evaluateRiskAppetiteStatus(risk, {
     appetite,
@@ -519,7 +519,9 @@ export function createEnterpriseRiskPosture(
   const evidenceComponent = average(evaluated.map((item) => item.evidenceConfidenceScore));
   const complianceComponent = average(evaluated.map((item) => item.frameworkScore));
   const vendorComponent = average(evaluated.map((item) => item.vendorRiskScore));
-  const totalWeight = Object.values(weights).reduce((sum, value) => sum + value, 0) - (trainingScore === null ? weights.trainingScore : 0);
+  const totalWeight = Object.values(weights).reduce((sum, value) => sum + value, 0)
+    - (trainingScore === null ? weights.trainingScore : 0)
+    - (auditScore === null ? weights.auditReadiness : 0);
 
   const enterpriseScore = round(
     clamp(
@@ -529,7 +531,7 @@ export function createEnterpriseRiskPosture(
         evidenceComponent * weights.evidenceConfidence +
         complianceComponent * weights.complianceCoverage +
         vendorComponent * weights.vendorRisk +
-        auditScore * weights.auditReadiness +
+        (auditScore === null ? 0 : auditScore * weights.auditReadiness) +
         (trainingScore === null ? 0 : trainingScore * weights.trainingScore)
       ) / totalWeight,
     ),

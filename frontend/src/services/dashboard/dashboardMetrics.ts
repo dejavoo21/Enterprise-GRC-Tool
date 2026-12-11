@@ -149,7 +149,7 @@ export type MetricsInput = {
   filteredEngineRisks: EngineRisk[];
   selectedFrameworks: string[];
   previousSnapshot: Snapshot | null;
-  auditAverage: number;
+  auditAverage: number | null;
   frameworkOptions: Array<{ value: string; label: string }>;
 };
 
@@ -308,7 +308,7 @@ export function buildWeightedRiskProfile(input: {
   vendors: DashboardVendor[];
   enterprisePosture: EnterpriseRiskPosture;
   filteredEngineRisks: EngineRisk[];
-  auditAverage: number;
+  auditAverage: number | null;
   complianceCoverage: number;
 }): WeightedRiskProfile {
   const { controls, risks, evidence, vendors, enterprisePosture, filteredEngineRisks, auditAverage, complianceCoverage } = input;
@@ -354,7 +354,7 @@ export function buildWeightedRiskProfile(input: {
     {
       label: 'Regulatory impact weight',
       weight: 0.12,
-      score: clamp(100 - avg([complianceCoverage, auditAverage])),
+      score: clamp(100 - avg([complianceCoverage, ...(auditAverage === null ? [] : [auditAverage])])),
       contribution: 0,
     },
   ].map((factor) => ({
@@ -633,8 +633,8 @@ export function buildDashboardMetrics(input: MetricsInput): DashboardMetrics {
     avg([
       controlsCoverage,
       evidenceCoverage,
-      input.auditAverage,
-      frameworkRiskCoverage || controlsCoverage || input.auditAverage,
+      ...(input.auditAverage === null ? [] : [input.auditAverage]),
+      frameworkRiskCoverage || controlsCoverage || input.auditAverage || 0,
       100 - staleEvidencePenalty,
     ]),
   );

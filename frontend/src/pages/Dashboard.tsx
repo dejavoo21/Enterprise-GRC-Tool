@@ -1696,7 +1696,7 @@ function ForecastCard({
   onNavigate,
 }: {
   title: string;
-  currentValue: number;
+  currentValue: number | null;
   forecastValue: number | null;
   movement: string;
   confidence: string;
@@ -1705,7 +1705,7 @@ function ForecastCard({
   onNavigate: (routeKey: string) => void;
 }) {
   const status = forecastValue === null ? 'Not available' : tone === 'critical' ? 'Watchlist' : tone === 'warning' ? 'Monitor' : 'Healthy';
-  const delta = forecastValue === null ? null : forecastValue - currentValue;
+  const delta = forecastValue === null || currentValue === null ? null : forecastValue - currentValue;
   return (
     <Card style={{ border, background: theme.colors.surface, padding: theme.spacing[3] }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}>
@@ -1718,7 +1718,7 @@ function ForecastCard({
       <div style={{ marginTop: theme.spacing[3], display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: theme.spacing[2] }}>
         <div>
           <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase' }}>Current</div>
-          <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes['2xl'], fontWeight: theme.typography.weights.bold, color: theme.colors.text.main }}>{currentValue}%</div>
+          <div style={{ marginTop: theme.spacing[1], fontSize: currentValue === null ? theme.typography.sizes.base : theme.typography.sizes['2xl'], fontWeight: theme.typography.weights.bold, color: currentValue === null ? theme.colors.text.muted : theme.colors.text.main }}>{currentValue === null ? 'Not assessed' : `${currentValue}%`}</div>
         </div>
         <div>
           <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase' }}>Forecast</div>
@@ -1995,7 +1995,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     [effectiveAuditSummary, mergedFrameworkOptions, selectedFramework, selectedFrameworks],
   );
 
-  const auditAverage = avg(scopedAuditSummary.map((item) => item.readinessPercent));
+  const auditAverage = scopedAuditSummary.length
+    ? avg(scopedAuditSummary.map((item) => item.readinessPercent))
+    : null;
   const enterprisePosture = useMemo(
     () =>
       createEnterpriseRiskPosture({
@@ -2004,7 +2006,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         training: effectiveTrainingSummary.overallCompletionRate === null
           ? undefined
           : { completionScore: effectiveTrainingSummary.overallCompletionRate },
-        audit: { readinessScore: auditAverage },
+        audit: auditAverage === null ? undefined : { readinessScore: auditAverage },
         frameworks: selectedFrameworks,
         evidenceFreshnessDays: 90,
         vendorAssessmentMaxAgeDays: 365,
@@ -2120,7 +2122,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     const components = [
       { value: enterprisePosture.enterpriseScore, weight: 0.22 },
       { value: metrics.complianceCoverage, weight: 0.2 },
-      { value: auditAverage, weight: 0.18 },
+      ...(auditAverage === null ? [] : [{ value: auditAverage, weight: 0.18 }]),
       { value: vendorExposureScore, weight: 0.14 },
       ...(resilienceScore === null ? [] : [{ value: resilienceScore, weight: 0.14 }]),
       ...(aiGovernanceScore === null ? [] : [{ value: aiGovernanceScore, weight: 0.12 }]),
@@ -2244,7 +2246,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     { icon: <ReportsIcon size={18} />, title: 'Compliance & Frameworks', metric: formatPercent(metrics.complianceCoverage), trend: `${frameworkRows.length} mapped`, tone: getToneFromScore(metrics.complianceCoverage), cta: 'Open compliance', path: 'reports' },
     { icon: <RiskIcon size={18} />, title: 'Controls & Assurance', metric: `${controlCounts.implemented} implemented`, trend: `${controlCounts.inProgress} in progress`, tone: controlCounts.failed > 0 ? 'warning' : 'success', cta: 'Review controls', path: 'controls' },
     { icon: <ReportsIcon size={18} />, title: 'Evidence Management', metric: `${evidenceHealth.valid} valid`, trend: `${evidenceHealth.dueForReview} due`, tone: evidenceHealth.expired > 0 ? 'warning' : 'success', cta: 'Request evidence', path: 'evidence' },
-    { icon: <AuditIcon size={18} />, title: 'Audit Readiness', metric: formatPercent(auditAverage), trend: `${enterprisePosture.exceptions.auditBlockers} blockers`, tone: getToneFromScore(auditAverage), cta: 'Open audit', path: 'audit-readiness' },
+    { icon: <AuditIcon size={18} />, title: 'Audit Readiness', metric: formatOptionalPercent(auditAverage), trend: `${enterprisePosture.exceptions.auditBlockers} blockers`, tone: auditAverage === null ? 'warning' : getToneFromScore(auditAverage), cta: 'Open audit', path: 'audit-readiness' },
     { icon: <VendorIcon size={18} />, title: 'Third-Party Risk', metric: metrics.vendorExposure, trend: `${enterprisePosture.exceptions.highRiskVendors} high-risk`, tone: metrics.vendorExposure === 'High' ? 'critical' : metrics.vendorExposure === 'Medium' ? 'warning' : 'success', cta: 'Review vendors', path: 'tprm-dashboard' },
     { icon: <PolicyIcon size={18} />, title: 'Governance & Policies', metric: `${executiveData.governanceDocuments.length} documents`, trend: `${executiveData.reviewTasks.filter((task) => task.status !== 'completed').length} pending`, tone: executiveData.reviewTasks.some((task) => task.status !== 'completed') ? 'warning' : 'success', cta: 'Open governance', path: 'governance-documents' },
     { icon: <TrainingIcon size={18} />, title: 'Training & Awareness', metric: formatOptionalPercent(effectiveTrainingSummary.overallCompletionRate), trend: `${effectiveTrainingSummary.activeCampaigns || 0} campaigns`, tone: effectiveTrainingSummary.overallCompletionRate === null ? 'default' : getToneFromScore(effectiveTrainingSummary.overallCompletionRate), cta: 'Open training', path: 'training' },
@@ -2351,9 +2353,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Audit Readiness',
-      value: Math.round(clamp(auditAverage)),
-      tone: getToneFromScore(auditAverage),
-      statusLabel: getKpiStatusLabel('Audit Readiness', auditAverage, getToneFromScore(auditAverage)),
+      value: auditAverage === null ? 'Not assessed' : Math.round(clamp(auditAverage)),
+      tone: auditAverage === null ? 'warning' : getToneFromScore(auditAverage),
+      statusLabel: auditAverage === null ? 'No recorded audit assessment' : getKpiStatusLabel('Audit Readiness', auditAverage, getToneFromScore(auditAverage)),
       path: 'audit-workspace',
       delta: 'No trend',
       trendPoints: auditKpiTrend,
@@ -2444,7 +2446,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Audit Readiness Forecast',
-      currentValue: clamp(auditAverage),
+      currentValue: auditAverage === null ? null : clamp(auditAverage),
       forecastValue: null,
       detail: 'No recorded forecast model output',
       confidence: 'Unavailable',
@@ -2598,11 +2600,11 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     },
     {
       label: 'Audit Readiness',
-      value: effectiveAuditSummary.length ? `${clamp(auditAverage)}% current readiness` : 'Audit readiness not assessed',
-      note: `${clamp(auditAverage)}% readiness across ${effectiveAuditSummary.length} frameworks.`,
-      tone: enterprisePosture.exceptions.auditBlockers > 0 ? 'warning' as Tone : 'success' as Tone,
+      value: auditAverage === null ? 'Audit readiness not assessed' : `${clamp(auditAverage)}% current readiness`,
+      note: auditAverage === null ? 'No recorded audit readiness assessments.' : `${clamp(auditAverage)}% readiness across ${effectiveAuditSummary.length} frameworks.`,
+      tone: auditAverage === null || enterprisePosture.exceptions.auditBlockers > 0 ? 'warning' as Tone : 'success' as Tone,
       routeKey: 'audit-readiness',
-      trend: 'Current snapshot',
+      trend: auditAverage === null ? 'Not assessed' : 'Current snapshot',
       action: 'Open audit workspace',
     },
     {
@@ -2935,7 +2937,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </SectionContainer>
         <SectionContainer title="Audit & Governance" subtitle="Readiness, blockers, approvals, and review cadence.">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Audit readiness</span><strong>{formatPercent(auditAverage)}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Audit readiness</span><strong>{formatOptionalPercent(auditAverage)}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Open audit blockers</span><strong>{enterprisePosture.exceptions.auditBlockers}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Policies pending approval</span><strong>{data.reviewTasks.filter((task) => task.status !== 'completed').length}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Governance reviews overdue</span><strong>{data.reviewTasks.filter((task) => task.status === 'overdue').length}</strong></div>
