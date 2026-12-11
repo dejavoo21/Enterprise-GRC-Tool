@@ -28,6 +28,10 @@ test('executive analytics do not manufacture historical score or severity trends
   assert.match(dashboard, /const complianceTrendPoints = useMemo<TrendPoint\[\]>\(\(\) => \[\], \[\]\)/);
   assert.match(dashboard, /const auditTrendPoints = useMemo<TrendPoint\[\]>\(\(\) => \[\], \[\]\)/);
   assert.match(dashboard, /points: buildMonthlySeries\([\s\S]*risk\.updatedAt \|\| risk\.createdAt/);
+  assert.match(dashboard, /title="Risk Record Activity"/);
+  assert.match(dashboard, /Records updated each month, grouped by current severity/);
+  assert.match(dashboard, /Twelve month risk record update activity by current severity/);
+  assert.doesNotMatch(dashboard, /title="Risk Trend"/);
   assert.match(dashboard, /return points\.some\(\(point\) => point\.value > 0\) \? points : \[\]/);
 });
 

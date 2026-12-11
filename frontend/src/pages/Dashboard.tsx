@@ -560,7 +560,7 @@ function MultiLineTrendChart({
         ))}
       </div>
       <div className="executiveTrendChartInteractive">
-      <svg role="img" aria-label="Twelve month risk severity trend. Use left and right arrow keys to inspect months, and Escape to dismiss the selection." viewBox={`0 0 ${width} ${height + 4}`} style={{ width: '100%', height: 250 }} tabIndex={0} onPointerMove={interaction.onPointerMove} onPointerLeave={interaction.onPointerLeave} onClick={interaction.onClick} onKeyDown={interaction.onKeyDown}>
+      <svg role="img" aria-label="Twelve month risk record update activity by current severity. Use left and right arrow keys to inspect months, and Escape to dismiss the selection." viewBox={`0 0 ${width} ${height + 4}`} style={{ width: '100%', height: 250 }} tabIndex={0} onPointerMove={interaction.onPointerMove} onPointerLeave={interaction.onPointerLeave} onClick={interaction.onClick} onKeyDown={interaction.onKeyDown}>
         {normalized[0]?.points.map((point, index) => {
           const step = normalized[0].points.length > 1 ? chartWidth / (normalized[0].points.length - 1) : chartWidth;
           const x = chartLeft + index * step;
@@ -3131,8 +3131,8 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
 
       <section id="executive-dashboard-panel-forecasts" className="executiveTrendGrid" role={isExecutiveDashboard ? 'tabpanel' : undefined} aria-labelledby={isExecutiveDashboard ? 'executive-dashboard-tab-forecasts' : undefined} style={{ display: showDashboardTab('forecasts') ? 'grid' : 'none' }}>
         <ExecutiveTrendCard
-          title="Risk Trend"
-          subtitle="Recorded risk updates by severity"
+          title="Risk Record Activity"
+          subtitle="Records updated each month, grouped by current severity"
           actionLabel="View Risk Analytics"
           onAction={() => navigateTo('risks')}
           metrics={[
