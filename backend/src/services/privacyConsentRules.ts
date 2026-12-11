@@ -56,6 +56,17 @@ export function normalizeConsentIntake(input: Partial<ConsentRecord>): ConsentIn
 
 export type PrivacyConsentDecisionAction = 'renew' | 'withdraw';
 
+export function deriveEffectiveConsentStatus(
+  status: ConsentRecord['status'],
+  expirationDate: string | null | undefined,
+  now = new Date(),
+): ConsentRecord['status'] {
+  if (status === 'withdrawn' || status === 'expired' || !expirationDate) return status;
+  const expiration = new Date(expirationDate);
+  if (Number.isNaN(expiration.getTime())) return status;
+  return expiration.getTime() <= now.getTime() ? 'expired' : status;
+}
+
 function evidenceReferences(value: unknown): string[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > 20) {
     throw new PrivacyConsentValidationError('A consent decision requires between 1 and 20 evidence references.');

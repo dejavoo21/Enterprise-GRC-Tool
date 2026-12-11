@@ -2,7 +2,7 @@ import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAuditValidationError, type PrivacyAuditAction } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
-import { normalizeConsentDecision, normalizeConsentIntake, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
+import { deriveEffectiveConsentStatus, normalizeConsentDecision, normalizeConsentIntake, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryDecision, normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError, type PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
@@ -179,6 +179,7 @@ function mapPrivacyRiskLifecycleEvent(row: Row): PrivacyRiskLifecycleEvent {
   return { id: String(row.id), workspaceId: String(row.workspace_id), privacyRiskId: String(row.privacy_risk_id), action: row.action as PrivacyRiskLifecycleEvent['action'], fromStatus: row.from_status as PrivacyRiskRecord['status'], toStatus: row.to_status as PrivacyRiskRecord['status'], priorRiskScore: num(row.prior_risk_score), riskScore: num(row.risk_score), priorMitigation: String(row.prior_mitigation), mitigation: String(row.mitigation), priorLinkedEnterpriseRiskId: row.prior_linked_enterprise_risk_id ? String(row.prior_linked_enterprise_risk_id) : null, linkedEnterpriseRiskId: row.linked_enterprise_risk_id ? String(row.linked_enterprise_risk_id) : null, actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at) };
 }
 function mapConsent(row: Row): ConsentRecord {
+  const expirationDate = row.expiration_date ? toIso(row.expiration_date) : null;
   return {
     id: String(row.id),
     workspaceId: String(row.workspace_id),
@@ -187,9 +188,9 @@ function mapConsent(row: Row): ConsentRecord {
     dataSubject: String(row.data_subject),
     collectionMethod: String(row.collection_method),
     dateCollected: toIso(row.date_collected),
-    expirationDate: row.expiration_date ? toIso(row.expiration_date) : null,
+    expirationDate,
     withdrawalDate: row.withdrawal_date ? toIso(row.withdrawal_date) : null,
-    status: row.status as ConsentRecord['status'],
+    status: deriveEffectiveConsentStatus(row.status as ConsentRecord['status'], expirationDate),
     evidence: String(row.evidence),
     consentHistory: asArray(row.consent_history),
     createdAt: toIso(row.created_at),

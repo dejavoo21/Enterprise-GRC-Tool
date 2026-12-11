@@ -1423,6 +1423,7 @@ export function PrivacyDataGovernance() {
                     <div>
                       <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.dataSubject}</div>
                       <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.consentType} · {item.purpose}</div>
+                      <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.expirationDate ? `Expires ${formatDate(item.expirationDate)}` : 'No expiration recorded'} · recorded evidence metadata</div>
                     </div>
                     <Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge>
                   </div>

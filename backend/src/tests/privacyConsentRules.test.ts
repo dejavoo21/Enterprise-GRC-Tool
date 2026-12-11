@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { normalizeConsentDecision, normalizeConsentIntake, PrivacyConsentValidationError, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
+import { deriveEffectiveConsentStatus, normalizeConsentDecision, normalizeConsentIntake, PrivacyConsentValidationError, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 
 const validIntake = {
   consentType: '  Marketing communication  ',
@@ -69,6 +69,14 @@ test('consent decisions require evidence and valid forward transitions', () => {
   assert.throws(() => normalizeConsentDecision(record, 'renew', { expirationDate: '2027-06-03', rationale: 'The renewed instruction was reviewed.', evidence: ['EVD-1003'] }, new Date('2027-01-01T00:00:00.000Z')), /must extend/);
   assert.throws(() => normalizeConsentDecision({ ...record, status: 'withdrawn' }, 'renew', { expirationDate: '2028-12-03', rationale: 'A repeated decision was requested.', evidence: ['EVD-1'] }), /Only granted, renewed, or expired/);
   assert.throws(() => normalizeConsentDecision(record, 'withdraw', { rationale: 'The data subject withdrew consent.', evidence: [] }), /between 1 and 20/);
+});
+
+test('consent expiry is derived from recorded dates without overriding terminal decisions', () => {
+  const now = new Date('2027-01-01T00:00:00.000Z');
+  assert.equal(deriveEffectiveConsentStatus('granted', '2026-12-31T23:59:59.000Z', now), 'expired');
+  assert.equal(deriveEffectiveConsentStatus('renewed', '2027-01-02T00:00:00.000Z', now), 'renewed');
+  assert.equal(deriveEffectiveConsentStatus('withdrawn', '2026-12-01T00:00:00.000Z', now), 'withdrawn');
+  assert.equal(deriveEffectiveConsentStatus('granted', null, now), 'granted');
 });
 
 test('consent decisions are row locked, workspace scoped and retain immutable history', () => {
