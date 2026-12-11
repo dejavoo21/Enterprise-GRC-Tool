@@ -53,10 +53,28 @@ test('workspace invitation route applies summaries, bounded expiry and scoped re
 
 test('workspace archival requires the destructive Users permission in addition to ownership', () => {
   const source = readFileSync(resolve(process.cwd(), 'src/routes/workspaces.ts'), 'utf8');
+  const index = readFileSync(resolve(process.cwd(), 'src/index.ts'), 'utf8');
   const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/WorkspaceManagement.tsx'), 'utf8');
 
+  assert.match(index, /app\.use\('\/api\/v1\/workspaces', requireAuth, requireAuthenticatedWorkspace, workspacesRouter\)/);
   assert.match(source, /router\.post\('\/:id\/archive', requireAuth, requirePermission\('Users', 'delete'\)/);
   assert.match(source, /membership\.role !== 'owner'/);
   assert.match(page, /hasPermission\('Users', 'delete'\)/);
   assert.match(page, /Requires Users\.delete permission/);
+});
+
+test('workspace and invitation routes use exact enterprise actions', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/routes/workspaces.ts'), 'utf8');
+  const management = readFileSync(resolve(process.cwd(), '../frontend/src/pages/WorkspaceManagement.tsx'), 'utf8');
+  const access = readFileSync(resolve(process.cwd(), '../frontend/src/pages/admin/AccessGovernanceViews.tsx'), 'utf8');
+
+  assert.match(source, /router\.get\('\/', requirePermission\('Users', 'view'\)/);
+  assert.match(source, /router\.post\('\/', requireAuth, requirePermission\('Users', 'create'\)/);
+  assert.match(source, /router\.patch\('\/:id', requireAuth, requirePermission\('Users', 'edit'\)/);
+  assert.match(source, /router\.post\('\/:workspaceId\/invitations', requireAuth, requirePermission\('Users', 'assign'\)/);
+  assert.match(source, /router\.delete\('\/:workspaceId\/invitations\/:invitationId', requireAuth, requirePermission\('Users', 'delete'\)/);
+  assert.match(management, /hasPermission\('Users', 'create'\)/);
+  assert.match(management, /hasPermission\('Users', 'edit'\)/);
+  assert.match(access, /hasPermission\('Users', 'assign'\)/);
+  assert.match(access, /hasPermission\('Users', 'delete'\)/);
 });

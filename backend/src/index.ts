@@ -113,7 +113,7 @@ app.use('/api/v1/auth', authRouter);
 // All routes below require a valid JWT token
 
 app.use('/api/v1/admin', requireAuth, requireAuthenticatedWorkspace, adminAccessGovernanceRouter);
-app.use('/api/v1/workspaces', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Users'), workspacesRouter);
+app.use('/api/v1/workspaces', requireAuth, requireAuthenticatedWorkspace, workspacesRouter);
 app.use('/api/v1/audit-readiness', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Audits'), auditReadinessRouter);
 app.use('/api/v1/training', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Training'), trainingRouter);
 app.use('/api/v1/risks', requireAuth, requireAuthenticatedWorkspace, risksRouter);

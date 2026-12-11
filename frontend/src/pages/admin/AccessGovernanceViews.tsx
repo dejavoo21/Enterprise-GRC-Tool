@@ -988,7 +988,7 @@ export function TeamAccessGovernancePage() {
 function TeamAccessContent() {
   const { state, actions, loading, error } = useAccessGovernanceStore();
   const { workspaceId } = useWorkspace();
-  const { role } = useAuth();
+  const { role, hasPermission } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedAccessRequestId = searchParams.get('request') || '';
   const requestedUserId = searchParams.get('user') || '';
@@ -1019,14 +1019,16 @@ function TeamAccessContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const actionLock = useRef(false);
-  const canManageInvitations = role === 'owner' || role === 'admin';
+  const canViewInvitations = (role === 'owner' || role === 'admin') && hasPermission('Users', 'view');
+  const canCreateInvitations = canViewInvitations && hasPermission('Users', 'assign');
+  const canRevokeInvitations = canViewInvitations && hasPermission('Users', 'delete');
   const loadInvitations = useCallback(async () => {
-    if (!workspaceId || !canManageInvitations) { setInvitations([]); return; }
+    if (!workspaceId || !canViewInvitations) { setInvitations([]); return; }
     setInvitationLoading(true); setInvitationError('');
     try { setInvitations(await fetchWorkspaceInvitations(workspaceId)); }
     catch (caught) { setInvitationError(caught instanceof Error ? caught.message : 'Invitations are unavailable.'); }
     finally { setInvitationLoading(false); }
-  }, [workspaceId, canManageInvitations]);
+  }, [workspaceId, canViewInvitations]);
   useEffect(() => { void loadInvitations(); }, [loadInvitations]);
   useEffect(() => {
     if (!requestedInvitationId || invitationLoading) return;
@@ -1115,10 +1117,11 @@ function TeamAccessContent() {
     {requestedUserId && !loading && !state.users.some((user) => user.id === requestedUserId) ? <AdminNotice error>The requested user is unavailable in this workspace or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
     {requestedInvitationId && !invitationLoading && !invitations.some((invitation) => invitation.id === requestedInvitationId) ? <AdminNotice error>The requested invitation is unavailable in this workspace, already revoked, or outside your permitted scope. No record from another workspace was opened.</AdminNotice> : null}
     <AdminCard title="Workspace Invitations" description="Invite new or existing identities into this workspace using a time-limited, governed acceptance link." action={<Badge size="sm" variant="warning">{invitationLoading ? 'Loading' : `${invitations.filter(item => !item.acceptedAt && new Date(item.expiresAt).getTime() > Date.now()).length} pending`}</Badge>}>
-      {!canManageInvitations ? <p className="adminEmpty">Invitation management is available only to workspace owners and administrators.</p> : <div className="adminStack">
-        <form className="adminToolbar" onSubmit={submitInvitation}><label>Email address<input type="email" required value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} placeholder="colleague@example.com" /></label><label>Workspace role<select value={inviteRole} onChange={event => setInviteRole(event.target.value as WorkspaceRole)}>{(role === 'owner' ? ['owner','admin','grc','auditor','viewer'] : ['admin','grc','auditor','viewer']).map(item => <option key={item} value={item}>{item}</option>)}</select></label><label>Expires in days<input type="number" min={1} max={30} step={1} value={inviteDays} onChange={event => setInviteDays(Number(event.target.value))} /></label><Button type="submit" disabled={busy || invitationLoading}>Create invitation</Button></form>
+      {!canViewInvitations ? <p className="adminEmpty">Invitation management requires workspace administration and Users.view permission.</p> : <div className="adminStack">
+        {!canCreateInvitations && <AdminNotice>Creating invitations requires Users.assign permission.</AdminNotice>}
+        <form className="adminToolbar" onSubmit={submitInvitation}><fieldset disabled={!canCreateInvitations || busy || invitationLoading} style={{ display: 'contents' }}><label>Email address<input type="email" required value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} placeholder="colleague@example.com" /></label><label>Workspace role<select value={inviteRole} onChange={event => setInviteRole(event.target.value as WorkspaceRole)}>{(role === 'owner' ? ['owner','admin','grc','auditor','viewer'] : ['admin','grc','auditor','viewer']).map(item => <option key={item} value={item}>{item}</option>)}</select></label><label>Expires in days<input type="number" min={1} max={30} step={1} value={inviteDays} onChange={event => setInviteDays(Number(event.target.value))} /></label><Button type="submit" disabled={!canCreateInvitations || busy || invitationLoading}>Create invitation</Button></fieldset></form>
         {createdInviteUrl ? <AdminNotice><div className="adminStack">Invitation created. Send this link through an approved private channel. It is shown only for this creation response.<label>Acceptance link<input readOnly value={createdInviteUrl} onFocus={event => event.currentTarget.select()} /></label><button type="button" className="adminRowAction" onClick={async () => { try { await navigator.clipboard.writeText(createdInviteUrl); setCopyStatus('Acceptance link copied.'); } catch { setCopyStatus('Copy is unavailable in this browser. Select the link above and copy it manually.'); } }}>Copy acceptance link</button>{copyStatus ? <span role="status">{copyStatus}</span> : null}</div></AdminNotice> : null}
-        <div className="adminTableScroll" role="region" aria-label="Workspace invitations" tabIndex={0}><table className="adminTable"><thead><tr>{['Invitee','Role','Status','Expires','Action'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{invitations.map(invitation => { const expired = new Date(invitation.expiresAt).getTime() <= Date.now(); const status = invitation.acceptedAt ? 'accepted' : expired ? 'expired' : 'pending'; return <tr key={invitation.id} data-admin-invitation={invitation.id} tabIndex={requestedInvitationId === invitation.id ? 0 : -1} data-selected={requestedInvitationId === invitation.id}><td><strong>{invitation.email}</strong><div className="adminHelp">Created {formatDateTime(invitation.createdAt)}</div></td><td>{invitation.role}</td><td><Badge size="sm" variant={statusBadgeVariant(status)}>{status}</Badge></td><td>{formatDateTime(invitation.expiresAt)}</td><td><Button size="sm" variant="danger" disabled={busy || Boolean(invitation.acceptedAt)} onClick={() => void revokeInvitation(invitation.id)}>{invitation.acceptedAt ? 'Accepted' : 'Revoke'}</Button></td></tr>; })}{!invitations.length ? <tr><td colSpan={5} className="adminEmpty">{invitationLoading ? 'Loading invitations...' : 'No invitations are recorded for this workspace.'}</td></tr> : null}</tbody></table></div>
+        <div className="adminTableScroll" role="region" aria-label="Workspace invitations" tabIndex={0}><table className="adminTable"><thead><tr>{['Invitee','Role','Status','Expires','Action'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{invitations.map(invitation => { const expired = new Date(invitation.expiresAt).getTime() <= Date.now(); const status = invitation.acceptedAt ? 'accepted' : expired ? 'expired' : 'pending'; return <tr key={invitation.id} data-admin-invitation={invitation.id} tabIndex={requestedInvitationId === invitation.id ? 0 : -1} data-selected={requestedInvitationId === invitation.id}><td><strong>{invitation.email}</strong><div className="adminHelp">Created {formatDateTime(invitation.createdAt)}</div></td><td>{invitation.role}</td><td><Badge size="sm" variant={statusBadgeVariant(status)}>{status}</Badge></td><td>{formatDateTime(invitation.expiresAt)}</td><td><Button size="sm" variant="danger" disabled={!canRevokeInvitations || busy || Boolean(invitation.acceptedAt)} title={canRevokeInvitations ? undefined : 'Requires Users.delete permission'} onClick={() => void revokeInvitation(invitation.id)}>{invitation.acceptedAt ? 'Accepted' : 'Revoke'}</Button></td></tr>; })}{!invitations.length ? <tr><td colSpan={5} className="adminEmpty">{invitationLoading ? 'Loading invitations...' : 'No invitations are recorded for this workspace.'}</td></tr> : null}</tbody></table></div>
       </div>}
     </AdminCard>
     <div className="adminSplit">

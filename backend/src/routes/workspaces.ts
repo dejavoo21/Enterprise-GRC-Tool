@@ -20,7 +20,7 @@ const router = Router();
  * GET /api/v1/workspaces
  * Returns all available workspaces (public route for workspace switcher)
  */
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', requirePermission('Users', 'view'), async (req: Request, res: Response) => {
   try {
     // If authenticated, return workspaces the user belongs to
     if (req.authUser) {
@@ -55,7 +55,7 @@ router.get('/', async (req: Request, res: Response) => {
  * GET /api/v1/workspaces/seed-profiles
  * Get available seed profile descriptions
  */
-router.get('/seed-profiles', async (_req: Request, res: Response) => {
+router.get('/seed-profiles', requirePermission('Users', 'view'), async (_req: Request, res: Response) => {
   const profiles = [
     { id: 'empty', name: 'Empty', description: getSeedProfileDescription('empty') },
     { id: 'minimal', name: 'Minimal', description: getSeedProfileDescription('minimal') },
@@ -74,7 +74,7 @@ router.get('/seed-profiles', async (_req: Request, res: Response) => {
  * POST /api/v1/workspaces
  * Create a new workspace (authenticated users only)
  */
-router.post('/', requireAuth, async (req: Request, res: Response) => {
+router.post('/', requireAuth, requirePermission('Users', 'create'), async (req: Request, res: Response) => {
   try {
     if (!req.authUser) {
       const response: ApiResponse<null> = {
@@ -165,7 +165,7 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
  * GET /api/v1/workspaces/:id
  * Returns a single workspace by ID
  */
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', requirePermission('Users', 'view'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
@@ -224,7 +224,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-router.patch('/:id', requireAuth, async (req: Request, res: Response) => {
+router.patch('/:id', requireAuth, requirePermission('Users', 'edit'), async (req: Request, res: Response) => {
   try {
     if (!req.authUser) {
       return res.status(401).json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
@@ -322,7 +322,7 @@ router.post('/:id/archive', requireAuth, requirePermission('Users', 'delete'), a
  * GET /api/v1/workspaces/:workspaceId/members
  * Get workspace members
  */
-router.get('/:workspaceId/members', requireAuth, async (req: Request, res: Response) => {
+router.get('/:workspaceId/members', requireAuth, requirePermission('Users', 'view'), async (req: Request, res: Response) => {
   try {
     if (!req.authUser) {
       const response: ApiResponse<null> = {
@@ -365,7 +365,7 @@ router.get('/:workspaceId/members', requireAuth, async (req: Request, res: Respo
  * GET /api/v1/workspaces/:workspaceId/invitations
  * Get pending invitations (admin only)
  */
-router.get('/:workspaceId/invitations', requireAuth, async (req: Request, res: Response) => {
+router.get('/:workspaceId/invitations', requireAuth, requirePermission('Users', 'view'), async (req: Request, res: Response) => {
   try {
     if (!req.authUser) {
       const response: ApiResponse<null> = {
@@ -408,7 +408,7 @@ router.get('/:workspaceId/invitations', requireAuth, async (req: Request, res: R
  * POST /api/v1/workspaces/:workspaceId/invitations
  * Create a new invitation (admin only)
  */
-router.post('/:workspaceId/invitations', requireAuth, async (req: Request, res: Response) => {
+router.post('/:workspaceId/invitations', requireAuth, requirePermission('Users', 'assign'), async (req: Request, res: Response) => {
   try {
     if (!req.authUser) {
       const response: ApiResponse<null> = {
@@ -512,7 +512,7 @@ router.post('/:workspaceId/invitations', requireAuth, async (req: Request, res: 
  * DELETE /api/v1/workspaces/:workspaceId/invitations/:invitationId
  * Delete an invitation (admin only)
  */
-router.delete('/:workspaceId/invitations/:invitationId', requireAuth, async (req: Request, res: Response) => {
+router.delete('/:workspaceId/invitations/:invitationId', requireAuth, requirePermission('Users', 'delete'), async (req: Request, res: Response) => {
   try {
     if (!req.authUser) {
       const response: ApiResponse<null> = {
