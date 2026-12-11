@@ -3,13 +3,14 @@ import type { ApiResponse, DocumentReviewLog } from '../types/models.js';
 import * as documentReviewLogsRepo from '../repositories/documentReviewLogsRepo.js';
 import * as reviewTasksRepo from '../repositories/reviewTasksRepo.js';
 import * as governanceDocumentsRepo from '../repositories/governanceDocumentsRepo.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 import { getWorkspaceId } from '../workspace.js';
 
 const router = Router();
 
 // GET /api/v1/document-review-logs/by-document/:documentId
 // Returns all review logs for a specific document
-router.get('/by-document/:documentId', async (req, res) => {
+router.get('/by-document/:documentId', requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { documentId } = req.params;
@@ -36,7 +37,7 @@ router.get('/by-document/:documentId', async (req, res) => {
 
 // GET /api/v1/document-review-logs/by-task/:taskId
 // Returns all review logs for a specific task
-router.get('/by-task/:taskId', async (req, res) => {
+router.get('/by-task/:taskId', requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { taskId } = req.params;
@@ -63,7 +64,7 @@ router.get('/by-task/:taskId', async (req, res) => {
 
 // POST /api/v1/document-review-logs
 // Creates a new review log entry
-router.post('/', async (req, res) => {
+router.post('/', requirePermission('Policies', 'approve'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const input = req.body;

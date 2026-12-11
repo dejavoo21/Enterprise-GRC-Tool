@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, EmptyStatePanel, Modal, PageHeader, PageSectionCard, PageToolbar, SummaryMetricStrip } from '../components';
 import { DataTable } from '../components/DataTable';
+import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiCall } from '../lib/api';
 import { theme } from '../theme';
@@ -403,6 +404,10 @@ function CompleteTaskModal({
 }
 
 export function ReviewTasks() {
+  const { hasPermission } = useAuth();
+  const canCreateTask = hasPermission('Policies', 'create');
+  const canEditTask = hasPermission('Policies', 'edit');
+  const canApproveTask = hasPermission('Policies', 'approve');
   const { currentWorkspace } = useWorkspace();
   const [tasks, setTasks] = useState<ReviewTask[]>([]);
   const [documents, setDocuments] = useState<GovernanceDocument[]>([]);
@@ -470,6 +475,7 @@ export function ReviewTasks() {
   }, [fetchDocuments]);
 
   const handleCreateTask = async (input: CreateReviewTaskInput) => {
+    if (!canCreateTask) return;
     const result: ApiResponse<ReviewTask> = await apiCall(`${API_BASE}/review-tasks`, {
       method: 'POST',
       headers: {
@@ -487,7 +493,7 @@ export function ReviewTasks() {
   };
 
   const handleCompleteTask = async (decision: DocumentReviewDecision, comments?: string, newVersion?: string) => {
-    if (!selectedTask) return;
+    if (!selectedTask || !canApproveTask) return;
 
     const completeResult: ApiResponse<ReviewTask> = await apiCall(`${API_BASE}/review-tasks/${selectedTask.id}/complete`, {
       method: 'PATCH',
@@ -523,6 +529,7 @@ export function ReviewTasks() {
   };
 
   const handleStartTask = async (task: ReviewTask) => {
+    if (!canEditTask) return;
     setMutationError(null);
     try {
       const result: ApiResponse<ReviewTask> = await apiCall(`${API_BASE}/review-tasks/${task.id}`, {
@@ -653,12 +660,12 @@ export function ReviewTasks() {
         return (
           <div style={{ display: 'flex', gap: theme.spacing[2] }}>
             {(item.status === 'open' || item.status === 'overdue') ? (
-              <Button variant="primary" onClick={(e) => { e.stopPropagation(); handleStartTask(item); }}>
+              <Button variant="primary" disabled={!canEditTask} title={!canEditTask ? 'Starting a review task requires Policies.edit permission.' : undefined} onClick={(e) => { e.stopPropagation(); handleStartTask(item); }}>
                 Start
               </Button>
             ) : null}
             {item.status === 'in_progress' ? (
-              <Button variant="primary" onClick={(e) => { e.stopPropagation(); setSelectedTask(item); setIsCompleteModalOpen(true); }}>
+              <Button variant="primary" disabled={!canApproveTask} title={!canApproveTask ? 'Completing a review decision requires Policies.approve permission.' : undefined} onClick={(e) => { e.stopPropagation(); if (canApproveTask) { setSelectedTask(item); setIsCompleteModalOpen(true); } }}>
                 Complete
               </Button>
             ) : null}
@@ -669,7 +676,7 @@ export function ReviewTasks() {
   ];
 
   const filterSection = (
-    <PageToolbar actions={<Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>New Task</Button>}>
+    <PageToolbar actions={<Button variant="primary" disabled={!canCreateTask} title={!canCreateTask ? 'Creating a review task requires Policies.create permission.' : undefined} onClick={() => { if (canCreateTask) setIsCreateModalOpen(true); }}>New Task</Button>}>
       <select
         value={selectedStatus}
         onChange={(e) => setSelectedStatus(e.target.value as ReviewTaskStatus | '')}
@@ -817,7 +824,7 @@ export function ReviewTasks() {
         <EmptyStatePanel
           title="No review tasks are in the queue"
           description="Create the first review assignment to start tracking document owners, due dates, and completion decisions."
-          actions={<Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>Create Review Task</Button>}
+          actions={<Button variant="primary" disabled={!canCreateTask} title={!canCreateTask ? 'Creating a review task requires Policies.create permission.' : undefined} onClick={() => { if (canCreateTask) setIsCreateModalOpen(true); }}>Create Review Task</Button>}
         />
       ) : (
         <PageSectionCard

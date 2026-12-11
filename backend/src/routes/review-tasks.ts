@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { ApiResponse, ReviewTask } from '../types/models.js';
 import * as reviewTasksRepo from '../repositories/reviewTasksRepo.js';
 import * as governanceDocumentsRepo from '../repositories/governanceDocumentsRepo.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 import { getWorkspaceId } from '../workspace.js';
 
 const router = Router();
@@ -12,7 +13,7 @@ function isValidEmail(value: unknown): value is string {
 
 // GET /api/v1/review-tasks
 // Returns all review tasks for the workspace
-router.get('/', async (req, res) => {
+router.get('/', requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { status, assignee, documentId } = req.query;
@@ -42,7 +43,7 @@ router.get('/', async (req, res) => {
 });
 
 // GET /api/v1/review-tasks/summary
-router.get('/summary', async (req, res) => {
+router.get('/summary', requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const allTasks = await reviewTasksRepo.getReviewTasks(workspaceId);
@@ -88,7 +89,7 @@ router.get('/summary', async (req, res) => {
 });
 
 // GET /api/v1/review-tasks/:id
-router.get('/:id', async (req, res) => {
+router.get('/:id', requirePermission('Policies', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -124,7 +125,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/v1/review-tasks
-router.post('/', async (req, res) => {
+router.post('/', requirePermission('Policies', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const input = req.body;
@@ -194,7 +195,7 @@ router.post('/', async (req, res) => {
 });
 
 // PATCH /api/v1/review-tasks/:id
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', requirePermission('Policies', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -244,7 +245,7 @@ router.patch('/:id', async (req, res) => {
 
 // PATCH /api/v1/review-tasks/:id/complete
 // Marks a task as completed and optionally updates the document's review dates
-router.patch('/:id/complete', async (req, res) => {
+router.patch('/:id/complete', requirePermission('Policies', 'approve'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -304,7 +305,7 @@ router.patch('/:id/complete', async (req, res) => {
 });
 
 // DELETE /api/v1/review-tasks/:id
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('Policies', 'delete'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;

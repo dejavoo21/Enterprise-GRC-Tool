@@ -44,3 +44,24 @@ test('review task and document requests are independently generation controlled'
   assert.match(page, /const sequenceRef = taskRequestSequence;\s*void fetchTasks\(\);\s*return \(\) => \{ sequenceRef\.current\+\+; \};\s*\}, \[fetchTasks\]\);/);
   assert.match(page, /const sequenceRef = documentRequestSequence;\s*void fetchDocuments\(\);\s*return \(\) => \{ sequenceRef\.current\+\+; \};\s*\}, \[fetchDocuments\]\);/);
 });
+
+test('review task lifecycle uses exact policy permissions', async () => {
+  const page = await readFile(path.join(root, 'frontend/src/pages/ReviewTasks.tsx'), 'utf8');
+  const index = await readFile(path.join(root, 'backend/src/index.ts'), 'utf8');
+  const tasks = await readFile(path.join(root, 'backend/src/routes/review-tasks.ts'), 'utf8');
+  const logs = await readFile(path.join(root, 'backend/src/routes/document-review-logs.ts'), 'utf8');
+
+  assert.match(index, /review-tasks', requireAuth, requireAuthenticatedWorkspace, reviewTasksRouter/);
+  assert.match(index, /document-review-logs', requireAuth, requireAuthenticatedWorkspace, documentReviewLogsRouter/);
+  assert.match(tasks, /router\.post\('\/', requirePermission\('Policies', 'create'\)/);
+  assert.match(tasks, /router\.patch\('\/:id', requirePermission\('Policies', 'edit'\)/);
+  assert.match(tasks, /router\.patch\('\/:id\/complete', requirePermission\('Policies', 'approve'\)/);
+  assert.match(tasks, /router\.delete\('\/:id', requirePermission\('Policies', 'delete'\)/);
+  assert.match(logs, /router\.post\('\/', requirePermission\('Policies', 'approve'\)/);
+  assert.match(page, /hasPermission\('Policies', 'create'\)/);
+  assert.match(page, /hasPermission\('Policies', 'edit'\)/);
+  assert.match(page, /hasPermission\('Policies', 'approve'\)/);
+  assert.match(page, /if \(!canCreateTask\) return;/);
+  assert.match(page, /if \(!selectedTask \|\| !canApproveTask\) return;/);
+  assert.match(page, /if \(!canEditTask\) return;/);
+});

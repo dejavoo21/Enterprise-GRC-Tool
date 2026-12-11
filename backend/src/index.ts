@@ -132,8 +132,8 @@ app.use('/api/v1/pricing-models', requireAuth, requireAuthenticatedWorkspace, re
 app.use('/api/v1/training-engagements', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Training'), trainingEngagementsRouter);
 app.use('/api/v1/awareness-content', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Training'), awarenessContentRouter);
 app.use('/api/v1/governance-documents', requireAuth, requireAuthenticatedWorkspace, governanceDocumentsRouter);
-app.use('/api/v1/review-tasks', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Policies'), reviewTasksRouter);
-app.use('/api/v1/document-review-logs', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Policies'), documentReviewLogsRouter);
+app.use('/api/v1/review-tasks', requireAuth, requireAuthenticatedWorkspace, reviewTasksRouter);
+app.use('/api/v1/document-review-logs', requireAuth, requireAuthenticatedWorkspace, documentReviewLogsRouter);
 app.use('/api/v1/frameworks', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Settings'), frameworksRouter);
 app.use('/api/v1/framework-assessment-scopes', requireAuth, requireAuthenticatedWorkspace, frameworkAssessmentScopesRouter);
 app.use('/api/v1/reports/data-protection', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Reports', { POST: 'view' }), dataProtectionReportsRouter);
