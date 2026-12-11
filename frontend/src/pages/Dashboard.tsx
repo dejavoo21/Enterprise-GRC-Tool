@@ -1496,12 +1496,12 @@ function ExecutiveStatusBanner({
 function ExecutiveHealthCard({
   score,
   trend,
-  confidence,
+  inputCoverage,
   onClick,
 }: {
   score: number | null;
   trend: string;
-  confidence: string;
+  inputCoverage: string;
   onClick?: () => void;
 }) {
   const tone: Tone = score === null ? 'default' : getToneFromScore(score);
@@ -1542,7 +1542,7 @@ function ExecutiveHealthCard({
             <Badge variant={tone === 'critical' ? 'danger' : tone === 'warning' ? 'warning' : tone === 'success' ? 'success' : 'default'} size="sm">
               {trend}
             </Badge>
-            <Badge variant="default" size="sm">Confidence {score === null ? 'Unavailable' : confidence}</Badge>
+            <Badge variant="default" size="sm">Recorded inputs {inputCoverage}</Badge>
           </div>
           <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary, lineHeight: 1.5 }}>
             {score === null
@@ -2147,38 +2147,23 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const resilienceScore = effectiveResilience.score;
   const aiGovernanceScore = effectiveAi.score;
   const recordedBoardPackStatus = reportingCenterState?.boardDashboard.boardPackStatus || 'Not assessed';
-  const executiveHealthIndex = useMemo(() => {
-    const components = [
+  const executiveHealthComponents = useMemo(
+    () => [
       ...(enterpriseRiskScore === null ? [] : [{ value: enterpriseRiskScore, weight: 0.22 }]),
       ...(metrics.complianceCoverage === null ? [] : [{ value: metrics.complianceCoverage, weight: 0.2 }]),
       ...(auditAverage === null ? [] : [{ value: auditAverage, weight: 0.18 }]),
       ...(vendorExposureScore === null ? [] : [{ value: vendorExposureScore, weight: 0.14 }]),
       ...(resilienceScore === null ? [] : [{ value: resilienceScore, weight: 0.14 }]),
       ...(aiGovernanceScore === null ? [] : [{ value: aiGovernanceScore, weight: 0.12 }]),
-    ];
-    if (components.length === 0) return null;
-    const totalWeight = components.reduce((sum, component) => sum + component.weight, 0);
-    return clamp(components.reduce((sum, component) => sum + component.value * component.weight, 0) / totalWeight);
-  },
+    ],
     [enterpriseRiskScore, metrics.complianceCoverage, auditAverage, vendorExposureScore, resilienceScore, aiGovernanceScore],
   );
-  const dataQuality = useMemo(() => {
-    const populatedSignals = [
-      executiveData.risks.length > 0,
-      executiveData.controls.length > 0,
-      executiveData.evidence.length > 0,
-      effectiveAuditSummary.length > 0,
-      effectiveTrainingSummary.activeCampaigns > 0,
-      executiveData.vendorAssessments.length > 0,
-    ].filter(Boolean).length;
-    const freshnessPenalty = evidenceHealth.expired > 0 ? 10 : evidenceHealth.dueForReview > 0 ? 5 : 0;
-    const score = clamp((populatedSignals / 6) * 100 - freshnessPenalty);
-    return {
-      score,
-      label: score >= 85 ? 'Good' : score >= 70 ? 'Monitor' : 'Needs attention',
-      tone: getToneFromScore(score, 85, 70),
-    };
-  }, [effectiveAuditSummary.length, effectiveTrainingSummary.activeCampaigns, evidenceHealth.dueForReview, evidenceHealth.expired, executiveData.controls.length, executiveData.evidence.length, executiveData.risks.length, executiveData.vendorAssessments.length]);
+  const executiveHealthIndex = useMemo(() => {
+    if (executiveHealthComponents.length === 0) return null;
+    const totalWeight = executiveHealthComponents.reduce((sum, component) => sum + component.weight, 0);
+    return clamp(executiveHealthComponents.reduce((sum, component) => sum + component.value * component.weight, 0) / totalWeight);
+  }, [executiveHealthComponents]);
+  const executiveHealthInputCoverage = `${executiveHealthComponents.length}/6`;
   const topRiskCategorySegments = useMemo(() => {
     const groups = [
       {
@@ -2777,7 +2762,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       </section>
 
       <section style={{ display: isExecutiveDashboard && showDashboardTab('overview') ? 'grid' : 'none', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: theme.spacing[2], alignItems: 'start' }}>
-        <ExecutiveHealthCard score={executiveHealthIndex} trend={enterpriseTrendLabel} confidence={dataQuality.score >= 80 ? 'High' : 'Medium'} onClick={() => navigateTo('dashboard')} />
+        <ExecutiveHealthCard score={executiveHealthIndex} trend={enterpriseTrendLabel} inputCoverage={executiveHealthInputCoverage} onClick={() => navigateTo('dashboard')} />
         <ChartPanel title="Executive Alerts" subtitle="Counts, severity, drill-down" summary={<Badge variant="warning" size="sm">{executiveAlerts.filter((item) => item.count > 0).length} active</Badge>}>
           <ExecutiveAlertsPanel items={executiveAlerts} onNavigate={navigateTo} />
         </ChartPanel>
@@ -3340,7 +3325,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       </section>
 
       <section style={{ display: 'none', gridTemplateColumns: 'minmax(320px, 0.95fr) minmax(280px, 1fr) minmax(280px, 1fr)', gap: theme.spacing[2], alignItems: 'start' }}>
-        <ExecutiveHealthCard score={executiveHealthIndex} trend={enterpriseTrendLabel} confidence={dataQuality.score >= 80 ? 'High' : 'Medium'} onClick={() => navigateTo('dashboard')} />
+        <ExecutiveHealthCard score={executiveHealthIndex} trend={enterpriseTrendLabel} inputCoverage={executiveHealthInputCoverage} onClick={() => navigateTo('dashboard')} />
         <ChartPanel title="Executive Alerts" subtitle="Counts, severity, drill-down" summary={<Badge variant="warning" size="sm">{executiveAlerts.filter((item) => item.count > 0).length} active</Badge>}>
           <ExecutiveAlertsPanel items={executiveAlerts} onNavigate={navigateTo} />
         </ChartPanel>

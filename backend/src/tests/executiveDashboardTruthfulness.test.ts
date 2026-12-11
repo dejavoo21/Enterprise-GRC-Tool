@@ -193,11 +193,11 @@ test('executive risk posture remains unassessed without risks in scope', () => {
 test('executive health remains unassessed when every component is absent', () => {
   const dashboard = read('../frontend/src/pages/Dashboard.tsx');
 
-  assert.match(dashboard, /if \(components\.length === 0\) return null/);
+  assert.match(dashboard, /if \(executiveHealthComponents\.length === 0\) return null/);
   assert.match(dashboard, /score: number \| null/);
   assert.match(dashboard, /score === null \? 'Not assessed' : clamp\(score\)/);
   assert.match(dashboard, /score === null \? 'Awaiting recorded assessments'/);
-  assert.match(dashboard, /Confidence \{score === null \? 'Unavailable' : confidence\}/);
+  assert.match(dashboard, /Recorded inputs \{inputCoverage\}/);
   assert.match(dashboard, /'No recorded Executive Health components are available\.'/);
   assert.equal((dashboard.match(/tone === 'success' \? 'success' : 'default'/g) || []).length >= 2, true);
 });
@@ -292,4 +292,14 @@ test('governance review workload is not presented as exceptions or overdue polic
   assert.match(dashboard, /title: 'Governance & Policies'[^\r\n]*'Not assessed'[^\r\n]*'No governance records'/);
   assert.doesNotMatch(dashboard, /label: 'Policy Exceptions'/);
   assert.doesNotMatch(dashboard, /label: 'Overdue policies'/);
+});
+
+test('executive health discloses recorded input coverage without inventing confidence', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const executiveHealthComponents = useMemo/);
+  assert.match(dashboard, /const executiveHealthInputCoverage = `\$\{executiveHealthComponents\.length\}\/6`/);
+  assert.match(dashboard, /Recorded inputs \{inputCoverage\}/);
+  assert.doesNotMatch(dashboard, /populatedSignals|freshnessPenalty/);
+  assert.doesNotMatch(dashboard, /Confidence \{score === null \? 'Unavailable'/);
 });
