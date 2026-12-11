@@ -64,6 +64,10 @@ import {
   fetchDpiaHistory,
   fetchDataClassificationHistory,
   fetchPrivacyState,
+  fetchPrivacyFrameworkCatalog,
+  adoptPrivacyFramework,
+  decidePrivacyFramework,
+  fetchPrivacyFrameworkHistory,
   recordPrivacyComplianceAssessment,
   fetchPrivacyComplianceAssessmentHistory,
   generatePrivacyReport,
@@ -108,6 +112,8 @@ import type {
   PrivacyRopaLifecycleEvent,
   PrivacyComplianceProgramRecord,
   PrivacyComplianceAssessmentEvent,
+  PrivacyFrameworkRecord,
+  PrivacyFrameworkLifecycleEvent,
 } from '../types/privacy';
 import { EsgRiskLinkSelector } from '../components/EsgRiskLinkSelector';
 
@@ -119,14 +125,15 @@ const pageStyle = {
   overflowX: 'hidden' as const,
 };
 
-type PrivacyActivityTargetType = 'privacy_data_inventory' | 'privacy_ropa' | 'privacy_dpia' | 'privacy_risk' | 'privacy_consent' | 'privacy_dsar' | 'privacy_breach' | 'privacy_retention' | 'privacy_transfer' | 'privacy_third_party' | 'privacy_data_governance' | 'privacy_lineage' | 'privacy_quality' | 'privacy_discovery' | 'privacy_audit' | 'privacy_compliance_program' | 'privacy_report';
-const privacyActivityTargetTypes: PrivacyActivityTargetType[] = ['privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_compliance_program', 'privacy_report'];
+type PrivacyActivityTargetType = 'privacy_framework' | 'privacy_data_inventory' | 'privacy_ropa' | 'privacy_dpia' | 'privacy_risk' | 'privacy_consent' | 'privacy_dsar' | 'privacy_breach' | 'privacy_retention' | 'privacy_transfer' | 'privacy_third_party' | 'privacy_data_governance' | 'privacy_lineage' | 'privacy_quality' | 'privacy_discovery' | 'privacy_audit' | 'privacy_compliance_program' | 'privacy_report';
+const privacyActivityTargetTypes: PrivacyActivityTargetType[] = ['privacy_framework', 'privacy_data_inventory', 'privacy_ropa', 'privacy_dpia', 'privacy_risk', 'privacy_consent', 'privacy_dsar', 'privacy_breach', 'privacy_retention', 'privacy_transfer', 'privacy_third_party', 'privacy_data_governance', 'privacy_lineage', 'privacy_quality', 'privacy_discovery', 'privacy_audit', 'privacy_compliance_program', 'privacy_report'];
 
 function isPrivacyActivityTargetType(value: string | null): value is PrivacyActivityTargetType {
   return Boolean(value && privacyActivityTargetTypes.includes(value as PrivacyActivityTargetType));
 }
 
 function hasPrivacyActivityRecord(state: PrivacyState, type: PrivacyActivityTargetType, id: string) {
+  if (type === 'privacy_framework') return state.frameworks.some((item) => item.id === id);
   if (type === 'privacy_data_inventory') return state.dataInventory.some((item) => item.id === id);
   if (type === 'privacy_ropa') return state.ropaRecords.some((item) => item.id === id);
   if (type === 'privacy_dpia') return state.dpias.some((item) => item.id === id);
@@ -357,6 +364,20 @@ export function PrivacyDataGovernance() {
   const [complianceHistory, setComplianceHistory] = useState<PrivacyComplianceAssessmentEvent[]>([]);
   const [complianceHistoryLoading, setComplianceHistoryLoading] = useState(false);
   const [complianceHistoryError, setComplianceHistoryError] = useState<string | null>(null);
+  const [frameworkManagerOpen, setFrameworkManagerOpen] = useState(false);
+  const [frameworkCatalog, setFrameworkCatalog] = useState<Array<{ code: string; name: string; description: string | null }>>([]);
+  const [frameworkCatalogLoading, setFrameworkCatalogLoading] = useState(false);
+  const [frameworkCatalogError, setFrameworkCatalogError] = useState<string | null>(null);
+  const [frameworkCode, setFrameworkCode] = useState('');
+  const [frameworkRationale, setFrameworkRationale] = useState('');
+  const [frameworkAdoptionAcknowledged, setFrameworkAdoptionAcknowledged] = useState(false);
+  const [frameworkDecision, setFrameworkDecision] = useState<{ record: PrivacyFrameworkRecord; action: 'activate' | 'retire' | 'reactivate' } | null>(null);
+  const [frameworkDecisionRationale, setFrameworkDecisionRationale] = useState('');
+  const [frameworkDecisionAcknowledged, setFrameworkDecisionAcknowledged] = useState(false);
+  const [frameworkHistoryRecord, setFrameworkHistoryRecord] = useState<PrivacyFrameworkRecord | null>(null);
+  const [frameworkHistory, setFrameworkHistory] = useState<PrivacyFrameworkLifecycleEvent[]>([]);
+  const [frameworkHistoryLoading, setFrameworkHistoryLoading] = useState(false);
+  const [frameworkHistoryError, setFrameworkHistoryError] = useState<string | null>(null);
   const routeRecordId = searchParams.get('record') || '';
   const requestedRecordType = searchParams.get('recordType');
   const routeRecordType = isPrivacyActivityTargetType(requestedRecordType) ? requestedRecordType : null;
@@ -462,6 +483,7 @@ export function PrivacyDataGovernance() {
     complianceHistoryRequestSequence.current++;
     setRopaTransition(null); setRopaRationale(''); setRopaEvidence(''); setRopaAcknowledged(false); setHistoryRopa(null); setRopaHistory([]); setRopaHistoryLoading(false); setRopaHistoryError(null);
     setComplianceAssessment(null); setComplianceRationale(''); setComplianceEvidence([]); setComplianceAcknowledged(false); setHistoryCompliance(null); setComplianceHistory([]); setComplianceHistoryLoading(false); setComplianceHistoryError(null);
+    setFrameworkManagerOpen(false); setFrameworkCatalog([]); setFrameworkCatalogError(null); setFrameworkCode(''); setFrameworkRationale(''); setFrameworkAdoptionAcknowledged(false); setFrameworkDecision(null); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); setFrameworkHistoryRecord(null); setFrameworkHistory([]); setFrameworkHistoryError(null);
     setDpiaHistory({});
     void loadState();
     return () => { sequenceRef.current++; };
@@ -1154,6 +1176,25 @@ export function PrivacyDataGovernance() {
     } : { frameworkCode: state?.frameworks.find((item) => item.status === 'active')?.code || '', score: 0, targetScore: 80, gapCount: 0, evidenceCoveragePercent: 0, riskExposureScore: 0, controlCoveragePercent: 0, readinessPercent: 0 });
     setComplianceRationale(''); setComplianceEvidence([]); setComplianceAcknowledged(false); setError(null);
   };
+  const openFrameworkManager = async () => {
+    setFrameworkManagerOpen(true); setFrameworkCatalog([]); setFrameworkCatalogError(null); setFrameworkCatalogLoading(true); setFrameworkCode(''); setFrameworkRationale(''); setFrameworkAdoptionAcknowledged(false);
+    try { setFrameworkCatalog(await fetchPrivacyFrameworkCatalog()); }
+    catch (err) { setFrameworkCatalogError(err instanceof Error ? err.message : 'Unable to load the canonical Privacy framework catalog'); }
+    finally { setFrameworkCatalogLoading(false); }
+  };
+  const confirmFrameworkAdoption = async () => {
+    await handleAction('framework-adoption', () => adoptPrivacyFramework({ code: frameworkCode, rationale: frameworkRationale.trim() }), () => { setFrameworkCode(''); setFrameworkRationale(''); setFrameworkAdoptionAcknowledged(false); setFrameworkManagerOpen(false); });
+  };
+  const confirmFrameworkDecision = async () => {
+    if (!frameworkDecision) return;
+    await handleAction(`framework-${frameworkDecision.action}`, () => decidePrivacyFramework(frameworkDecision.record.id, { action: frameworkDecision.action, rationale: frameworkDecisionRationale.trim() }), () => { setFrameworkDecision(null); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); });
+  };
+  const openFrameworkHistory = async (record: PrivacyFrameworkRecord) => {
+    setFrameworkHistoryRecord(record); setFrameworkHistory([]); setFrameworkHistoryError(null); setFrameworkHistoryLoading(true);
+    try { setFrameworkHistory(await fetchPrivacyFrameworkHistory(record.id)); }
+    catch (err) { setFrameworkHistoryError(err instanceof Error ? err.message : 'Unable to load framework history'); }
+    finally { setFrameworkHistoryLoading(false); }
+  };
   const closeComplianceAssessment = () => { if (!working) setComplianceAssessment(null); };
   const confirmComplianceAssessment = async () => {
     await handleAction('compliance-assessment', () => recordPrivacyComplianceAssessment({
@@ -1616,9 +1657,10 @@ export function PrivacyDataGovernance() {
             <PageSectionCard
               title="Privacy Compliance Engine"
               subtitle="Framework readiness for GDPR, POPIA, ISO 27701, NIST Privacy Framework, HIPAA Privacy, and related obligations."
-              action={<div style={{ display: 'flex', gap: theme.spacing[2], alignItems: 'center', flexWrap: 'wrap' }}><Badge variant={stateData.summary.complianceScore === null ? 'default' : stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore === null ? 'Readiness not assessed' : `${stateData.summary.complianceScore}% readiness`}</Badge><Button variant="outline" onClick={() => openComplianceAssessment()} disabled={Boolean(working) || !stateData.frameworks.some((item) => item.status === 'active')} title={stateData.frameworks.some((item) => item.status === 'active') ? undefined : 'No active Privacy framework is configured'}>Record assessment</Button></div>}
+              action={<div style={{ display: 'flex', gap: theme.spacing[2], alignItems: 'center', flexWrap: 'wrap' }}><Badge variant={stateData.summary.complianceScore === null ? 'default' : stateData.summary.complianceScore >= 80 ? 'success' : 'warning'} size="sm">{stateData.summary.complianceScore === null ? 'Readiness not assessed' : `${stateData.summary.complianceScore}% readiness`}</Badge><Button variant="outline" onClick={() => void openFrameworkManager()} disabled={Boolean(working)}>Manage frameworks</Button><Button variant="outline" onClick={() => openComplianceAssessment()} disabled={Boolean(working) || !stateData.frameworks.some((item) => item.status === 'active')} title={stateData.frameworks.some((item) => item.status === 'active') ? undefined : 'No active Privacy framework is configured'}>Record assessment</Button></div>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
+                {stateData.frameworks.length ? <div style={{ display: 'grid', gap: theme.spacing[2] }}>{stateData.frameworks.map((framework) => <Card id={`privacy-activity-privacy_framework-${framework.id}`} key={framework.id} style={{ padding: theme.spacing[2], display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing[2], flexWrap: 'wrap', ...activityStyle('privacy_framework', framework.id) }}><div><strong>{framework.name}</strong><div style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{framework.code} · {framework.status}</div></div><div style={{ display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}><Button variant="ghost" size="sm" onClick={() => void openFrameworkHistory(framework)}>History</Button>{framework.status === 'planned' ? <Button variant="outline" size="sm" onClick={() => { setFrameworkDecision({ record: framework, action: 'activate' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Activate</Button> : null}{framework.status === 'active' ? <Button variant="outline" size="sm" onClick={() => { setFrameworkDecision({ record: framework, action: 'retire' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Retire</Button> : null}{framework.status === 'retired' ? <Button variant="outline" size="sm" onClick={() => { setFrameworkDecision({ record: framework, action: 'reactivate' }); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); }}>Reactivate</Button> : null}</div></Card>)}</div> : <div role="status" style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>No Privacy framework has been adopted for this workspace.</div>}
                 {stateData.compliancePrograms.length === 0 ? (
                   <div role="status" style={{ padding: theme.spacing[3], borderRadius: theme.borderRadius.md, backgroundColor: theme.colors.surfaceHover, color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>
                     No privacy compliance assessments are recorded. Readiness remains not assessed until a governed assessment workflow records reviewed evidence.
@@ -1847,6 +1889,13 @@ export function PrivacyDataGovernance() {
           {ropaHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}
         </div>
       </Modal>
+      <Modal accessibleDialog isOpen={frameworkManagerOpen} onClose={() => { if (!working) setFrameworkManagerOpen(false); }} title="Adopt Privacy framework" width="680px" footer={<><Button variant="secondary" onClick={() => setFrameworkManagerOpen(false)} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmFrameworkAdoption()} disabled={Boolean(working) || frameworkCatalogLoading || !frameworkCode || frameworkRationale.trim().length < 10 || !frameworkAdoptionAcknowledged}>{working ? 'Saving...' : 'Create planned adoption'}</Button></>}>
+        <fieldset disabled={Boolean(working) || frameworkCatalogLoading} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Select a canonical Privacy framework. Adoption starts planned and requires an independent approver before assessments can use it.</p>{frameworkCatalogLoading ? <div role="status">Loading canonical Privacy frameworks...</div> : null}{frameworkCatalogError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{frameworkCatalogError}</div> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Canonical framework<select value={frameworkCode} onChange={(event) => setFrameworkCode(event.target.value)} required><option value="">Select framework</option>{frameworkCatalog.filter((item) => !(state?.frameworks ?? []).some((existing) => existing.code === item.code)).map((item) => <option key={item.code} value={item.code}>{item.name} ({item.code})</option>)}</select></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Adoption rationale<textarea minLength={10} maxLength={1000} rows={4} value={frameworkRationale} onChange={(event) => setFrameworkRationale(event.target.value)} required /></label><label style={{ display: 'flex', gap: theme.spacing[2], alignItems: 'flex-start' }}><input type="checkbox" checked={frameworkAdoptionAcknowledged} onChange={(event) => setFrameworkAdoptionAcknowledged(event.target.checked)} /><span>I confirm this is a proposed workspace adoption and not a certification claim.</span></label></fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(frameworkDecision)} onClose={() => { if (!working) setFrameworkDecision(null); }} title={`${frameworkDecision?.action || 'Framework'} Privacy framework`} width="620px" footer={<><Button variant="secondary" onClick={() => setFrameworkDecision(null)} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmFrameworkDecision()} disabled={Boolean(working) || frameworkDecisionRationale.trim().length < 10 || !frameworkDecisionAcknowledged}>{working ? 'Saving...' : 'Record decision'}</Button></>}>
+        <fieldset disabled={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}><strong>{frameworkDecision?.record.name}</strong> is currently {frameworkDecision?.record.status}. The original adopter cannot approve this decision.</p><label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea minLength={10} maxLength={1000} rows={4} value={frameworkDecisionRationale} onChange={(event) => setFrameworkDecisionRationale(event.target.value)} required /></label><label style={{ display: 'flex', gap: theme.spacing[2], alignItems: 'flex-start' }}><input type="checkbox" checked={frameworkDecisionAcknowledged} onChange={(event) => setFrameworkDecisionAcknowledged(event.target.checked)} /><span>I confirm this lifecycle decision is independently reviewed and does not assert certification.</span></label></fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(frameworkHistoryRecord)} onClose={() => setFrameworkHistoryRecord(null)} title="Privacy framework history" width="680px" footer={<Button variant="secondary" onClick={() => setFrameworkHistoryRecord(null)}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[2] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable lifecycle for <strong>{frameworkHistoryRecord?.name}</strong>.</p>{frameworkHistoryLoading ? <div role="status">Loading framework history...</div> : null}{frameworkHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{frameworkHistoryError}</div> : null}{frameworkHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3] }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div>{event.fromStatus || 'not adopted'} to {event.toStatus}</div><div style={{ marginTop: theme.spacing[1] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId}</div></Card>)}</div></Modal>
       <Modal accessibleDialog isOpen={Boolean(complianceAssessment)} onClose={closeComplianceAssessment} title={complianceAssessment === 'new' ? 'Record privacy compliance assessment' : 'Reassess privacy compliance'} width="780px" footer={<><Button variant="secondary" onClick={closeComplianceAssessment} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmComplianceAssessment()} disabled={Boolean(working) || !complianceAcknowledged || complianceRationale.trim().length < 10 || complianceEvidence.length === 0 || !complianceDraft.frameworkCode.trim()}>{working ? 'Saving...' : 'Record assessment'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
           <p style={{ margin: 0, color: theme.colors.text.secondary }}>Record reviewed assessment facts and evidence references. LAFLO derives the status from the supplied score, target and gaps; this does not independently certify legal or framework compliance.</p>

@@ -52,6 +52,10 @@ import {
   transitionThirdPartyPrivacyAssessment,
   recordPrivacyComplianceAssessment,
   listPrivacyComplianceAssessmentEvents,
+  listPrivacyFrameworkCatalog,
+  adoptPrivacyFramework,
+  decidePrivacyFramework,
+  listPrivacyFrameworkEvents,
 } from '../repositories/privacyRepo.js';
 import { generatePrivacyGovernedReport } from '../services/reportingCenterService.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
@@ -67,6 +71,7 @@ import { PrivacyLineageValidationError } from '../services/privacyLineageRules.j
 import { PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { buildPrivacyReportSummary, PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyComplianceValidationError } from '../services/privacyComplianceRules.js';
+import { PrivacyFrameworkValidationError, type PrivacyFrameworkAction } from '../services/privacyFrameworkRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
 import { PrivacyRopaValidationError, type PrivacyRopaAction } from '../services/privacyRopaRules.js';
 import { PrivacyRetentionValidationError, type PrivacyRetentionAction } from '../services/privacyRetentionRules.js';
@@ -94,6 +99,41 @@ router.get('/state', requirePermission('Reports', 'view'), async (req, res) => {
         message: error instanceof Error ? error.message : 'Failed to load privacy state',
       },
     });
+  }
+});
+
+router.get('/framework-catalog', requirePermission('Policies', 'view'), async (_req, res) => {
+  try { res.json({ data: await listPrivacyFrameworkCatalog(), error: null }); }
+  catch { res.status(500).json({ data: null, error: { code: 'PRIVACY_FRAMEWORK_CATALOG_FAILED', message: 'Failed to load the canonical Privacy framework catalog' } }); }
+});
+
+router.post('/framework-adoptions', requirePermission('Policies', 'edit'), async (req, res) => {
+  try {
+    const record = await adoptPrivacyFramework(getWorkspaceId(req), req.authUser!.userId, req.body?.code, req.body?.rationale);
+    await recordActivity(buildActivityFromRequest(req, { action: 'Privacy framework adoption drafted', category: 'policy', targetType: 'privacy_framework', targetId: record.id, targetName: record.name, newValue: record, outcome: 'success', severity: 'low', notes: 'Canonical Privacy framework adoption recorded as planned pending independent approval.' }));
+    res.status(201).json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof PrivacyFrameworkValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_FRAMEWORK_ADOPTION_FAILED', message: validation ? error.message : 'Failed to adopt Privacy framework' } });
+  }
+});
+
+router.post('/framework-adoptions/:id/decision', requirePermission('Policies', 'approve'), async (req, res) => {
+  try {
+    const record = await decidePrivacyFramework(getWorkspaceId(req), req.params.id, req.authUser!.userId, req.body?.action as PrivacyFrameworkAction, req.body?.rationale);
+    await recordActivity(buildActivityFromRequest(req, { action: `Privacy framework ${req.body?.action} decision`, category: 'policy', targetType: 'privacy_framework', targetId: record.id, targetName: record.name, newValue: record, outcome: 'success', severity: req.body?.action === 'retire' ? 'medium' : 'low', notes: 'Independent workspace framework lifecycle decision recorded.' }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const validation = error instanceof PrivacyFrameworkValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_FRAMEWORK_DECISION_FAILED', message: validation ? error.message : 'Failed to decide Privacy framework lifecycle' } });
+  }
+});
+
+router.get('/framework-adoptions/:id/history', requirePermission('Policies', 'view'), async (req, res) => {
+  try { res.json({ data: await listPrivacyFrameworkEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const validation = error instanceof PrivacyFrameworkValidationError;
+    res.status(validation ? 404 : 500).json({ data: null, error: { code: validation ? 'PRIVACY_FRAMEWORK_NOT_FOUND' : 'PRIVACY_FRAMEWORK_HISTORY_FAILED', message: validation ? error.message : 'Failed to load Privacy framework history' } });
   }
 });
 

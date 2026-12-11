@@ -30,9 +30,24 @@ export interface PrivacyFrameworkRecord {
   workspaceId: string;
   code: string;
   name: string;
-  status: 'active' | 'planned';
+  status: 'active' | 'planned' | 'retired';
+  createdBy?: string | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PrivacyFrameworkLifecycleEvent {
+  id: string;
+  workspaceId: string;
+  privacyFrameworkId: string;
+  action: 'adopted' | 'activate' | 'retire' | 'reactivate';
+  fromStatus: PrivacyFrameworkRecord['status'] | null;
+  toStatus: PrivacyFrameworkRecord['status'];
+  actorId: string;
+  rationale: string;
+  createdAt: string;
 }
 
 export interface DataInventoryRecord {

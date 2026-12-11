@@ -20,6 +20,7 @@ const aiLabels: Record<string, string> = {
 };
 
 const privacyLabels: Record<string, string> = {
+  privacy_framework: 'Open Privacy Framework',
   privacy_data_inventory: 'Open Data Inventory Record',
   privacy_ropa: 'Open Processing Activity',
   privacy_dpia: 'Open DPIA',

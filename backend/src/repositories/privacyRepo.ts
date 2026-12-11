@@ -3,6 +3,7 @@ import { assertDataClassificationTransition, buildPrivacyClassificationDistribut
 import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAuditValidationError, type PrivacyAuditAction } from '../services/privacyAuditRules.js';
 import { assessedAverage, assessedPercentage } from '../services/privacyAnalyticsRules.js';
 import { normalizePrivacyComplianceAssessment, PrivacyComplianceValidationError, type PrivacyComplianceAssessmentInput } from '../services/privacyComplianceRules.js';
+import { normalizePrivacyFrameworkCode, normalizePrivacyFrameworkDecision, PrivacyFrameworkValidationError, type PrivacyFrameworkAction } from '../services/privacyFrameworkRules.js';
 import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
 import { deriveEffectiveConsentStatus, normalizeConsentDecision, normalizeConsentIntake, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
@@ -45,6 +46,7 @@ import type {
   PrivacyGovernanceLifecycleEvent,
   PrivacyLineageReviewEvent,
   PrivacyFrameworkRecord,
+  PrivacyFrameworkLifecycleEvent,
   PrivacyReportRecord,
   PrivacyReportType,
   PrivacyRopaLifecycleEvent,
@@ -68,7 +70,10 @@ const num = (value: unknown) => Number(value || 0);
 const asArray = (value: unknown) => (Array.isArray(value) ? value.map((item) => String(item)) : []);
 
 function mapFramework(row: Row): PrivacyFrameworkRecord {
-  return { id: String(row.id), workspaceId: String(row.workspace_id), code: String(row.code), name: String(row.name), status: row.status as PrivacyFrameworkRecord['status'], createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at) };
+  return { id: String(row.id), workspaceId: String(row.workspace_id), code: String(row.code), name: String(row.name), status: row.status as PrivacyFrameworkRecord['status'], createdBy: row.created_by ? String(row.created_by) : null, approvedBy: row.approved_by ? String(row.approved_by) : null, approvedAt: row.approved_at ? toIso(row.approved_at) : null, createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at) };
+}
+function mapFrameworkEvent(row: Row): PrivacyFrameworkLifecycleEvent {
+  return { id: String(row.id), workspaceId: String(row.workspace_id), privacyFrameworkId: String(row.privacy_framework_id), action: row.action as PrivacyFrameworkLifecycleEvent['action'], fromStatus: row.from_status ? row.from_status as PrivacyFrameworkRecord['status'] : null, toStatus: row.to_status as PrivacyFrameworkRecord['status'], actorId: String(row.actor_id), rationale: String(row.rationale), createdAt: toIso(row.created_at) };
 }
 function mapInventory(row: Row): DataInventoryRecord {
   return {
@@ -1385,6 +1390,56 @@ export async function listDataDiscoveryLifecycleEvents(workspaceId: string, id: 
   if (!exists.rowCount) throw new Error('Discovery scope is unavailable in this workspace.');
   const result = await query('SELECT * FROM privacy_discovery_lifecycle_events WHERE workspace_id=$1 AND discovery_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
   return result.rows.map((row) => mapDiscoveryLifecycleEvent(row as Row));
+}
+export async function listPrivacyFrameworkCatalog() {
+  const result = await query(`SELECT code,name,description FROM frameworks WHERE is_privacy=TRUE ORDER BY name`);
+  return result.rows.map((row) => ({ code: String(row.code), name: String(row.name), description: row.description ? String(row.description) : null }));
+}
+
+export async function adoptPrivacyFramework(workspaceId: string, actorId: string, codeValue: unknown, rationaleValue: unknown) {
+  const code = normalizePrivacyFrameworkCode(codeValue);
+  const rationale = typeof rationaleValue === 'string' ? rationaleValue.trim() : '';
+  if (rationale.length < 10 || rationale.length > 1000) throw new PrivacyFrameworkValidationError('Framework adoption rationale must be between 10 and 1000 characters.');
+  const actor = String(actorId || '').trim();
+  if (!actor) throw new PrivacyFrameworkValidationError('A valid framework adoption actor is required.');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const catalog = await client.query(`SELECT code,name FROM frameworks WHERE code=$1 AND is_privacy=TRUE FOR SHARE`, [code]);
+    if (!catalog.rowCount) throw new PrivacyFrameworkValidationError('The selected framework is not available in the canonical Privacy catalog.');
+    const existing = await client.query(`SELECT id FROM privacy_frameworks WHERE workspace_id=$1 AND code=$2 FOR UPDATE`, [workspaceId, code]);
+    if (existing.rowCount) throw new PrivacyFrameworkValidationError('This Privacy framework is already adopted in the workspace.');
+    const id = generateId('pfw');
+    const result = await client.query(`INSERT INTO privacy_frameworks(id,workspace_id,code,name,status,created_by) VALUES($1,$2,$3,$4,'planned',$5) RETURNING *`, [id, workspaceId, code, String(catalog.rows[0].name), actor]);
+    await client.query(`INSERT INTO privacy_framework_lifecycle_events(id,workspace_id,privacy_framework_id,action,from_status,to_status,actor_id,rationale) VALUES($1,$2,$3,'adopted',NULL,'planned',$4,$5)`, [generateId('pfw_event'), workspaceId, id, actor, rationale]);
+    await client.query('COMMIT');
+    return mapFramework(result.rows[0] as Row);
+  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+}
+
+export async function decidePrivacyFramework(workspaceId: string, id: string, actorId: string, action: PrivacyFrameworkAction, rationale: unknown) {
+  const actor = String(actorId || '').trim();
+  if (!actor) throw new PrivacyFrameworkValidationError('A valid framework decision actor is required.');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query(`SELECT * FROM privacy_frameworks WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, [workspaceId, id]);
+    if (!currentResult.rowCount) throw new PrivacyFrameworkValidationError('Privacy framework adoption is unavailable in this workspace.');
+    const current = mapFramework(currentResult.rows[0] as Row);
+    if (current.createdBy && current.createdBy === actor) throw new PrivacyFrameworkValidationError('The framework adopter cannot approve their own lifecycle decision.');
+    const decision = normalizePrivacyFrameworkDecision(current.status, action, rationale);
+    const result = await client.query(`UPDATE privacy_frameworks SET status=$3,approved_by=$4,approved_at=NOW(),updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId, id, decision.status, actor]);
+    await client.query(`INSERT INTO privacy_framework_lifecycle_events(id,workspace_id,privacy_framework_id,action,from_status,to_status,actor_id,rationale) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [generateId('pfw_event'), workspaceId, id, decision.action, current.status, decision.status, actor, decision.rationale]);
+    await client.query('COMMIT');
+    return mapFramework(result.rows[0] as Row);
+  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+}
+
+export async function listPrivacyFrameworkEvents(workspaceId: string, id: string) {
+  const exists = await query(`SELECT 1 FROM privacy_frameworks WHERE workspace_id=$1 AND id=$2`, [workspaceId, id]);
+  if (!exists.rowCount) throw new PrivacyFrameworkValidationError('Privacy framework adoption is unavailable in this workspace.');
+  const result = await query(`SELECT * FROM privacy_framework_lifecycle_events WHERE workspace_id=$1 AND privacy_framework_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100`, [workspaceId, id]);
+  return result.rows.map((row) => mapFrameworkEvent(row as Row));
 }
 export async function recordPrivacyComplianceAssessment(workspaceId: string, actorId: string, input: PrivacyComplianceAssessmentInput) {
   const reviewedActor = String(actorId || '').trim();

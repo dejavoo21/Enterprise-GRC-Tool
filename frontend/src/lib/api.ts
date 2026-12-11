@@ -601,6 +601,8 @@ import type {
   PrivacyReportType,
   PrivacyComplianceAssessmentEvent,
   PrivacyComplianceProgramRecord,
+  PrivacyFrameworkLifecycleEvent,
+  PrivacyFrameworkRecord,
   PrivacyRopaLifecycleEvent,
   PrivacyRiskRecord,
   PrivacyRiskLifecycleEvent,
@@ -1367,6 +1369,26 @@ export async function fetchPrivacyState(): Promise<PrivacyState> {
   const result = await apiCall<{ data: PrivacyState; error: null }>(
     `${API_BASE}/privacy/state`
   );
+  return result.data;
+}
+
+export async function fetchPrivacyFrameworkCatalog(): Promise<Array<{ code: string; name: string; description: string | null }>> {
+  const result = await apiCall<{ data: Array<{ code: string; name: string; description: string | null }>; error: null }>(`${API_BASE}/privacy/framework-catalog`);
+  return result.data;
+}
+
+export async function adoptPrivacyFramework(payload: { code: string; rationale: string }): Promise<PrivacyFrameworkRecord> {
+  const result = await apiCall<{ data: PrivacyFrameworkRecord; error: null }>(`${API_BASE}/privacy/framework-adoptions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  return result.data;
+}
+
+export async function decidePrivacyFramework(id: string, payload: { action: 'activate' | 'retire' | 'reactivate'; rationale: string }): Promise<PrivacyFrameworkRecord> {
+  const result = await apiCall<{ data: PrivacyFrameworkRecord; error: null }>(`${API_BASE}/privacy/framework-adoptions/${encodeURIComponent(id)}/decision`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  return result.data;
+}
+
+export async function fetchPrivacyFrameworkHistory(id: string): Promise<PrivacyFrameworkLifecycleEvent[]> {
+  const result = await apiCall<{ data: PrivacyFrameworkLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/framework-adoptions/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 
