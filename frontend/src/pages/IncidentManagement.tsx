@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, Button, EmptyStatePanel, Modal, PageHeader } from '../components';
+import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiCall, fetchWorkspaceMembers } from '../lib/api';
 import { assignSecurityCase, commentOnSecurityCase, createSecurityIncident, createSecurityVulnerability, getIncidentManagementState, getSecurityCaseHistory, transitionSecurityCase, updateIncidentCaseContext } from '../lib/incidentManagement';
@@ -76,7 +77,7 @@ function validateReviewedContext(riskGroups: string, indicatorSummary: string, h
   return null;
 }
 
-function CaseFormModal({ kind, incidents, onClose, onCreated }: { kind: Tab; incidents: SecurityIncident[]; onClose: () => void; onCreated: () => Promise<void> }) {
+function CaseFormModal({ kind, incidents, canCreate, onClose, onCreated }: { kind: Tab; incidents: SecurityIncident[]; canCreate: boolean; onClose: () => void; onCreated: () => Promise<void> }) {
   const { currentWorkspace } = useWorkspace();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -146,7 +147,7 @@ function CaseFormModal({ kind, incidents, onClose, onCreated }: { kind: Tab; inc
   }, [currentWorkspace.id]);
 
   const submit = async () => {
-    if (submitLock.current) return;
+    if (!canCreate || submitLock.current) return;
     if (!title.trim() || !owner.trim() || (isIncident && !typeOrReference.trim()) || (isInsiderCase && (!subjectUserId.trim() || !indicatorSummary.trim() || !handlingBasis.trim()))) { setError(isInsiderCase ? 'Complete the title, owner, incident type, subject member ID, indicator summary and handling basis.' : 'Complete the required title, owner and incident type fields.'); return; }
     const contextError = isInsiderCase ? validateReviewedContext(riskGroups, indicatorSummary, handlingBasis) : null;
     if (contextError) { setError(contextError); return; }
@@ -159,8 +160,8 @@ function CaseFormModal({ kind, incidents, onClose, onCreated }: { kind: Tab; inc
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Record could not be created.'); } finally { submitLock.current = false; setSaving(false); }
   };
 
-  return <Modal accessibleDialog isOpen onClose={requestClose} title={isInsiderCase ? 'Record reviewed insider-risk case' : isIncident ? 'Record security incident' : 'Record vulnerability'} width="760px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? 'Saving...' : 'Create record'}</Button></>}>
-    <fieldset className="incidentForm" disabled={saving} aria-busy={saving}>
+  return <Modal accessibleDialog isOpen onClose={requestClose} title={isInsiderCase ? 'Record reviewed insider-risk case' : isIncident ? 'Record security incident' : 'Record vulnerability'} width="760px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving || !canCreate} title={!canCreate ? 'Requires Incidents.create permission.' : undefined}>{saving ? 'Saving...' : 'Create record'}</Button></>}>
+    <fieldset className="incidentForm" disabled={saving || !canCreate} aria-busy={saving}>
       <div className="incidentNotice">Create only a reviewed record. Linked records are validated in this workspace. Evidence selections reference metadata records; this form does not upload a file or claim an attachment exists.</div>
       <div className="incidentFormGrid">
         <label>Title *<input value={title} onChange={event => setTitle(event.target.value)} /></label>
@@ -189,7 +190,7 @@ function CaseFormModal({ kind, incidents, onClose, onCreated }: { kind: Tab; inc
   </Modal>;
 }
 
-function CaseContextModal({ incident, onClose, onSaved }: { incident: SecurityIncident; onClose: () => void; onSaved: () => Promise<void> }) {
+function CaseContextModal({ incident, canEdit, onClose, onSaved }: { incident: SecurityIncident; canEdit: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
   const [caseCategory, setCaseCategory] = useState(incident.caseCategory);
   const [subjectUserId, setSubjectUserId] = useState(incident.subjectUserId || '');
   const [riskGroups, setRiskGroups] = useState(incident.riskGroupLabels.join(', '));
@@ -209,7 +210,7 @@ function CaseContextModal({ incident, onClose, onSaved }: { incident: SecurityIn
     }
   };
   const submit = async () => {
-    if (submitLock.current) return;
+    if (!canEdit || submitLock.current) return;
     if (!notes.trim() || (insiderCase && (!subjectUserId.trim() || !indicatorSummary.trim() || !handlingBasis.trim()))) { setError('Change rationale is required. Insider-risk cases also require subject member ID, indicator summary and handling basis.'); return; }
     const contextError = validateReviewedContext(riskGroups, indicatorSummary, handlingBasis, notes);
     if (contextError) { setError(contextError); return; }
@@ -218,10 +219,10 @@ function CaseContextModal({ incident, onClose, onSaved }: { incident: SecurityIn
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Case context could not be updated.'); }
     finally { submitLock.current = false; setSaving(false); }
   };
-  return <Modal accessibleDialog isOpen onClose={requestClose} title="Review case context" width="720px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? 'Saving...' : 'Save reviewed context'}</Button></>}><fieldset className="incidentForm" disabled={saving} aria-busy={saving}><div className="incidentNotice">Use insider-risk classification only for an authorised, reviewed case. Labels are human-reviewed categories, not employee scores. Reclassifying as a security incident removes this context when saved.</div><div className="incidentFormGrid"><label>Case category<select value={caseCategory} onChange={event => changeCaseCategory(event.target.value as SecurityIncident['caseCategory'])}><option value="security_incident">Security incident</option><option value="insider_risk">Insider risk case</option></select></label>{insiderCase && <><WorkspaceMemberSelect value={subjectUserId} onChange={setSubjectUserId} disabled={saving} /><label>Risk group labels (maximum 20)<textarea rows={2} value={riskGroups} onChange={event => setRiskGroups(event.target.value)} /></label><label>Review due date<input type="date" value={reviewDueAt} onChange={event => setReviewDueAt(event.target.value)} /></label></>}</div>{insiderCase && <><label>Reviewed indicator summary *<textarea rows={3} maxLength={4000} value={indicatorSummary} onChange={event => setIndicatorSummary(event.target.value)} /></label><label>Handling basis *<textarea rows={3} maxLength={4000} value={handlingBasis} onChange={event => setHandlingBasis(event.target.value)} /></label></>}<label>Change rationale *<textarea rows={3} maxLength={4000} value={notes} onChange={event => setNotes(event.target.value)} /></label>{error && <div className="incidentError" role="alert">{error}</div>}</fieldset></Modal>;
+  return <Modal accessibleDialog isOpen onClose={requestClose} title="Review case context" width="720px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving || !canEdit} title={!canEdit ? 'Requires Incidents.edit permission.' : undefined}>{saving ? 'Saving...' : 'Save reviewed context'}</Button></>}><fieldset className="incidentForm" disabled={saving || !canEdit} aria-busy={saving}><div className="incidentNotice">Use insider-risk classification only for an authorised, reviewed case. Labels are human-reviewed categories, not employee scores. Reclassifying as a security incident removes this context when saved.</div><div className="incidentFormGrid"><label>Case category<select value={caseCategory} onChange={event => changeCaseCategory(event.target.value as SecurityIncident['caseCategory'])}><option value="security_incident">Security incident</option><option value="insider_risk">Insider risk case</option></select></label>{insiderCase && <><WorkspaceMemberSelect value={subjectUserId} onChange={setSubjectUserId} disabled={saving || !canEdit} /><label>Risk group labels (maximum 20)<textarea rows={2} value={riskGroups} onChange={event => setRiskGroups(event.target.value)} /></label><label>Review due date<input type="date" value={reviewDueAt} onChange={event => setReviewDueAt(event.target.value)} /></label></>}</div>{insiderCase && <><label>Reviewed indicator summary *<textarea rows={3} maxLength={4000} value={indicatorSummary} onChange={event => setIndicatorSummary(event.target.value)} /></label><label>Handling basis *<textarea rows={3} maxLength={4000} value={handlingBasis} onChange={event => setHandlingBasis(event.target.value)} /></label></>}<label>Change rationale *<textarea rows={3} maxLength={4000} value={notes} onChange={event => setNotes(event.target.value)} /></label>{error && <div className="incidentError" role="alert">{error}</div>}</fieldset></Modal>;
 }
 
-function TransitionModal({ selection, status, onClose, onSaved }: { selection: Selected; status: IncidentStatus | VulnerabilityStatus; onClose: () => void; onSaved: () => Promise<void> }) {
+function TransitionModal({ selection, status, canEdit, onClose, onSaved }: { selection: Selected; status: IncidentStatus | VulnerabilityStatus; canEdit: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const submitLock = useRef(false);
@@ -229,19 +230,19 @@ function TransitionModal({ selection, status, onClose, onSaved }: { selection: S
   const requestClose = () => { if (!saving && !submitLock.current) onClose(); };
   const requiresNotes = ['resolved', 'closed', 'mitigated', 'accepted', 'false_positive'].includes(status);
   const submit = async () => {
-    if (submitLock.current) return;
+    if (!canEdit || submitLock.current) return;
     if (requiresNotes && !notes.trim()) { setError('Decision or resolution notes are required for this transition.'); return; }
     submitLock.current = true; setSaving(true); setError('');
     try { await transitionSecurityCase(selection.kind, selection.record.id, status, notes); await onSaved(); onClose(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Status could not be changed.'); }
     finally { submitLock.current = false; setSaving(false); }
   };
-  return <Modal accessibleDialog isOpen onClose={requestClose} title={`Move to ${titleCase(status)}`} footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? 'Updating...' : 'Confirm transition'}</Button></>}>
-    <fieldset className="incidentDecision" disabled={saving} aria-busy={saving}><label>Decision / transition notes {requiresNotes ? '*' : '(optional)'}<textarea rows={5} value={notes} onChange={event => setNotes(event.target.value)} /></label>{error && <div className="incidentError" role="alert">{error}</div>}</fieldset>
+  return <Modal accessibleDialog isOpen onClose={requestClose} title={`Move to ${titleCase(status)}`} footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving || !canEdit} title={!canEdit ? 'Requires Incidents.edit permission.' : undefined}>{saving ? 'Updating...' : 'Confirm transition'}</Button></>}>
+    <fieldset className="incidentDecision" disabled={saving || !canEdit} aria-busy={saving}><label>Decision / transition notes {requiresNotes ? '*' : '(optional)'}<textarea rows={5} value={notes} onChange={event => setNotes(event.target.value)} /></label>{error && <div className="incidentError" role="alert">{error}</div>}</fieldset>
   </Modal>;
 }
 
-function CaseActivityModal({ selection, mode, onClose, onSaved }: { selection: Selected; mode: 'assign' | 'comment'; onClose: () => void; onSaved: () => Promise<void> }) {
+function CaseActivityModal({ selection, mode, canEdit, onClose, onSaved }: { selection: Selected; mode: 'assign' | 'comment'; canEdit: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
   const [owner, setOwner] = useState(selection.record.owner);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -250,7 +251,7 @@ function CaseActivityModal({ selection, mode, onClose, onSaved }: { selection: S
   const assigning = mode === 'assign';
   const requestClose = () => { if (!saving && !submitLock.current) onClose(); };
   const submit = async () => {
-    if (submitLock.current) return;
+    if (!canEdit || submitLock.current) return;
     if ((assigning && !owner.trim()) || !notes.trim()) { setError(assigning ? 'Owner and assignment rationale are required.' : 'Enter an investigation comment.'); return; }
     submitLock.current = true; setSaving(true); setError('');
     try {
@@ -260,8 +261,8 @@ function CaseActivityModal({ selection, mode, onClose, onSaved }: { selection: S
     } catch (cause) { setError(cause instanceof Error ? cause.message : assigning ? 'Case could not be assigned.' : 'Comment could not be added.'); }
     finally { submitLock.current = false; setSaving(false); }
   };
-  return <Modal accessibleDialog isOpen onClose={requestClose} title={assigning ? 'Assign case owner' : 'Add investigation comment'} footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? 'Saving...' : assigning ? 'Save assignment' : 'Add comment'}</Button></>}>
-    <fieldset className="incidentDecision" disabled={saving} aria-busy={saving}>
+  return <Modal accessibleDialog isOpen onClose={requestClose} title={assigning ? 'Assign case owner' : 'Add investigation comment'} footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving || !canEdit} title={!canEdit ? 'Requires Incidents.edit permission.' : undefined}>{saving ? 'Saving...' : assigning ? 'Save assignment' : 'Add comment'}</Button></>}>
+    <fieldset className="incidentDecision" disabled={saving || !canEdit} aria-busy={saving}>
       {assigning && <label>Owner *<input value={owner} onChange={event => setOwner(event.target.value)} /></label>}
       <label>{assigning ? 'Assignment rationale *' : 'Investigation comment *'}<textarea rows={5} maxLength={4000} value={notes} onChange={event => setNotes(event.target.value)} /></label>
       <div className="incidentNotice">This entry is recorded in the immutable case history with your authenticated identity. It does not notify an external system.</div>
@@ -274,6 +275,9 @@ export function IncidentManagement() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Incidents', 'create');
+  const canEdit = hasPermission('Incidents', 'edit');
   const [state, setState] = useState<IncidentManagementState | null>(null);
   const [stateWorkspaceId, setStateWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -432,16 +436,16 @@ export function IncidentManagement() {
     };
     navigate(destinations[type]);
   };
-  const openForm = (kind: Tab) => { interactionSequence.current += 1; setForm(kind); };
-  const openTransition = (next: IncidentStatus | VulnerabilityStatus) => { interactionSequence.current += 1; setTransition(next); };
-  const openCaseActivity = (mode: 'assign' | 'comment') => { interactionSequence.current += 1; setCaseActivity(mode); };
-  const openContextEditor = () => { interactionSequence.current += 1; setEditingContext(true); };
+  const openForm = (kind: Tab) => { if (!canCreate) return; interactionSequence.current += 1; setForm(kind); };
+  const openTransition = (next: IncidentStatus | VulnerabilityStatus) => { if (!canEdit) return; interactionSequence.current += 1; setTransition(next); };
+  const openCaseActivity = (mode: 'assign' | 'comment') => { if (!canEdit) return; interactionSequence.current += 1; setCaseActivity(mode); };
+  const openContextEditor = () => { if (!canEdit) return; interactionSequence.current += 1; setEditingContext(true); };
   const interaction = interactionSequence.current;
   const interactionWorkspaceId = currentWorkspace.id;
   const interactionIsCurrent = () => interaction === interactionSequence.current && interactionWorkspaceId === currentWorkspaceIdRef.current;
 
   return <div className="incidentWorkspace">
-    <div className="incidentHero"><PageHeader breadcrumb="Operations / Incident & Vulnerability Management" title="Incident & Vulnerability Management" description="Record, triage and resolve security incidents, reviewed insider-risk cases and vulnerabilities without replacing specialist vendor, privacy or AI workflows." action={<Button variant="primary" onClick={() => openForm(tab)}>{tab === 'insider-risk' ? 'Record insider-risk case' : tab === 'incidents' ? 'Record incident' : 'Record vulnerability'}</Button>} /></div>
+    <div className="incidentHero"><PageHeader breadcrumb="Operations / Incident & Vulnerability Management" title="Incident & Vulnerability Management" description="Record, triage and resolve security incidents, reviewed insider-risk cases and vulnerabilities without replacing specialist vendor, privacy or AI workflows." action={<Button variant="primary" onClick={() => openForm(tab)} disabled={!canCreate} title={!canCreate ? 'Requires Incidents.create permission.' : undefined}>{tab === 'insider-risk' ? 'Record insider-risk case' : tab === 'incidents' ? 'Record incident' : 'Record vulnerability'}</Button>} /></div>
     <div className="incidentTabs" role="tablist" aria-label="Incident management views"><Button role="tab" aria-selected={tab === 'incidents'} variant={tab === 'incidents' ? 'primary' : 'ghost'} onClick={() => switchTab('incidents')}>Incidents</Button><Button role="tab" aria-selected={tab === 'insider-risk'} variant={tab === 'insider-risk' ? 'primary' : 'ghost'} onClick={() => switchTab('insider-risk')}>Insider risk cases</Button><Button role="tab" aria-selected={tab === 'vulnerabilities'} variant={tab === 'vulnerabilities' ? 'primary' : 'ghost'} onClick={() => switchTab('vulnerabilities')}>Vulnerabilities</Button><Button variant="ghost" onClick={() => navigate('/issues')}>Operational actions</Button></div>
     {hasActivityRecordIntent && requestedRecordId && !requestedRecord && <div className="incidentError" role="alert">The requested activity record is unavailable in the current workspace. <Button variant="ghost" size="sm" onClick={clearActivityRecordIntent}>Return to the register</Button></div>}
     <div className="incidentMetrics">
@@ -461,15 +465,15 @@ export function IncidentManagement() {
         <p>{selected.record.description || 'No description recorded.'}</p>
         <dl className="incidentFacts"><div><dt>Status</dt><dd>{titleCase(selected.record.status)}</dd></div><div><dt>Severity</dt><dd>{titleCase(selected.record.severity)}</dd></div><div><dt>Owner</dt><dd>{selected.record.owner}</dd></div><div><dt>Source</dt><dd>{selected.record.source}</dd></div>{selected.kind === 'incident' ? <><div><dt>Type</dt><dd>{selected.record.incidentType}</dd></div><div><dt>Detected</dt><dd>{formatDate(selected.record.detectedAt)}</dd></div></> : <><div><dt>External reference</dt><dd>{selected.record.externalReference || 'Not recorded'}</dd></div><div><dt>CVSS</dt><dd>{selected.record.cvssScore ?? 'Not recorded'}</dd></div></>}</dl>
         {selected.kind === 'incident' && selected.record.caseCategory === 'insider_risk' && <div className="incidentContext"><strong>Governed insider-risk context</strong><dl className="incidentFacts"><div><dt>Subject member ID</dt><dd>{selected.record.subjectUserId || 'Not recorded'}</dd></div><div><dt>Review due</dt><dd>{formatDate(selected.record.reviewDueAt)}</dd></div><div><dt>Risk groups</dt><dd>{selected.record.riskGroupLabels.join(', ') || 'None recorded'}</dd></div><div><dt>Handling basis</dt><dd>{selected.record.handlingBasis || 'Not recorded'}</dd></div></dl><p><strong>Reviewed indicator:</strong> {selected.record.indicatorSummary || 'Not recorded'}</p><small>No employee risk score, behaviour trend or endpoint telemetry is generated by LAFLO.</small></div>}
-        <div><strong>Case actions</strong><div className="incidentActions"><Button variant="outline" size="sm" onClick={() => openCaseActivity('assign')}>Assign owner</Button><Button variant="outline" size="sm" onClick={() => openCaseActivity('comment')}>Add comment</Button>{selected.kind === 'incident' && <Button variant="outline" size="sm" onClick={openContextEditor}>Review case context</Button>}</div></div>
-        <div><strong>Valid next actions</strong><div className="incidentActions">{nextStatuses.length ? nextStatuses.map(next => <Button key={next} variant="outline" size="sm" onClick={() => openTransition(next)}>{titleCase(next)}</Button>) : <span>No further lifecycle actions are available.</span>}</div></div>
+        <div><strong>Case actions</strong><div className="incidentActions"><Button variant="outline" size="sm" onClick={() => openCaseActivity('assign')} disabled={!canEdit} title={!canEdit ? 'Requires Incidents.edit permission.' : undefined}>Assign owner</Button><Button variant="outline" size="sm" onClick={() => openCaseActivity('comment')} disabled={!canEdit} title={!canEdit ? 'Requires Incidents.edit permission.' : undefined}>Add comment</Button>{selected.kind === 'incident' && <Button variant="outline" size="sm" onClick={openContextEditor} disabled={!canEdit} title={!canEdit ? 'Requires Incidents.edit permission.' : undefined}>Review case context</Button>}</div></div>
+        <div><strong>Valid next actions</strong><div className="incidentActions">{nextStatuses.length ? nextStatuses.map(next => <Button key={next} variant="outline" size="sm" onClick={() => openTransition(next)} disabled={!canEdit} title={!canEdit ? 'Requires Incidents.edit permission.' : undefined}>{titleCase(next)}</Button>) : <span>No further lifecycle actions are available.</span>}</div></div>
         <div className="incidentLinks"><strong>Linked records</strong>{[...(selected.kind === 'vulnerability' ? [['Incidents', 'incident', selected.record.linkedIncidentIds] as const] : []), ['Risks', 'risk', selected.record.linkedRiskIds] as const, ['Assets', 'asset', selected.record.linkedAssetIds] as const, ['Controls', 'control', selected.record.linkedControlIds] as const, ['Evidence metadata', 'evidence', selected.record.linkedEvidenceIds] as const].map(([label, type, values]) => <div className="incidentLinkRow" key={label}><strong>{label}:</strong>{values.length ? <div className="incidentLinkedButtons">{values.map(id => <button type="button" key={id} onClick={() => openLinkedRecord(type, id)}>{id}</button>)}</div> : <span>None recorded</span>}</div>)}</div>
         <div className="incidentHistory"><strong>Audit history</strong>{history.length ? history.map(event => <div className="incidentHistoryItem" key={event.id}><strong>{titleCase(event.action)}</strong><div>{event.previousStatus ? `${titleCase(event.previousStatus)} → ` : ''}{event.newStatus ? titleCase(event.newStatus) : ''}</div><small>{formatDate(event.createdAt)} · {event.actorId}</small>{event.notes && <div>{event.notes}</div>}</div>) : <div className="incidentHistoryItem">No history entries returned.</div>}</div>
       </div></aside>}
     </div>
-    {form && <CaseFormModal key={`form-${interactionWorkspaceId}-${interaction}`} kind={form} incidents={state?.incidents || []} onClose={() => { if (interactionIsCurrent()) setForm(null); }} onCreated={async () => { if (interactionIsCurrent()) await load(); }} />}
-    {selected && transition && <TransitionModal key={`transition-${interactionWorkspaceId}-${interaction}`} selection={selected} status={transition} onClose={() => { if (interactionIsCurrent()) setTransition(null); }} onSaved={() => refreshSelection(interaction, interactionWorkspaceId)} />}
-    {selected && caseActivity && <CaseActivityModal key={`activity-${interactionWorkspaceId}-${interaction}`} selection={selected} mode={caseActivity} onClose={() => { if (interactionIsCurrent()) setCaseActivity(null); }} onSaved={() => refreshSelection(interaction, interactionWorkspaceId)} />}
-    {selected?.kind === 'incident' && editingContext && <CaseContextModal key={`context-${interactionWorkspaceId}-${interaction}`} incident={selected.record} onClose={() => { if (interactionIsCurrent()) setEditingContext(false); }} onSaved={() => refreshSelection(interaction, interactionWorkspaceId)} />}
+    {form && <CaseFormModal key={`form-${interactionWorkspaceId}-${interaction}`} kind={form} incidents={state?.incidents || []} canCreate={canCreate} onClose={() => { if (interactionIsCurrent()) setForm(null); }} onCreated={async () => { if (interactionIsCurrent()) await load(); }} />}
+    {selected && transition && <TransitionModal key={`transition-${interactionWorkspaceId}-${interaction}`} selection={selected} status={transition} canEdit={canEdit} onClose={() => { if (interactionIsCurrent()) setTransition(null); }} onSaved={() => refreshSelection(interaction, interactionWorkspaceId)} />}
+    {selected && caseActivity && <CaseActivityModal key={`activity-${interactionWorkspaceId}-${interaction}`} selection={selected} mode={caseActivity} canEdit={canEdit} onClose={() => { if (interactionIsCurrent()) setCaseActivity(null); }} onSaved={() => refreshSelection(interaction, interactionWorkspaceId)} />}
+    {selected?.kind === 'incident' && editingContext && <CaseContextModal key={`context-${interactionWorkspaceId}-${interaction}`} incident={selected.record} canEdit={canEdit} onClose={() => { if (interactionIsCurrent()) setEditingContext(false); }} onSaved={() => refreshSelection(interaction, interactionWorkspaceId)} />}
   </div>;
 }
