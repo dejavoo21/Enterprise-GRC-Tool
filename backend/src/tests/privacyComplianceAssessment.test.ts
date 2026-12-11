@@ -33,15 +33,16 @@ test('privacy compliance persistence is workspace locked, permission governed an
   assert.match(block, /normalizePrivacyComplianceAssessment\(input\)/);
   assert.match(block, /privacy_frameworks[\s\S]*workspace_id=\$1 AND code=\$2 AND status='active'[\s\S]*FOR SHARE/);
   assert.match(block, /frameworkName = String\(frameworkResult\.rows\[0\]\.name\)/);
-  assert.match(block, /SELECT id FROM evidence WHERE workspace_id=\$1 AND id::text=ANY\(\$2::text\[\]\) FOR SHARE/);
-  assert.match(block, /Assessment evidence must be available in this workspace/);
+  assert.match(block, /SELECT id,review_status FROM evidence WHERE workspace_id=\$1 AND id::text=ANY\(\$2::text\[\]\) FOR SHARE/);
+  assert.match(block, /item\.review_status !== 'approved'/);
+  assert.match(block, /Assessment evidence must be approved and available in this workspace/);
   assert.match(block, /workspace_id=\$1 AND framework_code=\$2 FOR UPDATE/);
   assert.match(block, /INSERT INTO privacy_compliance_assessment_events/);
   assert.match(block, /client\.query\('BEGIN'\)/);
   assert.match(block, /client\.query\('COMMIT'\)/);
   assert.match(block, /client\.query\('ROLLBACK'\)/);
-  assert.match(routes, /compliance-programs\/assess', requirePermission\('Reports', 'edit'\)/);
-  assert.match(routes, /compliance-programs\/:id\/history', requirePermission\('Reports', 'view'\)/);
+  assert.match(routes, /compliance-programs\/assess', requirePermission\('Reports', 'edit'\), requirePermission\('Evidence', 'view'\)/);
+  assert.match(routes, /compliance-programs\/:id\/history', requirePermission\('Reports', 'view'\), requirePermission\('Evidence', 'view'\)/);
   assert.match(routes, /does not independently certify compliance/);
 });
 
@@ -66,5 +67,6 @@ test('privacy compliance activity opens the exact current-workspace assessment',
   assert.match(page, /activityStyle\('privacy_compliance_program', item\.id\)/);
   assert.match(page, /Only active frameworks registered in this workspace can be assessed/);
   assert.match(page, /state\?\.frameworks\.filter\(\(item\) => item\.status === 'active'\)/);
-  assert.match(page, /EvidenceMetadataSelector value=\{complianceEvidence\}/);
+  assert.match(page, /EvidenceMetadataSelector value=\{complianceEvidence\}[^>]+approvedOnly/);
+  assert.match(page, /navigate\(`\/evidence\?record=\$\{encodeURIComponent\(evidenceId\)\}`\)/);
 });

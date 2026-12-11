@@ -97,7 +97,7 @@ router.get('/state', requirePermission('Reports', 'view'), async (req, res) => {
   }
 });
 
-router.post('/compliance-programs/assess', requirePermission('Reports', 'edit'), async (req, res) => {
+router.post('/compliance-programs/assess', requirePermission('Reports', 'edit'), requirePermission('Evidence', 'view'), async (req, res) => {
   try {
     const record = await recordPrivacyComplianceAssessment(getWorkspaceId(req), req.authUser!.userId, req.body || {});
     await recordActivity(buildActivityFromRequest(req, {
@@ -112,7 +112,7 @@ router.post('/compliance-programs/assess', requirePermission('Reports', 'edit'),
   }
 });
 
-router.get('/compliance-programs/:id/history', requirePermission('Reports', 'view'), async (req, res) => {
+router.get('/compliance-programs/:id/history', requirePermission('Reports', 'view'), requirePermission('Evidence', 'view'), async (req, res) => {
   try { res.json({ data: await listPrivacyComplianceAssessmentEvents(getWorkspaceId(req), req.params.id), error: null }); }
   catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load privacy compliance assessment history';
