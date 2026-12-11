@@ -32,6 +32,8 @@ import {
   createConsentEntry,
   withdrawConsentEntry,
   createThirdPartyPrivacyEntry,
+  fetchThirdPartyPrivacyAssessmentHistory,
+  transitionThirdPartyPrivacyAssessmentEntry,
   createDataGovernanceEntry,
   createDataLineageEntry,
   createDataQualityEntry,
@@ -59,6 +61,7 @@ import type {
   DataTransferRecord,
   ConsentRecord,
   ThirdPartyPrivacyRecord,
+  ThirdPartyPrivacyAssessmentEvent,
   DataGovernanceRecord,
   DataLineageRecord,
   DataQualityRecord,
@@ -157,6 +160,7 @@ export function PrivacyDataGovernance() {
   const classificationRequestSequence = useRef(0);
   const dsarHistoryRequestSequence = useRef(0);
   const breachHistoryRequestSequence = useRef(0);
+  const processorHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -191,6 +195,17 @@ export function PrivacyDataGovernance() {
   const [breachHistory, setBreachHistory] = useState<PrivacyBreachLifecycleEvent[]>([]);
   const [breachHistoryLoading, setBreachHistoryLoading] = useState(false);
   const [breachHistoryError, setBreachHistoryError] = useState<string | null>(null);
+  const [processorAssessment, setProcessorAssessment] = useState<{ record: ThirdPartyPrivacyRecord; action: 'start' | 'complete' } | null>(null);
+  const [processorRationale, setProcessorRationale] = useState('');
+  const [processorDpaStatus, setProcessorDpaStatus] = useState<'healthy' | 'watch' | 'critical'>('watch');
+  const [processorComplianceRating, setProcessorComplianceRating] = useState(0);
+  const [processorClauses, setProcessorClauses] = useState('');
+  const [processorEvidence, setProcessorEvidence] = useState('');
+  const [processorAcknowledged, setProcessorAcknowledged] = useState(false);
+  const [historyProcessor, setHistoryProcessor] = useState<ThirdPartyPrivacyRecord | null>(null);
+  const [processorHistory, setProcessorHistory] = useState<ThirdPartyPrivacyAssessmentEvent[]>([]);
+  const [processorHistoryLoading, setProcessorHistoryLoading] = useState(false);
+  const [processorHistoryError, setProcessorHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -231,6 +246,7 @@ export function PrivacyDataGovernance() {
     classificationRequestSequence.current++;
     dsarHistoryRequestSequence.current++;
     breachHistoryRequestSequence.current++;
+    processorHistoryRequestSequence.current++;
     selectedInventoryIdRef.current = null;
     setIsDpiaModalOpen(false);
     setRegisterEntry(null);
@@ -259,6 +275,14 @@ export function PrivacyDataGovernance() {
     setBreachHistory([]);
     setBreachHistoryLoading(false);
     setBreachHistoryError(null);
+    setProcessorAssessment(null);
+    setProcessorRationale('');
+    setProcessorEvidence('');
+    setProcessorAcknowledged(false);
+    setHistoryProcessor(null);
+    setProcessorHistory([]);
+    setProcessorHistoryLoading(false);
+    setProcessorHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -579,6 +603,69 @@ export function PrivacyDataGovernance() {
   const addProcessor = async (draft: Partial<ThirdPartyPrivacyRecord>) => {
     await createThirdPartyPrivacyEntry(draft);
     await loadState();
+  };
+
+  const openProcessorAssessment = (record: ThirdPartyPrivacyRecord) => {
+    if (working || actionLock.current || (record.privacyAssessmentStatus !== 'planned' && record.privacyAssessmentStatus !== 'in_progress')) return;
+    setError(null);
+    setProcessorAssessment({ record, action: record.privacyAssessmentStatus === 'planned' ? 'start' : 'complete' });
+    setProcessorRationale('');
+    setProcessorDpaStatus(record.dpaStatus === 'healthy' || record.dpaStatus === 'critical' ? record.dpaStatus : 'watch');
+    setProcessorComplianceRating(record.complianceRating);
+    setProcessorClauses(record.contractClauses.join(', '));
+    setProcessorEvidence('');
+    setProcessorAcknowledged(false);
+  };
+
+  const closeProcessorAssessment = () => {
+    if (working || actionLock.current) return;
+    setProcessorAssessment(null);
+    setProcessorRationale('');
+    setProcessorEvidence('');
+    setProcessorAcknowledged(false);
+  };
+
+  const confirmProcessorAssessment = async () => {
+    if (!processorAssessment) return;
+    await handleAction(`processor-${processorAssessment.record.id}-${processorAssessment.action}`, () => transitionThirdPartyPrivacyAssessmentEntry(processorAssessment.record.id, processorAssessment.action, {
+      rationale: processorRationale.trim(),
+      dpaStatus: processorDpaStatus,
+      complianceRating: processorComplianceRating,
+      contractClauses: processorClauses.split(',').map((item) => item.trim()).filter(Boolean),
+      evidence: processorEvidence.split(',').map((item) => item.trim()).filter(Boolean),
+    }), () => {
+      setProcessorAssessment(null);
+      setProcessorRationale('');
+      setProcessorEvidence('');
+      setProcessorAcknowledged(false);
+    });
+  };
+
+  const openProcessorHistory = async (record: ThirdPartyPrivacyRecord) => {
+    const sequence = ++processorHistoryRequestSequence.current;
+    const workspaceId = currentWorkspace.id;
+    setHistoryProcessor(record);
+    setProcessorHistory([]);
+    setProcessorHistoryError(null);
+    setProcessorHistoryLoading(true);
+    try {
+      const history = await fetchThirdPartyPrivacyAssessmentHistory(record.id);
+      if (sequence !== processorHistoryRequestSequence.current || currentWorkspaceIdRef.current !== workspaceId) return;
+      setProcessorHistory(history);
+    } catch (requestError) {
+      if (sequence !== processorHistoryRequestSequence.current || currentWorkspaceIdRef.current !== workspaceId) return;
+      setProcessorHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load processor assessment history.');
+    } finally {
+      if (sequence === processorHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setProcessorHistoryLoading(false);
+    }
+  };
+
+  const closeProcessorHistory = () => {
+    processorHistoryRequestSequence.current++;
+    setHistoryProcessor(null);
+    setProcessorHistory([]);
+    setProcessorHistoryLoading(false);
+    setProcessorHistoryError(null);
   };
 
   const addGovernance = async (draft: Partial<DataGovernanceRecord>) => {
@@ -1049,6 +1136,8 @@ export function PrivacyDataGovernance() {
               {displayedThirdParties.map((item) => (
                 <div id={`privacy-activity-privacy_third_party-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_third_party', item.id) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'center' }}><div><strong>{item.vendorName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.role} · {item.privacyIncidentCount} incidents</div></div><Badge variant={statusVariant(item.privacyAssessmentStatus)} size="sm">{item.complianceRating}%</Badge></div>
+                  <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>DPA posture: {item.dpaStatus} · {item.contractClauses.length} reviewed clause{item.contractClauses.length === 1 ? '' : 's'}</div>
+                  <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openProcessorHistory(item)} disabled={Boolean(working)}>View History</Button>{item.privacyAssessmentStatus === 'planned' || item.privacyAssessmentStatus === 'in_progress' ? <Button variant="outline" onClick={() => openProcessorAssessment(item)} disabled={Boolean(working)}>{item.privacyAssessmentStatus === 'planned' ? 'Start Assessment' : 'Complete Assessment'}</Button> : null}</div>
                 </Card></div>
               ))}
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
@@ -1221,6 +1310,29 @@ export function PrivacyDataGovernance() {
           {breachHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{breachHistoryError}</div> : null}
           {!breachHistoryLoading && !breachHistoryError && breachHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No lifecycle events are recorded. This may be a legacy breach created before governed history was enabled.</div> : null}
           {breachHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], flexWrap: 'wrap' }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus} to {event.toStatus}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Regulator: {event.priorRegulatorNotificationStatus.replace(/_/g, ' ')} to {event.regulatorNotificationStatus.replace(/_/g, ' ')} · Customer: {event.priorCustomerNotificationStatus.replace(/_/g, ' ')} to {event.customerNotificationStatus.replace(/_/g, ' ')}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}
+        </div>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(processorAssessment)} onClose={closeProcessorAssessment} title={processorAssessment?.action === 'complete' ? 'Complete processor assessment' : 'Start processor assessment'} width="700px" footer={<><Button variant="secondary" onClick={closeProcessorAssessment} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmProcessorAssessment()} disabled={Boolean(working) || !processorAcknowledged || processorRationale.trim().length < 10 || processorComplianceRating < 0 || processorComplianceRating > 100 || (processorAssessment?.action === 'complete' && !processorEvidence.trim()) || (processorDpaStatus === 'healthy' && !processorClauses.trim())}>{working ? 'Saving...' : 'Confirm Assessment'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Review the assessment for <strong>{processorAssessment?.record.vendorName}</strong>. These are recorded human decisions and evidence references; LAFLO does not independently verify the processor or its contract.</p>
+          {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Assessment rationale<textarea rows={4} minLength={10} maxLength={2000} value={processorRationale} onChange={(event) => setProcessorRationale(event.target.value)} required style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: theme.spacing[3] }}>
+            <label style={{ display: 'grid', gap: theme.spacing[1] }}>DPA posture<select value={processorDpaStatus} onChange={(event) => setProcessorDpaStatus(event.target.value as 'healthy' | 'watch' | 'critical')}><option value="watch">Watch</option><option value="healthy">Healthy</option><option value="critical">Critical</option></select></label>
+            <label style={{ display: 'grid', gap: theme.spacing[1] }}>Compliance rating<input type="number" min="0" max="100" step="0.01" value={processorComplianceRating} onChange={(event) => setProcessorComplianceRating(Number(event.target.value))} /></label>
+          </div>
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Reviewed contract clauses<textarea rows={3} value={processorClauses} onChange={(event) => setProcessorClauses(event.target.value)} placeholder="Comma-separated clause references" style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>A healthy DPA posture requires at least one reviewed clause reference.</span></label>
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={processorEvidence} onChange={(event) => setProcessorEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only. At least one is required to complete the assessment.</span></label>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={processorAcknowledged} onChange={(event) => setProcessorAcknowledged(event.target.checked)} /> <span>I confirm this assessment reflects reviewed processor and contractual evidence.</span></label>
+        </fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyProcessor)} onClose={closeProcessorHistory} title="Processor assessment history" width="720px" footer={<Button variant="secondary" onClick={closeProcessorHistory}>Close</Button>}>
+        <div style={{ display: 'grid', gap: theme.spacing[3] }}>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed assessment events for <strong>{historyProcessor?.vendorName}</strong>.</p>
+          {processorHistoryLoading ? <div role="status">Loading processor history...</div> : null}
+          {processorHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{processorHistoryError}</div> : null}
+          {!processorHistoryLoading && !processorHistoryError && processorHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No assessment events are recorded. This may be a legacy processor created before governed history was enabled.</div> : null}
+          {processorHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], flexWrap: 'wrap' }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace(/_/g, ' ')} to {event.toStatus.replace(/_/g, ' ')}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>DPA: {event.priorDpaStatus} to {event.dpaStatus} · Rating: {event.priorComplianceRating}% to {event.complianceRating}%</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{event.contractClauses.length} clause reference{event.contractClauses.length === 1 ? '' : 's'} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'} · Actor: {event.actorId}</div></Card>)}
         </div>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(withdrawingConsent)} onClose={closeConsentWithdrawal} title="Withdraw consent" width="620px" footer={<><Button variant="secondary" onClick={closeConsentWithdrawal} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmConsentWithdrawal()} disabled={Boolean(working) || !consentWithdrawalAcknowledged || consentWithdrawalRationale.trim().length < 10}>{working ? 'Saving...' : 'Withdraw Consent'}</Button></>}>

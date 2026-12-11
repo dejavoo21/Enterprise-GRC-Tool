@@ -20,6 +20,7 @@ import {
   createRetentionRecord,
   createRopaRecord,
   createThirdPartyPrivacyRecord,
+  listThirdPartyPrivacyAssessmentEvents,
   createTransferRecord,
   decideDpia,
   getDpiaById,
@@ -29,6 +30,7 @@ import {
   submitDpia,
   transitionDsarRecord,
   transitionPrivacyBreachRecord,
+  transitionThirdPartyPrivacyAssessment,
   withdrawConsentRecord,
 } from '../repositories/privacyRepo.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
@@ -514,6 +516,44 @@ router.post('/third-parties', requirePermission('Vendors', 'assign'), async (req
   } catch (error) {
     const validation = error instanceof PrivacyThirdPartyValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_THIRD_PARTY_CREATE_FAILED', message: validation ? error.message : 'Failed to create third-party privacy record' } });
+  }
+});
+
+router.get('/third-parties/:id/history', requirePermission('Vendors', 'view'), async (req, res) => {
+  try {
+    if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid privacy processor identifier is required.' } });
+    const data = await listThirdPartyPrivacyAssessmentEvents(getWorkspaceId(req), req.params.id);
+    res.json({ data, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load processor assessment history';
+    const unavailable = message === 'Privacy processor is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_PROCESSOR_NOT_FOUND' : 'PRIVACY_PROCESSOR_HISTORY_FAILED', message: unavailable ? message : 'Failed to load processor assessment history' } });
+  }
+});
+
+router.post('/third-parties/:id/assessment', requirePermission('Vendors', 'assign'), async (req, res) => {
+  try {
+    if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid privacy processor identifier is required.' } });
+    const action = req.body?.action;
+    if (action !== 'start' && action !== 'complete') return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Processor assessment action must be start or complete.' } });
+    const record = await transitionThirdPartyPrivacyAssessment(getWorkspaceId(req), req.params.id, action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: action === 'complete' ? 'Privacy processor assessment completed' : 'Privacy processor assessment started',
+      category: 'vendor',
+      targetType: 'privacy_third_party',
+      targetId: record.id,
+      targetName: record.vendorName,
+      newValue: record,
+      outcome: 'success',
+      severity: record.dpaStatus === 'critical' || record.dataTransferRisk === 'critical' ? 'critical' : record.dpaStatus === 'watch' || record.dataTransferRisk === 'high' ? 'high' : 'medium',
+      notes: 'Reviewed processor assessment recorded with evidence references; this does not independently verify the processor or its contract.',
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to transition processor assessment';
+    const unavailable = message === 'Privacy processor is unavailable in this workspace.';
+    const validation = error instanceof PrivacyThirdPartyValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_PROCESSOR_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_PROCESSOR_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to transition processor assessment' } });
   }
 });
 

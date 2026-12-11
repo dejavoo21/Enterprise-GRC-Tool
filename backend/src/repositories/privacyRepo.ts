@@ -12,7 +12,7 @@ import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.j
 import { normalizePrivacyRiskIntake } from '../services/privacyRiskRules.js';
 import { normalizeRopaIntake } from '../services/privacyRopaRules.js';
 import { normalizeRetentionIntake } from '../services/privacyRetentionRules.js';
-import { normalizeThirdPartyPrivacyIntake } from '../services/privacyThirdPartyRules.js';
+import { normalizeThirdPartyPrivacyAssessment, normalizeThirdPartyPrivacyIntake, PrivacyThirdPartyValidationError, type ThirdPartyPrivacyAssessmentAction } from '../services/privacyThirdPartyRules.js';
 import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
 import type {
   ConsentRecord,
@@ -43,6 +43,7 @@ import type {
   RetentionRecord,
   RopaRecord,
   ThirdPartyPrivacyRecord,
+  ThirdPartyPrivacyAssessmentEvent,
 } from '../types/privacy.js';
 
 type Row = Record<string, unknown>;
@@ -291,6 +292,26 @@ function mapThirdParty(row: Row): ThirdPartyPrivacyRecord {
     contractClauses: asArray(row.contract_clauses),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapThirdPartyPrivacyAssessmentEvent(row: Row): ThirdPartyPrivacyAssessmentEvent {
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspace_id),
+    thirdPartyId: String(row.third_party_id),
+    action: row.action as ThirdPartyPrivacyAssessmentEvent['action'],
+    fromStatus: String(row.from_status),
+    toStatus: String(row.to_status),
+    priorDpaStatus: String(row.prior_dpa_status),
+    dpaStatus: String(row.dpa_status),
+    priorComplianceRating: num(row.prior_compliance_rating),
+    complianceRating: num(row.compliance_rating),
+    priorContractClauses: asArray(row.prior_contract_clauses),
+    contractClauses: asArray(row.contract_clauses),
+    evidence: asArray(row.evidence),
+    actorId: String(row.actor_id),
+    rationale: String(row.rationale),
+    createdAt: toIso(row.created_at),
   };
 }
 function mapControl(row: Row): PrivacyControlRecord {
@@ -855,6 +876,61 @@ export async function createThirdPartyPrivacyRecord(workspaceId: string, input: 
     [generateId('ptp'), workspaceId, reviewed.vendorName, reviewed.role, reviewed.privacyAssessmentStatus, reviewed.dataTransferRisk, reviewed.dpaStatus, reviewed.complianceRating, reviewed.privacyIncidentCount, JSON.stringify(reviewed.contractClauses)],
   );
   return mapThirdParty(result.rows[0] as Row);
+}
+export async function transitionThirdPartyPrivacyAssessment(
+  workspaceId: string,
+  id: string,
+  action: ThirdPartyPrivacyAssessmentAction,
+  actorId: string,
+  input: { rationale?: unknown; dpaStatus?: unknown; complianceRating?: unknown; contractClauses?: unknown; evidence?: unknown },
+) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM privacy_third_parties WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Privacy processor is unavailable in this workspace.');
+    const current = mapThirdParty(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyThirdPartyValidationError('A valid processor assessment actor is required.');
+    const reviewed = normalizeThirdPartyPrivacyAssessment(current.privacyAssessmentStatus, action, input);
+    const result = await client.query(
+      `UPDATE privacy_third_parties
+       SET privacy_assessment_status=$3, dpa_status=$4, compliance_rating=$5, contract_clauses=$6::jsonb, updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2
+       RETURNING *`,
+      [workspaceId, id, reviewed.nextStatus, reviewed.dpaStatus, reviewed.complianceRating, JSON.stringify(reviewed.contractClauses)],
+    );
+    await client.query(
+      `INSERT INTO privacy_third_party_assessment_events
+       (id, workspace_id, third_party_id, action, from_status, to_status,
+        prior_dpa_status, dpa_status, prior_compliance_rating, compliance_rating,
+        prior_contract_clauses, contract_clauses, evidence, actor_id, rationale)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15)`,
+      [generateId('processor_event'), workspaceId, id, action, current.privacyAssessmentStatus, reviewed.nextStatus,
+        current.dpaStatus, reviewed.dpaStatus, current.complianceRating, reviewed.complianceRating,
+        JSON.stringify(current.contractClauses), JSON.stringify(reviewed.contractClauses), JSON.stringify(reviewed.evidence), reviewedActor, reviewed.rationale],
+    );
+    await client.query('COMMIT');
+    return mapThirdParty(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listThirdPartyPrivacyAssessmentEvents(workspaceId: string, id: string): Promise<ThirdPartyPrivacyAssessmentEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_third_parties WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Privacy processor is unavailable in this workspace.');
+  const result = await query(
+    `SELECT * FROM privacy_third_party_assessment_events
+     WHERE workspace_id=$1 AND third_party_id=$2
+     ORDER BY created_at DESC, id DESC
+     LIMIT 100`,
+    [workspaceId, id],
+  );
+  return result.rows.map((row) => mapThirdPartyPrivacyAssessmentEvent(row as Row));
 }
 export async function createPrivacyControlRecord(workspaceId: string, input: Partial<PrivacyControlRecord>) {
   const result = await query(

@@ -598,6 +598,7 @@ import type {
   RetentionRecord,
   RopaRecord,
   ThirdPartyPrivacyRecord,
+  ThirdPartyPrivacyAssessmentEvent,
 } from '../types/privacy';
 import type {
   EnterpriseEntity360,
@@ -1540,6 +1541,23 @@ export async function createThirdPartyPrivacyEntry(payload: Partial<ThirdPartyPr
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function transitionThirdPartyPrivacyAssessmentEntry(
+  id: string,
+  action: 'start' | 'complete',
+  payload: { rationale: string; dpaStatus: 'healthy' | 'watch' | 'critical'; complianceRating: number; contractClauses: string[]; evidence: string[] },
+): Promise<ThirdPartyPrivacyRecord> {
+  const result = await apiCall<{ data: ThirdPartyPrivacyRecord; error: null }>(
+    `${API_BASE}/privacy/third-parties/${encodeURIComponent(id)}/assessment`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) },
+  );
+  return result.data;
+}
+
+export async function fetchThirdPartyPrivacyAssessmentHistory(id: string): Promise<ThirdPartyPrivacyAssessmentEvent[]> {
+  const result = await apiCall<{ data: ThirdPartyPrivacyAssessmentEvent[]; error: null }>(`${API_BASE}/privacy/third-parties/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

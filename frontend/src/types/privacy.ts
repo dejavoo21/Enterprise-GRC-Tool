@@ -282,6 +282,25 @@ export interface ThirdPartyPrivacyRecord {
   updatedAt: string;
 }
 
+export interface ThirdPartyPrivacyAssessmentEvent {
+  id: string;
+  workspaceId: string;
+  thirdPartyId: string;
+  action: 'start' | 'complete';
+  fromStatus: string;
+  toStatus: string;
+  priorDpaStatus: string;
+  dpaStatus: string;
+  priorComplianceRating: number;
+  complianceRating: number;
+  priorContractClauses: string[];
+  contractClauses: string[];
+  evidence: string[];
+  actorId: string;
+  rationale: string;
+  createdAt: string;
+}
+
 export interface PrivacyControlRecord {
   id: string;
   workspaceId: string;

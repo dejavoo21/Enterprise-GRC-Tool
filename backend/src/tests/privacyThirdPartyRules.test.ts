@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { normalizeThirdPartyPrivacyIntake, PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
+import { normalizeThirdPartyPrivacyAssessment, normalizeThirdPartyPrivacyIntake, PrivacyThirdPartyValidationError } from '../services/privacyThirdPartyRules.js';
 
 const validInput = {
   vendorName: '  Example processor  ',
@@ -46,4 +46,38 @@ test('third-party privacy persistence revalidates intake before database work', 
   assert.match(create, /normalizeThirdPartyPrivacyIntake\(input\)/);
   assert.doesNotMatch(create, /input\.privacyAssessmentStatus|input\.dpaStatus|input\.complianceRating|input\.privacyIncidentCount|input\.contractClauses/);
   assert.match(routes, /error instanceof PrivacyThirdPartyValidationError/);
+});
+
+test('processor assessments follow reviewed forward lifecycle', () => {
+  const started = normalizeThirdPartyPrivacyAssessment('planned', 'start', { rationale: 'Assessment scope has been reviewed.' });
+  assert.equal(started.nextStatus, 'in_progress');
+  const completed = normalizeThirdPartyPrivacyAssessment('in_progress', 'complete', {
+    rationale: 'Assessment evidence and contract were reviewed.',
+    dpaStatus: 'healthy',
+    complianceRating: 88,
+    contractClauses: ['DPA-12'],
+    evidence: ['EV-001'],
+  });
+  assert.equal(completed.nextStatus, 'complete');
+  assert.equal(completed.complianceRating, 88);
+  assert.throws(() => normalizeThirdPartyPrivacyAssessment('planned', 'complete', { rationale: 'Invalid direct completion.' }), /cannot complete from planned/);
+});
+
+test('completed processor assessments require evidence and reviewed DPA clauses', () => {
+  assert.throws(() => normalizeThirdPartyPrivacyAssessment('in_progress', 'complete', { rationale: 'Reviewed without evidence.', dpaStatus: 'watch', evidence: [] }), /between 1 and 20/);
+  assert.throws(() => normalizeThirdPartyPrivacyAssessment('in_progress', 'complete', { rationale: 'Healthy DPA was reviewed.', dpaStatus: 'healthy', evidence: ['EV-001'], contractClauses: [] }), /requires at least one reviewed contract clause/);
+  assert.throws(() => normalizeThirdPartyPrivacyAssessment('in_progress', 'complete', { rationale: 'Invalid rating reviewed.', dpaStatus: 'watch', complianceRating: 101, evidence: ['EV-001'] }), /between 0 and 100/);
+});
+
+test('processor assessment persistence is workspace locked and auditable', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const transition = repository.slice(repository.indexOf('export async function transitionThirdPartyPrivacyAssessment'), repository.indexOf('export async function createPrivacyControlRecord'));
+  assert.match(transition, /workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(transition, /normalizeThirdPartyPrivacyAssessment/);
+  assert.match(transition, /privacy_third_party_assessment_events/);
+  assert.match(transition, /BEGIN/);
+  assert.match(transition, /COMMIT/);
+  assert.match(transition, /ROLLBACK/);
+  assert.match(transition, /LIMIT 100/);
+  assert.doesNotMatch(transition, /privacy_incident_count=/);
 });
