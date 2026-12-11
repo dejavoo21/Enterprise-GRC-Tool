@@ -4,6 +4,7 @@ import { Button, Modal, PageHeader } from '../components';
 import { DataTable } from '../components/DataTable';
 import { RelationshipExplorer } from '../components/RelationshipExplorer';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { apiCall } from '../lib/api';
 import type { Vendor, CreateVendorInput, ApiResponse } from '../types/vendor';
 import {
@@ -306,6 +307,8 @@ function VendorModal({
 
 export function Vendors({ onNavigate }: { onNavigate?: (key: string) => void } = {}) {
   const { currentWorkspace } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Vendors', 'create');
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -337,6 +340,7 @@ export function Vendors({ onNavigate }: { onNavigate?: (key: string) => void } =
   }, [fetchVendors]);
 
   const handleCreateVendor = async (input: CreateVendorInput) => {
+    if (!canCreate) throw new Error('Vendors.create permission is required.');
     const result: ApiResponse<Vendor> = await apiCall(`${API_BASE}/vendors`, {
       method: 'POST',
       headers: {
@@ -558,10 +562,10 @@ export function Vendors({ onNavigate }: { onNavigate?: (key: string) => void } =
         data={filteredVendors}
         columns={columns}
         searchPlaceholder="Search vendors..."
-        primaryAction={{
+        primaryAction={canCreate ? {
           label: 'New Vendor',
-          onClick: () => setIsModalOpen(true),
-        }}
+          onClick: () => { if (canCreate) setIsModalOpen(true); },
+        } : undefined}
         onRowClick={setSelectedVendor}
       />
 

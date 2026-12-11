@@ -164,6 +164,10 @@ test('subprocessor lifecycle is reviewed, locked and non-destructive', () => {
 
 test('vendor creation uses a responsive accessible dialog with retained failures', () => {
   const page = readFileSync(path.resolve(process.cwd(), '../frontend/src/pages/Vendors.tsx'), 'utf8');
+  assert.match(page, /useAuth/);
+  assert.match(page, /hasPermission\('Vendors', 'create'\)/);
+  assert.match(page, /if \(!canCreate\) throw new Error\('Vendors\.create permission is required\.'\)/);
+  assert.match(page, /primaryAction=\{canCreate \?/);
   assert.match(page, /<Modal accessibleDialog/);
   assert.match(page, /title="Create New Vendor"/);
   assert.match(page, /htmlFor="vendor-name"/);
