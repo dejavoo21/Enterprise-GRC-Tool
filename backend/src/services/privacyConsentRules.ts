@@ -54,14 +54,47 @@ export function normalizeConsentIntake(input: Partial<ConsentRecord>): ConsentIn
   };
 }
 
+export type PrivacyConsentDecisionAction = 'renew' | 'withdraw';
+
+function evidenceReferences(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) {
+    throw new PrivacyConsentValidationError('A consent decision requires between 1 and 20 evidence references.');
+  }
+  const reviewed = value.map((item) => String(item).trim());
+  if (reviewed.some((item) => item.length < 2 || item.length > 500) || new Set(reviewed).size !== reviewed.length) {
+    throw new PrivacyConsentValidationError('Consent evidence references must be unique and between 2 and 500 characters.');
+  }
+  return reviewed;
+}
+
+export function normalizeConsentDecision(
+  record: Pick<ConsentRecord, 'status' | 'dateCollected' | 'expirationDate'>,
+  action: PrivacyConsentDecisionAction,
+  input: { expirationDate?: unknown; rationale?: unknown; evidence?: unknown },
+  now = new Date(),
+) {
+  const rationale = boundedText(input.rationale, 'Consent decision rationale', 10, 1000);
+  const evidence = evidenceReferences(input.evidence);
+  if (action === 'withdraw') {
+    if (record.status !== 'granted' && record.status !== 'renewed') {
+      throw new PrivacyConsentValidationError('Only granted or renewed consent can be withdrawn.');
+    }
+    return { nextStatus: 'withdrawn' as const, expirationDate: record.expirationDate ?? null, rationale, evidence };
+  }
+  if (record.status !== 'granted' && record.status !== 'renewed' && record.status !== 'expired') {
+    throw new PrivacyConsentValidationError('Only granted, renewed, or expired consent can be renewed.');
+  }
+  const expirationDate = isoTimestamp(input.expirationDate, 'Renewal expiration date');
+  if (new Date(expirationDate).getTime() <= now.getTime() || new Date(expirationDate).getTime() < new Date(record.dateCollected).getTime()) {
+    throw new PrivacyConsentValidationError('Renewal expiration date must be after today and the collection date.');
+  }
+  if (record.expirationDate && new Date(expirationDate).getTime() <= new Date(record.expirationDate).getTime()) {
+    throw new PrivacyConsentValidationError('Renewal expiration date must extend the current expiration date.');
+  }
+  return { nextStatus: 'renewed' as const, expirationDate, rationale, evidence };
+}
+
 export function validateConsentWithdrawal(currentStatus: string, rationale: unknown): string {
-  if (currentStatus !== 'granted' && currentStatus !== 'renewed') {
-    throw new Error('Only granted or renewed consent can be withdrawn.');
-  }
-  if (typeof rationale !== 'string') throw new Error('Consent withdrawal rationale must be between 10 and 1000 characters.');
-  const reviewedRationale = rationale.trim();
-  if (reviewedRationale.length < 10 || reviewedRationale.length > 1000) {
-    throw new Error('Consent withdrawal rationale must be between 10 and 1000 characters.');
-  }
-  return reviewedRationale;
+  if (currentStatus !== 'granted' && currentStatus !== 'renewed') throw new Error('Only granted or renewed consent can be withdrawn.');
+  return boundedText(rationale, 'Consent withdrawal rationale', 10, 1000);
 }

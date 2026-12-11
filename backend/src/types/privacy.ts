@@ -180,6 +180,21 @@ export interface ConsentRecord {
   updatedAt: string;
 }
 
+export interface PrivacyConsentDecisionEvent {
+  id: string;
+  workspaceId: string;
+  consentId: string;
+  action: 'renew' | 'withdraw';
+  fromStatus: ConsentRecord['status'];
+  toStatus: ConsentRecord['status'];
+  priorExpirationDate?: string | null;
+  expirationDate?: string | null;
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface DsarRecord {
   id: string;
   workspaceId: string;

@@ -2,7 +2,7 @@ import { generateId, pool, query } from '../db.js';
 import { assertDataClassificationTransition, normalizeDataClassificationRevision, normalizeDataInventoryIntake, type DataClassificationLifecycleStatus } from '../services/privacyClassificationRules.js';
 import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAuditValidationError, type PrivacyAuditAction } from '../services/privacyAuditRules.js';
 import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
-import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
+import { normalizeConsentDecision, normalizeConsentIntake, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryDecision, normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError, type PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
@@ -18,6 +18,7 @@ import { normalizeTransferIntake } from '../services/privacyTransferRules.js';
 import { normalizePrivacyTransferDecision, PrivacyTransferDecisionValidationError, type PrivacyTransferDecisionAction } from '../services/privacyTransferDecisionRules.js';
 import type {
   ConsentRecord,
+  PrivacyConsentDecisionEvent,
   DataDiscoveryRecord,
   DataGovernanceRecord,
   DataInventoryRecord,
@@ -193,6 +194,22 @@ function mapConsent(row: Row): ConsentRecord {
     consentHistory: asArray(row.consent_history),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapConsentDecisionEvent(row: Row): PrivacyConsentDecisionEvent {
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspace_id),
+    consentId: String(row.consent_id),
+    action: row.action as PrivacyConsentDecisionEvent['action'],
+    fromStatus: row.from_status as ConsentRecord['status'],
+    toStatus: row.to_status as ConsentRecord['status'],
+    priorExpirationDate: row.prior_expiration_date ? toIso(row.prior_expiration_date) : null,
+    expirationDate: row.expiration_date ? toIso(row.expiration_date) : null,
+    actorId: String(row.actor_id),
+    rationale: String(row.rationale),
+    evidence: asArray(row.evidence),
+    createdAt: toIso(row.created_at),
   };
 }
 function mapDsar(row: Row): DsarRecord {
@@ -800,7 +817,13 @@ export async function createConsentRecord(workspaceId: string, input: Partial<Co
   );
   return mapConsent(result.rows[0] as Row);
 }
-export async function withdrawConsentRecord(workspaceId: string, id: string, rationale: unknown) {
+export async function decideConsentRecord(
+  workspaceId: string,
+  id: string,
+  action: PrivacyConsentDecisionAction,
+  actorId: string,
+  input: { expirationDate?: unknown; rationale?: unknown; evidence?: unknown },
+) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -809,17 +832,26 @@ export async function withdrawConsentRecord(workspaceId: string, id: string, rat
       [workspaceId, id],
     );
     if (!currentResult.rowCount) throw new Error('Consent record is unavailable in this workspace.');
-    const current = currentResult.rows[0] as Row;
-    const reviewedRationale = validateConsentWithdrawal(String(current.status), rationale);
-    const withdrawalDate = new Date().toISOString();
-    const historyEntry = `Withdrawn ${withdrawalDate}: ${reviewedRationale}`;
+    const current = mapConsent(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new Error('A valid consent decision actor is required.');
+    const reviewed = normalizeConsentDecision(current, action, input);
+    const decidedAt = new Date().toISOString();
+    const historyEntry = `${action === 'withdraw' ? 'Withdrawn' : 'Renewed'} ${decidedAt}: ${reviewed.rationale}`;
     const result = await client.query(
       `UPDATE privacy_consents
-       SET status='withdrawn', withdrawal_date=$3,
-           consent_history=consent_history || $4::jsonb, updated_at=NOW()
+       SET status=$3, expiration_date=$4,
+           withdrawal_date=CASE WHEN $3='withdrawn' THEN $5 ELSE NULL END,
+           consent_history=consent_history || $6::jsonb, updated_at=NOW()
        WHERE workspace_id=$1 AND id=$2
        RETURNING *`,
-      [workspaceId, id, withdrawalDate, JSON.stringify([historyEntry])],
+      [workspaceId, id, reviewed.nextStatus, reviewed.expirationDate, action === 'withdraw' ? decidedAt : null, JSON.stringify([historyEntry])],
+    );
+    await client.query(
+      `INSERT INTO privacy_consent_decision_events
+       (id,workspace_id,consent_id,action,from_status,to_status,prior_expiration_date,expiration_date,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`,
+      [generateId('consent_event'), workspaceId, id, action, current.status, reviewed.nextStatus, current.expirationDate, reviewed.expirationDate, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
     );
     await client.query('COMMIT');
     return mapConsent(result.rows[0] as Row);
@@ -829,6 +861,18 @@ export async function withdrawConsentRecord(workspaceId: string, id: string, rat
   } finally {
     client.release();
   }
+}
+
+export async function listConsentDecisionEvents(workspaceId: string, id: string): Promise<PrivacyConsentDecisionEvent[]> {
+  const exists = await query('SELECT 1 FROM privacy_consents WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Consent record is unavailable in this workspace.');
+  const result = await query(
+    `SELECT * FROM privacy_consent_decision_events
+     WHERE workspace_id=$1 AND consent_id=$2
+     ORDER BY created_at DESC,id DESC LIMIT 100`,
+    [workspaceId, id],
+  );
+  return result.rows.map((row) => mapConsentDecisionEvent(row as Row));
 }
 export async function createDsarRecord(workspaceId: string, input: Partial<DsarRecord>) {
   const reviewed = normalizeDsarIntake(input);

@@ -36,7 +36,8 @@ import {
   decidePrivacyTransferEntry,
   fetchPrivacyTransferHistory,
   createConsentEntry,
-  withdrawConsentEntry,
+  decideConsentEntry,
+  fetchConsentDecisionHistory,
   createThirdPartyPrivacyEntry,
   fetchThirdPartyPrivacyAssessmentHistory,
   transitionThirdPartyPrivacyAssessmentEntry,
@@ -80,6 +81,7 @@ import type {
   DataTransferRecord,
   PrivacyTransferDecisionEvent,
   ConsentRecord,
+  PrivacyConsentDecisionEvent,
   ThirdPartyPrivacyRecord,
   ThirdPartyPrivacyAssessmentEvent,
   DataGovernanceRecord,
@@ -199,6 +201,7 @@ export function PrivacyDataGovernance() {
   const governanceHistoryRequestSequence = useRef(0);
   const lineageHistoryRequestSequence = useRef(0);
   const ropaHistoryRequestSequence = useRef(0);
+  const consentHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -321,9 +324,15 @@ export function PrivacyDataGovernance() {
   const [lineageHistory, setLineageHistory] = useState<PrivacyLineageReviewEvent[]>([]);
   const [lineageHistoryLoading, setLineageHistoryLoading] = useState(false);
   const [lineageHistoryError, setLineageHistoryError] = useState<string | null>(null);
-  const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
+  const [consentDecision, setConsentDecision] = useState<{ record: ConsentRecord; action: 'renew' | 'withdraw' } | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
+  const [consentEvidence, setConsentEvidence] = useState('');
+  const [consentExpirationDate, setConsentExpirationDate] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
+  const [historyConsent, setHistoryConsent] = useState<ConsentRecord | null>(null);
+  const [consentHistory, setConsentHistory] = useState<PrivacyConsentDecisionEvent[]>([]);
+  const [consentHistoryLoading, setConsentHistoryLoading] = useState(false);
+  const [consentHistoryError, setConsentHistoryError] = useState<string | null>(null);
   const [ropaTransition, setRopaTransition] = useState<{ record: RopaRecord; action: 'start' | 'complete' } | null>(null);
   const [ropaRationale, setRopaRationale] = useState('');
   const [ropaEvidence, setRopaEvidence] = useState('');
@@ -426,10 +435,14 @@ export function PrivacyDataGovernance() {
     setQualityTransition(null); setQualityRationale(''); setQualityEvidence(''); setQualityAcknowledged(false); setHistoryQuality(null); setQualityHistory([]); setQualityHistoryLoading(false); setQualityHistoryError(null);
     setGovernanceTransition(null); setGovernanceRationale(''); setGovernanceEvidence(''); setGovernanceAcknowledged(false); setHistoryGovernance(null); setGovernanceHistory([]); setGovernanceHistoryLoading(false); setGovernanceHistoryError(null);
     setLineageReview(null); setLineageRationale(''); setLineageEvidence(''); setLineageAcknowledged(false); setHistoryLineage(null); setLineageHistory([]); setLineageHistoryLoading(false); setLineageHistoryError(null);
-    setWithdrawingConsent(null);
+    setConsentDecision(null);
     setConsentWithdrawalRationale('');
+    setConsentEvidence('');
+    setConsentExpirationDate('');
     setConsentWithdrawalAcknowledged(false);
+    setHistoryConsent(null); setConsentHistory([]); setConsentHistoryLoading(false); setConsentHistoryError(null);
     ropaHistoryRequestSequence.current++;
+    consentHistoryRequestSequence.current++;
     setRopaTransition(null); setRopaRationale(''); setRopaEvidence(''); setRopaAcknowledged(false); setHistoryRopa(null); setRopaHistory([]); setRopaHistoryLoading(false); setRopaHistoryError(null);
     setDpiaHistory({});
     void loadState();
@@ -767,36 +780,54 @@ export function PrivacyDataGovernance() {
     await loadState();
   };
 
-  const openConsentWithdrawal = (record: ConsentRecord) => {
+  const openConsentDecision = (record: ConsentRecord, action: 'renew' | 'withdraw') => {
     if (working || actionLock.current) return;
     clearRouteRecord();
     setError(null);
-    setWithdrawingConsent(record);
+    setConsentDecision({ record, action });
     setConsentWithdrawalRationale('');
+    setConsentEvidence('');
+    setConsentExpirationDate('');
     setConsentWithdrawalAcknowledged(false);
   };
 
-  const closeConsentWithdrawal = () => {
+  const closeConsentDecision = () => {
     if (working || actionLock.current) return;
-    setWithdrawingConsent(null);
+    setConsentDecision(null);
     setConsentWithdrawalRationale('');
+    setConsentEvidence('');
+    setConsentExpirationDate('');
     setConsentWithdrawalAcknowledged(false);
   };
 
-  const confirmConsentWithdrawal = async () => {
-    if (!withdrawingConsent || !consentWithdrawalAcknowledged) return;
+  const confirmConsentDecision = async () => {
+    if (!consentDecision || !consentWithdrawalAcknowledged) return;
     const rationale = consentWithdrawalRationale.trim();
+    const evidence = consentEvidence.split(',').map((item) => item.trim()).filter(Boolean);
     if (rationale.length < 10 || rationale.length > 1000) {
-      setError('Consent withdrawal rationale must be between 10 and 1000 characters.');
+      setError('Consent decision rationale must be between 10 and 1000 characters.');
       return;
     }
-    const consentId = withdrawingConsent.id;
-    await handleAction(`consent-${consentId}-withdraw`, () => withdrawConsentEntry(consentId, rationale), () => {
-      setWithdrawingConsent(null);
+    if (evidence.length < 1) { setError('At least one evidence reference is required.'); return; }
+    if (consentDecision.action === 'renew' && !consentExpirationDate) { setError('A future renewal expiration date is required.'); return; }
+    const { record, action } = consentDecision;
+    await handleAction(`consent-${record.id}-${action}`, () => decideConsentEntry(record.id, action, { expirationDate: action === 'renew' ? consentExpirationDate : null, rationale, evidence }), () => {
+      setConsentDecision(null);
       setConsentWithdrawalRationale('');
+      setConsentEvidence('');
+      setConsentExpirationDate('');
       setConsentWithdrawalAcknowledged(false);
     });
   };
+
+  const openConsentHistory = async (record: ConsentRecord) => {
+    const sequence = ++consentHistoryRequestSequence.current; const workspaceId = currentWorkspace.id;
+    setHistoryConsent(record); setConsentHistory([]); setConsentHistoryError(null); setConsentHistoryLoading(true);
+    try { const history = await fetchConsentDecisionHistory(record.id); if (sequence === consentHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setConsentHistory(history); }
+    catch (requestError) { if (sequence === consentHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setConsentHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load consent decision history.'); }
+    finally { if (sequence === consentHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setConsentHistoryLoading(false); }
+  };
+  const closeConsentHistory = () => { consentHistoryRequestSequence.current++; setHistoryConsent(null); setConsentHistory([]); setConsentHistoryLoading(false); setConsentHistoryError(null); };
 
   const addProcessor = async (draft: Partial<ThirdPartyPrivacyRecord>) => {
     await createThirdPartyPrivacyEntry(draft);
@@ -1395,7 +1426,11 @@ export function PrivacyDataGovernance() {
                     </div>
                     <Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge>
                   </div>
-                  {item.status === 'granted' || item.status === 'renewed' ? <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end' }}><Button variant="outline" onClick={() => openConsentWithdrawal(item)} disabled={Boolean(working)}>Withdraw Consent</Button></div> : null}
+                  <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}>
+                    <Button variant="outline" onClick={() => void openConsentHistory(item)} disabled={Boolean(working)}>View History</Button>
+                    {item.status === 'granted' || item.status === 'renewed' || item.status === 'expired' ? <Button variant="outline" onClick={() => openConsentDecision(item, 'renew')} disabled={Boolean(working)}>Renew Consent</Button> : null}
+                    {item.status === 'granted' || item.status === 'renewed' ? <Button variant="outline" onClick={() => openConsentDecision(item, 'withdraw')} disabled={Boolean(working)}>Withdraw Consent</Button> : null}
+                  </div>
                 </Card></div>
               ))}
               {displayedDsars.map((item) => (
@@ -1692,13 +1727,18 @@ export function PrivacyDataGovernance() {
           {processorHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], flexWrap: 'wrap' }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace(/_/g, ' ')} to {event.toStatus.replace(/_/g, ' ')}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>DPA: {event.priorDpaStatus} to {event.dpaStatus} · Rating: {event.priorComplianceRating}% to {event.complianceRating}%</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{event.contractClauses.length} clause reference{event.contractClauses.length === 1 ? '' : 's'} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'} · Actor: {event.actorId}</div></Card>)}
         </div>
       </Modal>
-      <Modal accessibleDialog isOpen={Boolean(withdrawingConsent)} onClose={closeConsentWithdrawal} title="Withdraw consent" width="620px" footer={<><Button variant="secondary" onClick={closeConsentWithdrawal} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmConsentWithdrawal()} disabled={Boolean(working) || !consentWithdrawalAcknowledged || consentWithdrawalRationale.trim().length < 10}>{working ? 'Saving...' : 'Withdraw Consent'}</Button></>}>
+      <Modal accessibleDialog isOpen={Boolean(consentDecision)} onClose={closeConsentDecision} title={consentDecision?.action === 'renew' ? 'Renew consent' : 'Withdraw consent'} width="620px" footer={<><Button variant="secondary" onClick={closeConsentDecision} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmConsentDecision()} disabled={Boolean(working) || !consentWithdrawalAcknowledged || consentWithdrawalRationale.trim().length < 10 || !consentEvidence.trim() || (consentDecision?.action === 'renew' && !consentExpirationDate)}>{working ? 'Saving...' : 'Record Consent Decision'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
-          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Withdraw the recorded consent for <strong>{withdrawingConsent?.dataSubject}</strong>. This terminal change retains the supplied rationale and withdrawal time.</p>
+          <p style={{ margin: 0, color: theme.colors.text.secondary }}>Record a reviewed {consentDecision?.action} decision for <strong>{consentDecision?.record.dataSubject}</strong>. LAFLO records the supplied instruction and evidence references but does not independently verify the data subject decision.</p>
           {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
-          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Withdrawal rationale<textarea rows={4} minLength={10} maxLength={1000} value={consentWithdrawalRationale} onChange={(event) => setConsentWithdrawalRationale(event.target.value)} required style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={consentWithdrawalAcknowledged} onChange={(event) => setConsentWithdrawalAcknowledged(event.target.checked)} /> <span>I confirm the withdrawal reflects a reviewed consent instruction.</span></label>
+          {consentDecision?.action === 'renew' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Renewal expiration date<input type="date" value={consentExpirationDate} onChange={(event) => setConsentExpirationDate(event.target.value)} required /></label> : null}
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={1000} value={consentWithdrawalRationale} onChange={(event) => setConsentWithdrawalRationale(event.target.value)} required style={{ padding: theme.spacing[3], border: `1px solid ${theme.colors.border}`, borderRadius: theme.borderRadius.md }} /></label>
+          <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={consentEvidence} onChange={(event) => setConsentEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; this does not upload or verify an attachment.</span></label>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={consentWithdrawalAcknowledged} onChange={(event) => setConsentWithdrawalAcknowledged(event.target.checked)} /> <span>I confirm this decision reflects a reviewed consent instruction.</span></label>
         </fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyConsent)} onClose={closeConsentHistory} title="Consent decision history" width="720px" footer={<Button variant="secondary" onClick={closeConsentHistory}>Close</Button>}>
+        <div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed decisions for <strong>{historyConsent?.dataSubject}</strong>.</p>{consentHistoryLoading ? <div role="status">Loading consent history...</div> : null}{consentHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{consentHistoryError}</div> : null}{!consentHistoryLoading && !consentHistoryError && consentHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No decision events are recorded. This may be a legacy consent record created before governed history was enabled.</div> : null}{consentHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus} to {event.toStatus}{event.expirationDate ? ` · expires ${formatDate(event.expirationDate)}` : ''}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(privacyRiskTransition)} onClose={closePrivacyRiskTransition} title="Record privacy risk decision" width="720px" footer={<><Button variant="secondary" onClick={closePrivacyRiskTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmPrivacyRiskTransition()} disabled={Boolean(working) || !privacyRiskAcknowledged || privacyRiskRationale.trim().length < 10 || privacyRiskMitigation.trim().length < 2 || privacyRiskScore < 0 || privacyRiskScore > 100 || (privacyRiskTransition?.action === 'close' && !privacyRiskEvidence.trim())}>{working ? 'Saving...' : 'Confirm Risk Decision'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record <strong>{privacyRiskTransition?.action}</strong> for <strong>{privacyRiskTransition?.record.title}</strong>. Score, treatment and optional enterprise Risk linkage are reviewed facts; LAFLO does not infer a relationship.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Risk score<input type="number" min="0" max="100" step="0.01" value={privacyRiskScore} onChange={(event) => setPrivacyRiskScore(Number(event.target.value))} /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Mitigation<textarea rows={3} minLength={2} maxLength={2000} value={privacyRiskMitigation} onChange={(event) => setPrivacyRiskMitigation(event.target.value)} required /></label><EsgRiskLinkSelector value={privacyRiskLink} onChange={setPrivacyRiskLink} disabled={Boolean(working)} contextLabel="Privacy risk" /><label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={2000} value={privacyRiskRationale} onChange={(event) => setPrivacyRiskRationale(event.target.value)} required /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={privacyRiskEvidence} onChange={(event) => setPrivacyRiskEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only. Evidence is required for closure.</span></label><label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={privacyRiskAcknowledged} onChange={(event) => setPrivacyRiskAcknowledged(event.target.checked)} /> <span>I confirm this assessment, treatment and linkage decision reflects reviewed records.</span></label></fieldset>

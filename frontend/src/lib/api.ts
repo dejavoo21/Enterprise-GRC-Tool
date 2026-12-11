@@ -578,6 +578,7 @@ import type {
 } from '../types/esg';
 import type {
   ConsentRecord,
+  PrivacyConsentDecisionEvent,
   DataClassificationEvent,
   DataDiscoveryRecord,
   PrivacyDiscoveryLifecycleEvent,
@@ -1477,11 +1478,16 @@ export async function createConsentEntry(payload: Partial<ConsentRecord>): Promi
   return result.data;
 }
 
-export async function withdrawConsentEntry(id: string, rationale: string): Promise<ConsentRecord> {
+export async function decideConsentEntry(id: string, action: PrivacyConsentDecisionEvent['action'], payload: { expirationDate?: string | null; rationale: string; evidence: string[] }): Promise<ConsentRecord> {
   const result = await apiCall<{ data: ConsentRecord; error: null }>(
-    `${API_BASE}/privacy/consents/${encodeURIComponent(id)}/withdraw`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rationale }) },
+    `${API_BASE}/privacy/consents/${encodeURIComponent(id)}/decision`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) },
   );
+  return result.data;
+}
+
+export async function fetchConsentDecisionHistory(id: string): Promise<PrivacyConsentDecisionEvent[]> {
+  const result = await apiCall<{ data: PrivacyConsentDecisionEvent[]; error: null }>(`${API_BASE}/privacy/consents/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

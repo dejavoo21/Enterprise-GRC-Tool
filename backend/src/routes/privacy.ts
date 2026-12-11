@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
 import {
   createConsentRecord,
+  decideConsentRecord,
+  listConsentDecisionEvents,
   createDataDiscoveryRecord,
   transitionDataDiscoveryRecord,
   listDataDiscoveryLifecycleEvents,
@@ -48,14 +50,13 @@ import {
   transitionDsarRecord,
   transitionPrivacyBreachRecord,
   transitionThirdPartyPrivacyAssessment,
-  withdrawConsentRecord,
 } from '../repositories/privacyRepo.js';
 import { generatePrivacyGovernedReport } from '../services/reportingCenterService.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { PrivacyAuditValidationError } from '../services/privacyAuditRules.js';
 import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js';
 import { PrivacyInventoryValidationError } from '../services/privacyClassificationRules.js';
-import { PrivacyConsentValidationError } from '../services/privacyConsentRules.js';
+import { PrivacyConsentValidationError, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
 import type { PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
@@ -353,13 +354,40 @@ router.post('/consents', requirePermission('Users', 'edit'), async (req, res) =>
   }
 });
 
+router.get('/consents/:id/history', requirePermission('Users', 'view'), async (req, res) => {
+  try {
+    if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid consent identifier is required.' } });
+    const data = await listConsentDecisionEvents(getWorkspaceId(req), req.params.id);
+    res.json({ data, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load consent history';
+    const unavailable = message === 'Consent record is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'CONSENT_NOT_FOUND' : 'PRIVACY_CONSENT_HISTORY_FAILED', message: unavailable ? message : 'Failed to load consent history' } });
+  }
+});
+
 router.post('/consents/:id/withdraw', requirePermission('Users', 'edit'), async (req, res) => {
   try {
     if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid consent identifier is required.' } });
-    const rationale = typeof req.body?.rationale === 'string' ? req.body.rationale.trim() : '';
-    const record = await withdrawConsentRecord(getWorkspaceId(req), req.params.id, rationale);
+    const record = await decideConsentRecord(getWorkspaceId(req), req.params.id, 'withdraw', req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, { action: 'Consent withdrawn', category: 'auth', targetType: 'privacy_consent', targetId: record.id, targetName: `${record.dataSubject} ${record.purpose}`, newValue: record, outcome: 'success', severity: 'medium', notes: 'Reviewed consent withdrawal and evidence references recorded; LAFLO did not independently verify the data subject instruction.' }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to record consent withdrawal';
+    const unavailable = message === 'Consent record is unavailable in this workspace.';
+    const validation = error instanceof PrivacyConsentValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'CONSENT_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_CONSENT_DECISION_FAILED', message: unavailable || validation ? message : 'Failed to record consent withdrawal' } });
+  }
+});
+
+router.post('/consents/:id/decision', requirePermission('Users', 'edit'), async (req, res) => {
+  try {
+    if (!String(req.params.id || '').trim() || req.params.id.length > 200) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A valid consent identifier is required.' } });
+    const action = req.body?.action as PrivacyConsentDecisionAction;
+    if (action !== 'renew' && action !== 'withdraw') return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Consent action must be renew or withdraw.' } });
+    const record = await decideConsentRecord(getWorkspaceId(req), req.params.id, action, req.authUser!.userId, req.body || {});
     await recordActivity(buildActivityFromRequest(req, {
-      action: 'Consent withdrawn',
+      action: action === 'withdraw' ? 'Consent withdrawn' : 'Consent renewed',
       category: 'auth',
       targetType: 'privacy_consent',
       targetId: record.id,
@@ -367,14 +395,14 @@ router.post('/consents/:id/withdraw', requirePermission('Users', 'edit'), async 
       newValue: record,
       outcome: 'success',
       severity: 'medium',
-      notes: rationale,
+      notes: 'Reviewed consent decision and evidence references recorded; LAFLO did not independently verify the data subject instruction.',
     }));
     res.json({ data: record, error: null });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to withdraw consent';
+    const message = error instanceof Error ? error.message : 'Failed to record consent decision';
     const unavailable = message === 'Consent record is unavailable in this workspace.';
-    const validation = message.includes('consent can be withdrawn') || message.includes('withdrawal rationale');
-    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'CONSENT_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_CONSENT_WITHDRAW_FAILED', message: unavailable || validation ? message : 'Failed to withdraw consent' } });
+    const validation = error instanceof PrivacyConsentValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'CONSENT_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_CONSENT_DECISION_FAILED', message: unavailable || validation ? message : 'Failed to record consent decision' } });
   }
 });
 

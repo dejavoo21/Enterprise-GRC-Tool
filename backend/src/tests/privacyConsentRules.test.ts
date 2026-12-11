@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { normalizeConsentIntake, PrivacyConsentValidationError, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
+import { normalizeConsentDecision, normalizeConsentIntake, PrivacyConsentValidationError, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 
 const validIntake = {
   consentType: '  Marketing communication  ',
@@ -44,7 +44,7 @@ test('consent intake rejects malformed, regressing, and unbounded facts', () => 
 test('consent persistence revalidates intake before database work', () => {
   const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
   const routes = readFileSync('src/routes/privacy.ts', 'utf8');
-  const create = repository.slice(repository.indexOf('export async function createConsentRecord'), repository.indexOf('export async function withdrawConsentRecord'));
+  const create = repository.slice(repository.indexOf('export async function createConsentRecord'), repository.indexOf('export async function decideConsentRecord'));
   assert.match(create, /normalizeConsentIntake\(input\)/);
   assert.doesNotMatch(create, /input\.dateCollected|input\.status|new Date/);
   assert.match(routes, /error instanceof PrivacyConsentValidationError/);
@@ -59,14 +59,26 @@ test('consent withdrawal accepts only active consent with a bounded rationale', 
   assert.throws(() => validateConsentWithdrawal('granted', { reason: 'not text' }), /between 10 and 1000/);
 });
 
-test('consent withdrawal is row locked, workspace scoped and retains history', () => {
+test('consent decisions require evidence and valid forward transitions', () => {
+  const record = { status: 'granted' as const, dateCollected: '2026-12-03T00:00:00.000Z', expirationDate: '2027-12-03T00:00:00.000Z' };
+  const withdrawn = normalizeConsentDecision(record, 'withdraw', { rationale: 'The data subject withdrew consent.', evidence: ['EVD-1002'] });
+  assert.equal(withdrawn.nextStatus, 'withdrawn');
+  const renewed = normalizeConsentDecision(record, 'renew', { expirationDate: '2028-12-03', rationale: 'The renewed instruction was reviewed.', evidence: ['EVD-1003'] }, new Date('2027-01-01T00:00:00.000Z'));
+  assert.equal(renewed.nextStatus, 'renewed');
+  assert.equal(renewed.expirationDate, '2028-12-03T00:00:00.000Z');
+  assert.throws(() => normalizeConsentDecision(record, 'renew', { expirationDate: '2027-06-03', rationale: 'The renewed instruction was reviewed.', evidence: ['EVD-1003'] }, new Date('2027-01-01T00:00:00.000Z')), /must extend/);
+  assert.throws(() => normalizeConsentDecision({ ...record, status: 'withdrawn' }, 'renew', { expirationDate: '2028-12-03', rationale: 'A repeated decision was requested.', evidence: ['EVD-1'] }), /Only granted, renewed, or expired/);
+  assert.throws(() => normalizeConsentDecision(record, 'withdraw', { rationale: 'The data subject withdrew consent.', evidence: [] }), /between 1 and 20/);
+});
+
+test('consent decisions are row locked, workspace scoped and retain immutable history', () => {
   const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
-  const withdrawal = repository.slice(repository.indexOf('export async function withdrawConsentRecord'), repository.indexOf('export async function createDsarRecord'));
-  assert.match(withdrawal, /BEGIN/);
-  assert.match(withdrawal, /privacy_consents WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
-  assert.match(withdrawal, /validateConsentWithdrawal/);
-  assert.match(withdrawal, /status='withdrawn', withdrawal_date=\$3/);
-  assert.match(withdrawal, /consent_history=consent_history \|\| \$4::jsonb/);
-  assert.match(withdrawal, /COMMIT/);
-  assert.match(withdrawal, /ROLLBACK/);
+  const decision = repository.slice(repository.indexOf('export async function decideConsentRecord'), repository.indexOf('export async function createDsarRecord'));
+  assert.match(decision, /BEGIN/);
+  assert.match(decision, /privacy_consents WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
+  assert.match(decision, /normalizeConsentDecision\(current, action, input\)/);
+  assert.match(decision, /privacy_consent_decision_events/);
+  assert.match(decision, /WHERE workspace_id=\$1 AND consent_id=\$2/);
+  assert.match(decision, /COMMIT/);
+  assert.match(decision, /ROLLBACK/);
 });
