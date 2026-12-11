@@ -391,6 +391,18 @@ export interface DataLineageRecord {
   updatedAt: string;
 }
 
+export interface PrivacyLineageReviewEvent {
+  id: string;
+  workspaceId: string;
+  lineageId: string;
+  priorContext: Omit<DataLineageRecord, 'id' | 'workspaceId' | 'createdAt' | 'updatedAt'>;
+  reviewedContext: Omit<DataLineageRecord, 'id' | 'workspaceId' | 'createdAt' | 'updatedAt'>;
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface DataQualityRecord {
   id: string;
   workspaceId: string;

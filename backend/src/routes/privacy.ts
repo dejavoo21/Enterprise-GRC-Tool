@@ -13,6 +13,8 @@ import {
   getDataClassificationHistory,
   reviseDataClassification,
   createDataLineageRecord,
+  reviewDataLineageRecord,
+  listDataLineageReviewEvents,
   createDataQualityRecord,
   transitionDataQualityRecord,
   listDataQualityLifecycleEvents,
@@ -56,6 +58,7 @@ import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRul
 import type { PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
 import { PrivacyGovernanceValidationError, type PrivacyGovernanceAction } from '../services/privacyGovernanceRules.js';
+import { PrivacyLineageValidationError } from '../services/privacyLineageRules.js';
 import { PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
@@ -712,7 +715,34 @@ router.post('/lineage', requirePermission('Policies', 'edit'), async (req, res) 
     }));
     res.status(201).json({ data: record, error: null });
   } catch (error) {
-    res.status(500).json({ data: null, error: { code: 'PRIVACY_LINEAGE_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create lineage record' } });
+    const validation = error instanceof PrivacyLineageValidationError;
+    res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_LINEAGE_CREATE_FAILED', message: validation ? error.message : 'Failed to create lineage record' } });
+  }
+});
+
+router.get('/lineage/:id/history', requirePermission('Policies', 'view'), async (req, res) => {
+  try { res.json({ data: await listDataLineageReviewEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load lineage review history';
+    const unavailable = message === 'Data lineage record is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_LINEAGE_NOT_FOUND' : 'PRIVACY_LINEAGE_HISTORY_FAILED', message: unavailable ? message : 'Failed to load lineage review history' } });
+  }
+});
+
+router.post('/lineage/:id/review', requirePermission('Policies', 'edit'), async (req, res) => {
+  try {
+    const record = await reviewDataLineageRecord(getWorkspaceId(req), req.params.id, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'Privacy data lineage reviewed', category: 'policy', targetType: 'privacy_lineage', targetId: record.id, targetName: record.lineageName,
+      newValue: record, outcome: 'success', severity: 'medium',
+      notes: 'Human-reviewed lineage context recorded. LAFLO did not observe, scan, or verify provider data movement.',
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to review lineage record';
+    const unavailable = message === 'Data lineage record is unavailable in this workspace.';
+    const validation = error instanceof PrivacyLineageValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_LINEAGE_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_LINEAGE_REVIEW_FAILED', message: unavailable || validation ? message : 'Failed to review lineage record' } });
   }
 });
 

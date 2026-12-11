@@ -585,6 +585,7 @@ import type {
   PrivacyGovernanceLifecycleEvent,
   DataInventoryRecord,
   DataLineageRecord,
+  PrivacyLineageReviewEvent,
   DataQualityRecord,
   PrivacyQualityLifecycleEvent,
   DataTransferRecord,
@@ -1633,6 +1634,18 @@ export async function createDataLineageEntry(payload: Partial<DataLineageRecord>
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function reviewDataLineageEntry(id: string, payload: Partial<DataLineageRecord> & { rationale: string; evidence: string[] }): Promise<DataLineageRecord> {
+  const result = await apiCall<{ data: DataLineageRecord; error: null }>(`${API_BASE}/privacy/lineage/${encodeURIComponent(id)}/review`, {
+    method: 'POST', body: JSON.stringify(payload),
+  });
+  return result.data;
+}
+
+export async function fetchDataLineageHistory(id: string): Promise<PrivacyLineageReviewEvent[]> {
+  const result = await apiCall<{ data: PrivacyLineageReviewEvent[]; error: null }>(`${API_BASE}/privacy/lineage/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

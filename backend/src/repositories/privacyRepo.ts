@@ -7,6 +7,7 @@ import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '..
 import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryDecision, normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError, type PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceDecision, normalizeDataGovernanceIntake, PrivacyGovernanceValidationError, type PrivacyGovernanceAction } from '../services/privacyGovernanceRules.js';
+import { normalizeDataLineageIntake, normalizeDataLineageReview, PrivacyLineageValidationError } from '../services/privacyLineageRules.js';
 import { calculateDataQualityScore, normalizeDataQualityDecision, PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
 import { normalizePrivacyRiskDecision, normalizePrivacyRiskIntake, PrivacyRiskValidationError, type PrivacyRiskAction } from '../services/privacyRiskRules.js';
@@ -38,6 +39,7 @@ import type {
   PrivacyDiscoveryLifecycleEvent,
   PrivacyQualityLifecycleEvent,
   PrivacyGovernanceLifecycleEvent,
+  PrivacyLineageReviewEvent,
   PrivacyFrameworkRecord,
   PrivacyReportRecord,
   PrivacyReportType,
@@ -394,6 +396,14 @@ function mapLineage(row: Row): DataLineageRecord {
     disposal: String(row.disposal),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapLineageReviewEvent(row: Row): PrivacyLineageReviewEvent {
+  return {
+    id: String(row.id), workspaceId: String(row.workspace_id), lineageId: String(row.lineage_id),
+    priorContext: row.prior_context as PrivacyLineageReviewEvent['priorContext'],
+    reviewedContext: { lineageName: String(row.lineage_name), source: String(row.source), transformation: String(row.transformation), processing: String(row.processing), storage: String(row.storage), sharing: String(row.sharing), retention: String(row.retention), disposal: String(row.disposal) },
+    actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at),
   };
 }
 function mapQuality(row: Row): DataQualityRecord {
@@ -1145,13 +1155,50 @@ export async function listDataGovernanceLifecycleEvents(workspaceId: string, id:
   return result.rows.map((row) => mapGovernanceLifecycleEvent(row as Row));
 }
 export async function createDataLineageRecord(workspaceId: string, input: Partial<DataLineageRecord>) {
+  const reviewed = normalizeDataLineageIntake(input);
   const result = await query(
     `INSERT INTO data_lineage
      (id, workspace_id, lineage_name, source, transformation, processing, storage, sharing, retention, disposal)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [generateId('lineage'), workspaceId, input.lineageName, input.source || '', input.transformation || '', input.processing || '', input.storage || '', input.sharing || '', input.retention || '', input.disposal || ''],
+    [generateId('lineage'), workspaceId, reviewed.lineageName, reviewed.source, reviewed.transformation, reviewed.processing, reviewed.storage, reviewed.sharing, reviewed.retention, reviewed.disposal],
   );
   return mapLineage(result.rows[0] as Row);
+}
+export async function reviewDataLineageRecord(workspaceId: string, id: string, actorId: string, input: Partial<DataLineageRecord> & { rationale?: unknown; evidence?: unknown }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM data_lineage WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Data lineage record is unavailable in this workspace.');
+    const current = mapLineage(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyLineageValidationError('A valid lineage review actor is required.');
+    const reviewed = normalizeDataLineageReview(input);
+    const priorContext = { lineageName: current.lineageName, source: current.source, transformation: current.transformation, processing: current.processing, storage: current.storage, sharing: current.sharing, retention: current.retention, disposal: current.disposal };
+    const result = await client.query(
+      `UPDATE data_lineage SET lineage_name=$3,source=$4,transformation=$5,processing=$6,storage=$7,sharing=$8,retention=$9,disposal=$10,updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, reviewed.lineageName, reviewed.source, reviewed.transformation, reviewed.processing, reviewed.storage, reviewed.sharing, reviewed.retention, reviewed.disposal],
+    );
+    await client.query(
+      `INSERT INTO privacy_lineage_review_events
+       (id,workspace_id,lineage_id,prior_context,lineage_name,source,transformation,processing,storage,sharing,retention,disposal,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`,
+      [generateId('lineage_event'), workspaceId, id, JSON.stringify(priorContext), reviewed.lineageName, reviewed.source, reviewed.transformation, reviewed.processing, reviewed.storage, reviewed.sharing, reviewed.retention, reviewed.disposal, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapLineage(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function listDataLineageReviewEvents(workspaceId: string, id: string): Promise<PrivacyLineageReviewEvent[]> {
+  const exists = await query('SELECT 1 FROM data_lineage WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Data lineage record is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_lineage_review_events WHERE workspace_id=$1 AND lineage_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapLineageReviewEvent(row as Row));
 }
 export async function createDataQualityRecord(workspaceId: string, input: Partial<DataQualityRecord>) {
   const qualityScore = calculateDataQualityScore(input);
