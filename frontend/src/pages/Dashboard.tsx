@@ -2140,6 +2140,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const reviewTasksUnavailable = unavailableDataSources.includes('Review tasks');
   const auditReadinessUnavailable = unavailableDataSources.includes('Audit readiness');
   const regulatoryComplianceUnavailable = unavailableDataSources.includes('Regulatory compliance');
+  const riskIntelligenceUnavailable = unavailableDataSources.includes('Risk intelligence');
   const vendorTiers = useMemo(
     () => ({
       critical: executiveData.vendors.filter((vendor) => vendor.riskTier === 'critical').length,
@@ -3022,11 +3023,12 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </SectionContainer>
         <SectionContainer title="Risk Intelligence" subtitle="Compact feed from the weighted scoring and forecasting engine.">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Appetite breaches</span><strong>{riskIntelligenceSummary?.summary.appetiteBreaches || 0}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Capacity breaches</span><strong>{riskIntelligenceSummary?.summary.capacityBreaches || 0}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Critical KRIs</span><strong>{riskIntelligenceSummary?.summary.criticalKris || 0}</strong></div>
+            {riskIntelligenceUnavailable ? <div role="status" style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm }}>Risk Intelligence data is unavailable for assessment.</div> : null}
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Appetite breaches</span><strong>{riskIntelligenceSummary ? riskIntelligenceSummary.summary.appetiteBreaches : 'Not assessed'}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Capacity breaches</span><strong>{riskIntelligenceSummary ? riskIntelligenceSummary.summary.capacityBreaches : 'Not assessed'}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Critical KRIs</span><strong>{riskIntelligenceSummary ? riskIntelligenceSummary.summary.criticalKris : 'Not assessed'}</strong></div>
             <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
-              {riskIntelligenceSummary?.executiveSummary?.[0] || 'Open Risk Intelligence for weighted scoring, forecasts, KRIs, and capacity analytics.'}
+              {riskIntelligenceUnavailable ? 'Risk Intelligence narrative and forecast data cannot be assessed until the source is available.' : riskIntelligenceSummary?.executiveSummary?.[0] || 'No recorded Risk Intelligence narrative is available.'}
             </div>
             {riskIntelligenceSummary?.topRisk ? (
               <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.main }}>

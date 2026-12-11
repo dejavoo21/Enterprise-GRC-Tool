@@ -418,3 +418,13 @@ test('executive regulatory summaries do not turn unavailable or absent assessmen
   assert.equal((dashboard.match(/regulatorySummary \? regulatorySummary\.[a-zA-Z]+ : 'Not assessed'/g) || []).length >= 6, true);
   assert.doesNotMatch(dashboard, /regulatorySummary\?\.[a-zA-Z]+ \|\| 0/);
 });
+
+test('executive risk intelligence summaries preserve unavailable, absent, and recorded-zero states', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const riskIntelligenceUnavailable = unavailableDataSources\.includes\('Risk intelligence'\)/);
+  assert.match(dashboard, /riskIntelligenceUnavailable \? <div role="status"[^\n]*>Risk Intelligence data is unavailable for assessment\.<\/div>/);
+  assert.equal((dashboard.match(/riskIntelligenceSummary \? riskIntelligenceSummary\.summary\.[a-zA-Z]+ : 'Not assessed'/g) || []).length, 3);
+  assert.match(dashboard, /riskIntelligenceUnavailable \? 'Risk Intelligence narrative and forecast data cannot be assessed until the source is available\.'/);
+  assert.doesNotMatch(dashboard, /riskIntelligenceSummary\?\.summary\.[a-zA-Z]+ \|\| 0/);
+});
