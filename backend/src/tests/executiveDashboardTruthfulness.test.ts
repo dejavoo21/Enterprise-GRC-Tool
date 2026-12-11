@@ -103,7 +103,7 @@ test('vendor exposure remains unassessed until supplier records exist', async ()
   assert.match(dashboard, /vendorExposureScore === null \? \[\] : \[\{ value: vendorExposureScore/);
   assert.match(dashboard, /value: vendorExposureScore === null \? 'Not assessed'/);
   assert.match(dashboard, /currentValue: vendorExposureScore === null \? null/);
-  assert.match(dashboard, /value: executiveData\.vendors\.length === 0 \? 'Vendor posture not assessed'/);
+  assert.match(dashboard, /value: suppliersUnavailable \? 'Supplier data unavailable' : executiveData\.vendors\.length === 0 \? 'Vendor posture not assessed'/);
   assert.match(metrics, /vendorExposure: 'Not assessed' \| 'Low' \| 'Medium' \| 'High'/);
 });
 
@@ -375,4 +375,15 @@ test('executive risk surfaces do not turn a rejected source into zero metrics', 
   assert.match(dashboard, /risksUnavailable \? <div role="status"[^\n]*>Risk data unavailable for heatmap analysis<\/div>/);
   assert.equal((dashboard.match(/risksUnavailable \? 'Not assessed' :/g) || []).length >= 7, true);
   assert.match(dashboard, /risksUnavailable \? 'Risk data unavailable for activity analysis'/);
+});
+
+test('executive supplier surfaces do not turn a rejected source into zero metrics', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const suppliersUnavailable = unavailableDataSources\.includes\('Suppliers'\)/);
+  assert.match(dashboard, /suppliersUnavailable \? 'Supplier data is unavailable for assessment\.'/);
+  assert.match(dashboard, /suppliersUnavailable \? 'Supplier data unavailable' : vendorExposureScore/);
+  assert.equal((dashboard.match(/suppliersUnavailable \? 'Not assessed' :/g) || []).length >= 6, true);
+  assert.match(dashboard, /suppliersUnavailable \? 'Supplier data unavailable for trend analysis'/);
+  assert.match(dashboard, /suppliersUnavailable \? 'Supplier data unavailable for tier analysis'/);
 });
