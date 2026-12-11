@@ -1854,3 +1854,7 @@ Follow-up `492cb6857231e216d60d343b0aa90a3859f72e20` (`Make document review comp
 ### Executive AI Availability Truthfulness (11 December 2026)
 
 `c7a31febc3831d2666f5979efc8241cfac6c8fcd` (`Report unavailable AI governance truthfully`) prevents unavailable AI Governance data from appearing as zero systems, zero high-risk systems or zero open incidents. The Executive insight now uses neutral styling and an explicit unavailable note; successfully loaded zero-count inventories remain factual zeros. Backend/frontend production builds, full frontend ESLint, 16/16 focused truthfulness tests and whitespace checks PASS. No schema or migration changed. Authenticated unavailable/empty/populated reconciliation, responsive rendering, publication and deployment remain unverified. No production operation occurred.
+
+### Executive Training Availability Truthfulness (11 December 2026)
+
+`0358b998828b1d4f04e33b41ee94f6762f79cf75` (`Distinguish unavailable training metrics`) preserves a nullable Training intake state across Executive secondary indicators, overview, action center and assurance panels. Failed or absent intake reports `Not assessed`/unavailable rather than zero overdue assignments or campaigns; loaded zero workload remains factual. Backend/frontend production builds, full frontend ESLint, 17/17 focused truthfulness tests and whitespace checks PASS. No schema or migration changed. Authenticated unavailable/empty/populated reconciliation, responsive rendering, publication and deployment remain unverified. No production operation occurred.
