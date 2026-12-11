@@ -3024,19 +3024,19 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Overall ESG score</span>
-              <strong>{esgState ? `${esgState.summary.overallScore}%` : '0%'}</strong>
+              <strong>{esgState ? `${esgState.summary.overallScore}%` : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Carbon footprint</span>
-              <strong>{esgState ? `${esgState.summary.carbonFootprint} tCO2e` : '0 tCO2e'}</strong>
+              <strong>{esgState ? `${esgState.summary.carbonFootprint} tCO2e` : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Supplier ESG rating</span>
-              <strong>{esgState ? `${esgState.summary.supplierEsgRating}%` : '0%'}</strong>
+              <strong>{esgState ? `${esgState.summary.supplierEsgRating}%` : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>ESG compliance</span>
-              <strong>{esgState ? `${esgState.summary.complianceStatus}%` : '0%'}</strong>
+              <strong>{esgState ? `${esgState.summary.complianceStatus}%` : 'Not assessed'}</strong>
             </div>
             <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
               {esgState
@@ -3056,15 +3056,15 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>PII assets</span>
-              <strong>{privacyState?.summary.piiAssets || 0}</strong>
+              <strong>{privacyState ? privacyState.summary.piiAssets : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Open privacy risks</span>
-              <strong>{privacyState?.summary.openPrivacyRisks || 0}</strong>
+              <strong>{privacyState ? privacyState.summary.openPrivacyRisks : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>DSAR requests</span>
-              <strong>{privacyState?.summary.dsarRequests || 0}</strong>
+              <strong>{privacyState ? privacyState.summary.dsarRequests : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Retention compliance</span>
@@ -3084,15 +3084,15 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Generated this month</span>
-              <strong>{reportingCenterState?.summary.generatedThisMonth || 0}</strong>
+              <strong>{reportingCenterState ? reportingCenterState.summary.generatedThisMonth : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Awaiting attestation</span>
-              <strong>{reportingCenterState?.summary.awaitingAttestation || 0}</strong>
+              <strong>{reportingCenterState ? reportingCenterState.summary.awaitingAttestation : 'Not assessed'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}>
               <span style={{ color: theme.colors.text.secondary }}>Scheduled reports</span>
-              <strong>{reportingCenterState?.summary.scheduledReports || 0}</strong>
+              <strong>{reportingCenterState ? reportingCenterState.summary.scheduledReports : 'Not assessed'}</strong>
             </div>
             {(reportingCenterState?.recentReports || []).slice(0, 3).map((report) => (
               <Card key={report.id} style={{ border, background: theme.colors.surface, padding: theme.spacing[3] }}>

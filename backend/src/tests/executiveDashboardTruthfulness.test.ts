@@ -201,3 +201,17 @@ test('executive health remains unassessed when every component is absent', () =>
   assert.match(dashboard, /'No recorded Executive Health components are available\.'/);
   assert.equal((dashboard.match(/tone === 'success' \? 'success' : 'default'/g) || []).length >= 2, true);
 });
+
+test('unavailable executive modules do not render synthetic zero measurements', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /esgState \? `\$\{esgState\.summary\.overallScore\}%` : 'Not assessed'/);
+  assert.match(dashboard, /esgState \? `\$\{esgState\.summary\.carbonFootprint\} tCO2e` : 'Not assessed'/);
+  assert.match(dashboard, /privacyState \? privacyState\.summary\.piiAssets : 'Not assessed'/);
+  assert.match(dashboard, /privacyState \? privacyState\.summary\.openPrivacyRisks : 'Not assessed'/);
+  assert.match(dashboard, /privacyState \? privacyState\.summary\.dsarRequests : 'Not assessed'/);
+  assert.match(dashboard, /reportingCenterState \? reportingCenterState\.summary\.generatedThisMonth : 'Not assessed'/);
+  assert.match(dashboard, /reportingCenterState \? reportingCenterState\.summary\.awaitingAttestation : 'Not assessed'/);
+  assert.match(dashboard, /reportingCenterState \? reportingCenterState\.summary\.scheduledReports : 'Not assessed'/);
+  assert.doesNotMatch(dashboard, /esgState \? `\$\{esgState\.summary\.(?:overallScore|supplierEsgRating|complianceStatus)\}%` : '0%'/);
+});
