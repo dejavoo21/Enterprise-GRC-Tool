@@ -2139,6 +2139,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const governanceDocumentsUnavailable = unavailableDataSources.includes('Governance documents');
   const reviewTasksUnavailable = unavailableDataSources.includes('Review tasks');
   const auditReadinessUnavailable = unavailableDataSources.includes('Audit readiness');
+  const regulatoryComplianceUnavailable = unavailableDataSources.includes('Regulatory compliance');
   const vendorTiers = useMemo(
     () => ({
       critical: executiveData.vendors.filter((vendor) => vendor.riskTier === 'critical').length,
@@ -2991,18 +2992,19 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </SectionContainer>
         <SectionContainer title="Audit & Governance" subtitle="Readiness, blockers, approvals, and review cadence.">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
+            {regulatoryComplianceUnavailable ? <div role="status" style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm }}>Regulatory compliance data is unavailable for assessment.</div> : null}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Audit readiness</span><strong>{auditReadinessUnavailable ? 'Not assessed' : formatOptionalPercent(auditAverage)}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Open audit blockers</span><strong>{auditReadinessUnavailable ? 'Not assessed' : enterprisePosture.exceptions.auditBlockers}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Policies pending approval</span><strong>{reviewTasksUnavailable ? 'Not assessed' : data.reviewTasks.filter((task) => task.status !== 'completed').length}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Governance reviews overdue</span><strong>{reviewTasksUnavailable ? 'Not assessed' : data.reviewTasks.filter((task) => task.status === 'overdue').length}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Governance documents tracked</span><strong>{governanceDocumentsUnavailable ? 'Not assessed' : data.governanceDocuments.length}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>New regulations</span><strong>{regulatorySummary?.newRegulatoryChanges || 0}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Open obligations</span><strong>{regulatorySummary?.activeObligations || 0}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Upcoming reviews</span><strong>{regulatorySummary?.pendingReviews || 0}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>High impact changes</span><strong>{regulatorySummary?.highImpactChanges || 0}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>New regulations</span><strong>{regulatorySummary ? regulatorySummary.newRegulatoryChanges : 'Not assessed'}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Open obligations</span><strong>{regulatorySummary ? regulatorySummary.activeObligations : 'Not assessed'}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Upcoming reviews</span><strong>{regulatorySummary ? regulatorySummary.pendingReviews : 'Not assessed'}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>High impact changes</span><strong>{regulatorySummary ? regulatorySummary.highImpactChanges : 'Not assessed'}</strong></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Compliance exposure</span><strong>{regulatorySummary?.complianceExposure === null || !regulatorySummary ? 'Not assessed' : `${regulatorySummary.complianceExposure}%`}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Regulatory changes pending review</span><strong>{regulatorySummary?.pendingReviews || 0}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Regulatory actions overdue</span><strong>{regulatorySummary?.overdueActions || 0}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Regulatory changes pending review</span><strong>{regulatorySummary ? regulatorySummary.pendingReviews : 'Not assessed'}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: theme.typography.sizes.sm }}><span style={{ color: theme.colors.text.secondary }}>Regulatory actions overdue</span><strong>{regulatorySummary ? regulatorySummary.overdueActions : 'Not assessed'}</strong></div>
             <div style={{ marginTop: theme.spacing[2] }}>
               <Button variant="secondary" onClick={() => navigateTo('regulatory-change')}>Open Regulatory Change</Button>
             </div>

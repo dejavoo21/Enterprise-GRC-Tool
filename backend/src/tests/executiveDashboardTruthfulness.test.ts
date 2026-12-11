@@ -409,3 +409,12 @@ test('executive audit surfaces do not turn a rejected source into empty assessme
   assert.match(dashboard, /auditReadinessUnavailable \? 'Audit readiness data unavailable for status analysis'/);
   assert.match(dashboard, /auditReadinessUnavailable \? 'Audit readiness data unavailable for trend analysis'/);
 });
+
+test('executive regulatory summaries do not turn unavailable or absent assessments into zero', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const regulatoryComplianceUnavailable = unavailableDataSources\.includes\('Regulatory compliance'\)/);
+  assert.match(dashboard, /regulatoryComplianceUnavailable \? <div role="status"[^\n]*>Regulatory compliance data is unavailable for assessment\.<\/div>/);
+  assert.equal((dashboard.match(/regulatorySummary \? regulatorySummary\.[a-zA-Z]+ : 'Not assessed'/g) || []).length >= 6, true);
+  assert.doesNotMatch(dashboard, /regulatorySummary\?\.[a-zA-Z]+ \|\| 0/);
+});
