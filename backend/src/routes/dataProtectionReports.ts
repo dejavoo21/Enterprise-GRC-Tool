@@ -8,6 +8,7 @@ import {
   isAIServiceAvailable,
 } from '../services/aiAssistantService.js';
 import { validateAiQuestion } from '../services/aiInputValidation.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 const router = express.Router();
 
@@ -580,7 +581,7 @@ router.get('/ai/summary', async (req, res) => {
 // Answer a question about data protection posture
 // ============================================
 
-router.post('/ai/ask', async (req, res) => {
+router.post('/ai/ask', requirePermission('Reports', 'view'), async (req, res) => {
   if (!isAIServiceAvailable(process.env.AI_DATA_PROTECTION_MODE || 'auto')) {
     return res.status(503).json({
       data: null,

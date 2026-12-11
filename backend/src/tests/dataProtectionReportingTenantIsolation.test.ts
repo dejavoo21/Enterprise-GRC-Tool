@@ -6,7 +6,8 @@ const routes = readFileSync('src/routes/dataProtectionReports.ts', 'utf8');
 const index = readFileSync('src/index.ts', 'utf8');
 
 test('data protection reporting retains authenticated report boundaries', () => {
-  assert.match(index, /app\.use\('\/api\/v1\/reports\/data-protection', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions\('Reports'\), dataProtectionReportsRouter\)/);
+  assert.match(index, /app\.use\('\/api\/v1\/reports\/data-protection', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions\('Reports', \{ POST: 'view' \}\), dataProtectionReportsRouter\)/);
+  assert.match(routes, /router\.post\('\/ai\/ask', requirePermission\('Reports', 'view'\)/);
 });
 
 test('data protection evidence reads require the active control workspace', () => {
