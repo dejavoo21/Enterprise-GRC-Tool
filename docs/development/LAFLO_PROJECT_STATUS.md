@@ -1868,3 +1868,7 @@ Follow-up `492cb6857231e216d60d343b0aa90a3859f72e20` (`Make document review comp
 ### Executive Reporting Action Truthfulness (11 December 2026)
 
 `5854e60bec27c20b9f8cbeaec57a8867e3c396de` (`Label executive reporting actions truthfully`) removes `Export Snapshot` and `Prepare Board Pack` labels from controls that only navigate to Reporting Center. The header callback is now explicitly navigation-oriented, and the board-reporting panel exposes one non-duplicated `Open Reporting Center` action. Backend/frontend production builds, full frontend ESLint, 20/20 focused tests and whitespace checks PASS. No schema or migration changed. Authenticated navigation and browser rendering remain unverified. No production operation occurred.
+
+### Executive Unassessed KPI Posture (11 December 2026)
+
+`ea742b35fdf37bf3d8abf8e23548288f7b56ba42` (`Use neutral unassessed KPI posture`) makes absent Risk, Compliance, Audit, Vendor, Resilience and AI assessments neutral instead of warning. Audit overview and insight text now disclose missing assessment evidence rather than showing zero blockers with adverse styling. Recorded low scores and blockers retain their warning behavior. Backend/frontend production builds, full frontend ESLint, 21/21 focused tests and whitespace checks PASS. No schema or migration changed. Authenticated rendering, publication and deployment remain unverified. No production operation occurred.
