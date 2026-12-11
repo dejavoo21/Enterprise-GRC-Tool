@@ -66,6 +66,15 @@ test('DPIA lifecycle decisions revalidate locked state and append history atomic
   assert.equal((lifecycle.match(/client\.query\('ROLLBACK'\)/g) || []).length, 4);
 });
 
+test('DPIA review UI fails closed when creator provenance or reviewer independence is unavailable', async () => {
+  const page = await read('../frontend/src/pages/PrivacyDataGovernance.tsx');
+  assert.match(page, /const missingCreator = !item\.createdBy/);
+  assert.match(page, /const decisionBlocked = missingCreator \|\| isCreator/);
+  assert.match(page, /Decision unavailable: creator provenance not recorded/);
+  assert.match(page, /Independent review required/);
+  assert.match(page, /disabled=\{Boolean\(working\) \|\| decisionBlocked\}/);
+});
+
 test('privacy report summaries derive from current workspace state', () => {
   const repository = read('src/repositories/privacyRepo.ts');
   const routes = read('src/routes/privacy.ts');

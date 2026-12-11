@@ -59,5 +59,6 @@ export function assertDpiaSubmission(status: DpiaApprovalStatus, linkedEvidenceI
 
 export function assertDpiaDecision(status: DpiaApprovalStatus, createdBy: string | undefined, reviewerId: string): void {
   if (status !== 'in_review') ruleError('INVALID_TRANSITION', 'Only DPIAs pending review can be approved or rejected.');
-  if (createdBy && createdBy === reviewerId) ruleError('SELF_APPROVAL', 'The DPIA creator cannot approve or reject their own assessment.');
+  if (!createdBy) ruleError('CREATOR_PROVENANCE_REQUIRED', 'DPIA decisions require recorded creator provenance.');
+  if (createdBy === reviewerId) ruleError('SELF_APPROVAL', 'The DPIA creator cannot approve or reject their own assessment.');
 }

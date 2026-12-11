@@ -53,5 +53,6 @@ test('DPIA submission requires a mutable state and validated evidence', () => {
 test('DPIA decision requires pending review and an independent reviewer', () => {
   assert.doesNotThrow(() => assertDpiaDecision('in_review', 'creator', 'reviewer'));
   assert.throws(() => assertDpiaDecision('draft', 'creator', 'reviewer'), /pending review/);
+  assert.throws(() => assertDpiaDecision('in_review', undefined, 'reviewer'), /creator provenance/);
   assert.throws(() => assertDpiaDecision('in_review', 'same', 'same'), /cannot approve or reject/);
 });
