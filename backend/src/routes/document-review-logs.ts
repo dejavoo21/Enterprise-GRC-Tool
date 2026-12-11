@@ -2,7 +2,6 @@ import { Router } from 'express';
 import type { ApiResponse, DocumentReviewLog } from '../types/models.js';
 import * as documentReviewLogsRepo from '../repositories/documentReviewLogsRepo.js';
 import * as reviewTasksRepo from '../repositories/reviewTasksRepo.js';
-import * as governanceDocumentsRepo from '../repositories/governanceDocumentsRepo.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
 import { getWorkspaceId } from '../workspace.js';
 
@@ -70,38 +69,12 @@ router.post('/', requirePermission('Policies', 'approve'), async (req, res) => {
     const input = req.body;
 
     // Validation
-    if (!input.documentId || !input.reviewTaskId || !input.reviewedBy || !input.decision) {
+    if (!input.documentId || !input.reviewTaskId || !input.decision) {
       const response: ApiResponse<null> = {
         data: null,
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'documentId, reviewTaskId, reviewedBy, and decision are required',
-        },
-      };
-      return res.status(400).json(response);
-    }
-
-    // Verify task exists
-    const task = await reviewTasksRepo.getReviewTaskById(workspaceId, input.reviewTaskId);
-    if (!task) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: `Review task with ID ${input.reviewTaskId} not found`,
-        },
-      };
-      return res.status(400).json(response);
-    }
-
-    // Verify document exists
-    const document = await governanceDocumentsRepo.getGovernanceDocumentById(workspaceId, input.documentId);
-    if (!document) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: `Document with ID ${input.documentId} not found`,
+          message: 'documentId, reviewTaskId, and decision are required',
         },
       };
       return res.status(400).json(response);
@@ -119,32 +92,24 @@ router.post('/', requirePermission('Policies', 'approve'), async (req, res) => {
       };
       return res.status(400).json(response);
     }
+    if (input.comments !== undefined && (typeof input.comments !== 'string' || input.comments.length > 5000)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Comments must be a string of at most 5000 characters.' } });
+    }
+    if (input.newVersion !== undefined && (typeof input.newVersion !== 'string' || input.newVersion.length > 100)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'New version must be a string of at most 100 characters.' } });
+    }
 
-    const newLog = await documentReviewLogsRepo.createReviewLog(workspaceId, {
-      documentId: input.documentId,
-      reviewTaskId: input.reviewTaskId,
-      reviewedBy: input.reviewedBy,
+    const completed = await reviewTasksRepo.completeReviewTask(workspaceId, input.reviewTaskId, {
+      reviewedBy: req.authUser!.email,
+      expectedDocumentId: input.documentId,
       decision: input.decision,
-      comments: input.comments,
-      newVersion: input.newVersion,
+      comments: input.comments?.trim() || undefined,
+      newVersion: input.newVersion?.trim() || undefined,
     });
-
-    // If decision is 'retire', update document status
-    if (input.decision === 'retire') {
-      await governanceDocumentsRepo.updateGovernanceDocument(workspaceId, input.documentId, {
-        status: 'retired',
-      });
-    }
-
-    // If a new version was specified, update the document
-    if (input.newVersion) {
-      await governanceDocumentsRepo.updateGovernanceDocument(workspaceId, input.documentId, {
-        currentVersion: input.newVersion,
-      });
-    }
+    if (!completed) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: `Review task with ID ${input.reviewTaskId} not found` } });
 
     const response: ApiResponse<DocumentReviewLog> = {
-      data: newLog,
+      data: completed.reviewLog,
       error: null,
     };
 
@@ -157,7 +122,7 @@ router.post('/', requirePermission('Policies', 'approve'), async (req, res) => {
         message: error instanceof Error ? error.message : 'Failed to create review log',
       },
     };
-    res.status(500).json(response);
+    res.status(error instanceof Error && /Only an in-progress|already has|does not belong|changed before/.test(error.message) ? 409 : 500).json(response);
   }
 });
 

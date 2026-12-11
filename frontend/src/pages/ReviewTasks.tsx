@@ -495,34 +495,18 @@ export function ReviewTasks() {
   const handleCompleteTask = async (decision: DocumentReviewDecision, comments?: string, newVersion?: string) => {
     if (!selectedTask || !canApproveTask) return;
 
-    const completeResult: ApiResponse<ReviewTask> = await apiCall(`${API_BASE}/review-tasks/${selectedTask.id}/complete`, {
+    const completeResult: ApiResponse<{ task: ReviewTask }> = await apiCall(`${API_BASE}/review-tasks/${selectedTask.id}/complete`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         'X-Workspace-Id': currentWorkspace.id,
       },
-      body: JSON.stringify({ updateDocumentReviewDates: true }),
+      body: JSON.stringify({ decision, comments, newVersion }),
     });
 
     if (completeResult.error) {
       throw new Error(completeResult.error.message);
     }
-
-    await apiCall(`${API_BASE}/document-review-logs`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Workspace-Id': currentWorkspace.id,
-      },
-      body: JSON.stringify({
-        documentId: selectedTask.documentId,
-        reviewTaskId: selectedTask.id,
-        reviewedBy: selectedTask.assignee,
-        decision,
-        comments,
-        newVersion,
-      }),
-    });
 
     await fetchTasks();
     await fetchDocuments();

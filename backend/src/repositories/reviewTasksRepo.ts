@@ -1,5 +1,5 @@
-import { ReviewTask, CreateReviewTaskInput, ReviewTaskStatus } from '../types/models';
-import { query } from '../db';
+import { ReviewTask, CreateReviewTaskInput, ReviewTaskStatus, DocumentReviewDecision, DocumentReviewLog } from '../types/models';
+import { generateId, pool, query } from '../db';
 
 export interface ReviewTaskFilter {
   status?: ReviewTaskStatus;
@@ -25,6 +25,116 @@ function rowToReviewTask(row: any): ReviewTask {
     updatedAt: new Date(row.updated_at).toISOString(),
     completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : undefined,
   };
+}
+
+function rowToDocumentReviewLog(row: any): DocumentReviewLog {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    documentId: row.document_id,
+    reviewTaskId: row.review_task_id,
+    reviewedBy: row.reviewed_by,
+    reviewedAt: new Date(row.reviewed_at).toISOString(),
+    decision: row.decision,
+    comments: row.comments || undefined,
+    newVersion: row.new_version || undefined,
+  };
+}
+
+export interface CompleteReviewTaskInput {
+  decision: DocumentReviewDecision;
+  reviewedBy: string;
+  expectedDocumentId?: string;
+  comments?: string;
+  newVersion?: string;
+}
+
+export async function completeReviewTask(
+  workspaceId: string,
+  id: string,
+  input: CompleteReviewTaskInput,
+): Promise<{ task: ReviewTask; reviewLog: DocumentReviewLog } | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query<any>(
+      `SELECT rt.*, gd.review_frequency_months
+       FROM review_tasks rt
+       JOIN governance_documents gd
+         ON gd.id = rt.document_id AND gd.workspace_id = rt.workspace_id
+       WHERE rt.id = $1 AND rt.workspace_id = $2
+       FOR UPDATE OF rt, gd`,
+      [id, workspaceId],
+    );
+    const task = current.rows[0];
+    if (!task) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    if (task.status !== 'in_progress') {
+      throw new Error('Only an in-progress review task can be completed.');
+    }
+    if (input.expectedDocumentId && task.document_id !== input.expectedDocumentId) {
+      throw new Error('The review task does not belong to the selected document.');
+    }
+
+    const existingLog = await client.query(
+      `SELECT id FROM document_review_logs
+       WHERE workspace_id = $1 AND review_task_id = $2
+       LIMIT 1 FOR UPDATE`,
+      [workspaceId, id],
+    );
+    if (existingLog.rowCount) {
+      throw new Error('This review task already has a recorded decision.');
+    }
+
+    const completedAt = new Date().toISOString();
+    const updatedTask = await client.query<any>(
+      `UPDATE review_tasks
+       SET status = 'completed', completed_at = $3::timestamptz, updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2 AND status = 'in_progress'
+       RETURNING *`,
+      [id, workspaceId, completedAt],
+    );
+    if (!updatedTask.rows[0]) throw new Error('The review task changed before completion.');
+
+    const logId = generateId('DRL');
+    const reviewLog = await client.query<any>(
+      `INSERT INTO document_review_logs (
+         id, workspace_id, document_id, review_task_id, reviewed_by, reviewed_at, decision, comments, new_version
+       ) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9)
+       RETURNING *`,
+      [logId, workspaceId, task.document_id, id, input.reviewedBy, completedAt, input.decision, input.comments || null, input.newVersion || null],
+    );
+
+    const updatedDocument = await client.query(
+      `UPDATE governance_documents
+       SET last_reviewed_at = $3::timestamptz,
+           next_review_date = CASE
+             WHEN review_frequency_months IS NOT NULL
+               THEN ($3::timestamptz + make_interval(months => review_frequency_months))::date
+             ELSE next_review_date
+           END,
+           status = CASE WHEN $4 = 'retire' THEN 'retired' ELSE status END,
+           current_version = COALESCE($5, current_version),
+           updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2
+       RETURNING id`,
+      [task.document_id, workspaceId, completedAt, input.decision, input.newVersion || null],
+    );
+    if (!updatedDocument.rows[0]) throw new Error('The reviewed document is no longer available in this workspace.');
+
+    await client.query('COMMIT');
+    return {
+      task: rowToReviewTask(updatedTask.rows[0]),
+      reviewLog: rowToDocumentReviewLog(reviewLog.rows[0]),
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function getReviewTasks(

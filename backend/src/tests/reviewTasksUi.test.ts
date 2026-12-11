@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { pool } from '../db.js';
+import { completeReviewTask } from '../repositories/reviewTasksRepo.js';
 
 const root = path.resolve(__dirname, '../../..');
 
@@ -58,10 +60,102 @@ test('review task lifecycle uses exact policy permissions', async () => {
   assert.match(tasks, /router\.patch\('\/:id\/complete', requirePermission\('Policies', 'approve'\)/);
   assert.match(tasks, /router\.delete\('\/:id', requirePermission\('Policies', 'delete'\)/);
   assert.match(logs, /router\.post\('\/', requirePermission\('Policies', 'approve'\)/);
+  assert.match(logs, /completeReviewTask\(workspaceId, input\.reviewTaskId/);
+  assert.match(logs, /reviewedBy: req\.authUser!\.email/);
+  assert.match(logs, /expectedDocumentId: input\.documentId/);
+  assert.doesNotMatch(logs, /createReviewLog\(/);
   assert.match(page, /hasPermission\('Policies', 'create'\)/);
   assert.match(page, /hasPermission\('Policies', 'edit'\)/);
   assert.match(page, /hasPermission\('Policies', 'approve'\)/);
   assert.match(page, /if \(!canCreateTask\) return;/);
   assert.match(page, /if \(!selectedTask \|\| !canApproveTask\) return;/);
   assert.match(page, /if \(!canEditTask\) return;/);
+  assert.doesNotMatch(page, /document-review-logs/);
+  assert.match(page, /JSON\.stringify\(\{ decision, comments, newVersion \}\)/);
+});
+
+test('review completion commits task, authenticated decision log and document update atomically', async () => {
+  const calls: Array<{ text: string; values?: unknown[] }> = [];
+  const originalConnect = pool.connect.bind(pool);
+  const taskRow = {
+    id: 'RT-1', workspace_id: 'workspace-a', document_id: 'DOC-1', title: 'Annual review',
+    description: null, assignee: 'Reviewer', assignee_email: 'reviewer@example.invalid', status: 'in_progress',
+    due_at: '2026-12-10', reminder_days_before: [7], last_reminder_sent_at: null,
+    created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z', completed_at: null,
+  };
+  const client = {
+    query: async (text: string, values?: unknown[]) => {
+      calls.push({ text, values });
+      if (text.includes('FROM review_tasks rt')) return { rows: [{ ...taskRow, review_frequency_months: 12 }], rowCount: 1 };
+      if (text.includes('SELECT id FROM document_review_logs')) return { rows: [], rowCount: 0 };
+      if (text.includes('UPDATE review_tasks')) return { rows: [{ ...taskRow, status: 'completed', completed_at: '2026-12-11T00:00:00.000Z' }], rowCount: 1 };
+      if (text.includes('INSERT INTO document_review_logs')) return { rows: [{ id: 'DRL-1', workspace_id: 'workspace-a', document_id: 'DOC-1', review_task_id: 'RT-1', reviewed_by: 'approver@example.invalid', reviewed_at: '2026-12-11T00:00:00.000Z', decision: 'no_change', comments: 'Reviewed', new_version: null }], rowCount: 1 };
+      if (text.includes('UPDATE governance_documents')) return { rows: [{ id: 'DOC-1' }], rowCount: 1 };
+      return { rows: [], rowCount: null };
+    },
+    release: () => undefined,
+  };
+  pool.connect = (async () => client) as unknown as typeof pool.connect;
+  try {
+    const result = await completeReviewTask('workspace-a', 'RT-1', { decision: 'no_change', reviewedBy: 'approver@example.invalid', comments: 'Reviewed' });
+    assert.equal(result?.task.status, 'completed');
+    assert.equal(result?.reviewLog.reviewedBy, 'approver@example.invalid');
+    assert.equal(calls[0].text, 'BEGIN');
+    assert.match(calls[1].text, /rt\.id = \$1 AND rt\.workspace_id = \$2[\s\S]*FOR UPDATE OF rt, gd/);
+    assert.deepEqual(calls[1].values, ['RT-1', 'workspace-a']);
+    assert.match(calls[4].text, /INSERT INTO document_review_logs/);
+    assert.equal(calls[4].values?.[4], 'approver@example.invalid');
+    assert.match(calls[5].text, /UPDATE governance_documents[\s\S]*workspace_id = \$2/);
+    assert.equal(calls.at(-1)?.text, 'COMMIT');
+  } finally {
+    pool.connect = originalConnect;
+  }
+});
+
+test('review completion rolls back when the task is not in progress', async () => {
+  const calls: string[] = [];
+  const originalConnect = pool.connect.bind(pool);
+  const client = {
+    query: async (text: string) => {
+      calls.push(text);
+      if (text.includes('FROM review_tasks rt')) return { rows: [{ status: 'open' }], rowCount: 1 };
+      return { rows: [], rowCount: null };
+    },
+    release: () => undefined,
+  };
+  pool.connect = (async () => client) as unknown as typeof pool.connect;
+  try {
+    await assert.rejects(
+      completeReviewTask('workspace-a', 'RT-1', { decision: 'no_change', reviewedBy: 'approver@example.invalid' }),
+      /Only an in-progress review task can be completed/,
+    );
+    assert.equal(calls.at(-1), 'ROLLBACK');
+    assert.doesNotMatch(calls.join('\n'), /INSERT INTO document_review_logs|UPDATE governance_documents/);
+  } finally {
+    pool.connect = originalConnect;
+  }
+});
+
+test('review completion rolls back a mismatched task and document pair', async () => {
+  const calls: string[] = [];
+  const originalConnect = pool.connect.bind(pool);
+  const client = {
+    query: async (text: string) => {
+      calls.push(text);
+      if (text.includes('FROM review_tasks rt')) return { rows: [{ status: 'in_progress', document_id: 'DOC-1' }], rowCount: 1 };
+      return { rows: [], rowCount: null };
+    },
+    release: () => undefined,
+  };
+  pool.connect = (async () => client) as unknown as typeof pool.connect;
+  try {
+    await assert.rejects(
+      completeReviewTask('workspace-a', 'RT-1', { decision: 'no_change', reviewedBy: 'approver@example.invalid', expectedDocumentId: 'DOC-2' }),
+      /does not belong to the selected document/,
+    );
+    assert.equal(calls.at(-1), 'ROLLBACK');
+    assert.doesNotMatch(calls.join('\n'), /INSERT INTO document_review_logs|UPDATE governance_documents/);
+  } finally {
+    pool.connect = originalConnect;
+  }
 });

@@ -249,10 +249,25 @@ router.patch('/:id/complete', requirePermission('Policies', 'approve'), async (r
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
-    const { updateDocumentReviewDates } = req.body;
+    const { decision, comments, newVersion } = req.body;
+    const validDecisions = ['no_change', 'update_required', 'retire'];
+    if (!validDecisions.includes(decision)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: `Invalid decision. Must be one of: ${validDecisions.join(', ')}` } });
+    }
+    if (comments !== undefined && (typeof comments !== 'string' || comments.length > 5000)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Comments must be a string of at most 5000 characters.' } });
+    }
+    if (newVersion !== undefined && (typeof newVersion !== 'string' || newVersion.length > 100)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'New version must be a string of at most 100 characters.' } });
+    }
 
-    const task = await reviewTasksRepo.getReviewTaskById(workspaceId, id);
-    if (!task) {
+    const completed = await reviewTasksRepo.completeReviewTask(workspaceId, id, {
+      decision,
+      comments: comments?.trim() || undefined,
+      newVersion: newVersion?.trim() || undefined,
+      reviewedBy: req.authUser!.email,
+    });
+    if (!completed) {
       const response: ApiResponse<null> = {
         data: null,
         error: {
@@ -262,32 +277,8 @@ router.patch('/:id/complete', requirePermission('Policies', 'approve'), async (r
       };
       return res.status(404).json(response);
     }
-
-    const completedAt = new Date().toISOString();
-    const updatedTask = await reviewTasksRepo.updateReviewTaskStatus(workspaceId, id, 'completed', completedAt);
-
-    // Optionally update the document's lastReviewedAt and calculate nextReviewDate
-    if (updateDocumentReviewDates !== false) {
-      const document = await governanceDocumentsRepo.getGovernanceDocumentById(workspaceId, task.documentId);
-      if (document) {
-        const lastReviewedAt = completedAt;
-        let nextReviewDate: string | undefined;
-
-        if (document.reviewFrequencyMonths) {
-          const nextDate = new Date();
-          nextDate.setMonth(nextDate.getMonth() + document.reviewFrequencyMonths);
-          nextReviewDate = nextDate.toISOString().split('T')[0];
-        }
-
-        await governanceDocumentsRepo.updateGovernanceDocument(workspaceId, task.documentId, {
-          lastReviewedAt,
-          nextReviewDate,
-        });
-      }
-    }
-
-    const response: ApiResponse<ReviewTask> = {
-      data: updatedTask,
+    const response: ApiResponse<typeof completed> = {
+      data: completed,
       error: null,
     };
 
@@ -300,7 +291,7 @@ router.patch('/:id/complete', requirePermission('Policies', 'approve'), async (r
         message: error instanceof Error ? error.message : 'Failed to complete review task',
       },
     };
-    res.status(500).json(response);
+    res.status(error instanceof Error && /Only an in-progress|already has|changed before/.test(error.message) ? 409 : 500).json(response);
   }
 });
 
