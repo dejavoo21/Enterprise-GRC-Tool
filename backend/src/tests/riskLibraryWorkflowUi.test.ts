@@ -88,3 +88,17 @@ test('risk library archives require a reviewed rationale and preserve it in acti
   const form = page.slice(page.indexOf('function TemplateForm'));
   assert.doesNotMatch(form, /<option value="archived">Archived<\/option>/);
 });
+
+test('risk library routes and controls use exact enterprise permissions', () => {
+  const routes = readFileSync(resolve(process.cwd(), 'src/routes/riskLibrary.ts'), 'utf8');
+  assert.equal((routes.match(/requirePermission\('Risks', 'view'\)/g) || []).length, 2);
+  assert.equal((routes.match(/requirePermission\('Risks', 'create'\)/g) || []).length, 2);
+  assert.equal((routes.match(/requirePermission\('Risks', 'edit'\)/g) || []).length, 1);
+  assert.doesNotMatch(routes, /seedRiskLibraryDefaults/);
+  assert.match(page, /const \{hasPermission\}=useAuth\(\)/);
+  assert.match(page, /const canCreate=hasPermission\('Risks','create'\)/);
+  assert.match(page, /const canEdit=hasPermission\('Risks','edit'\)/);
+  assert.doesNotMatch(page, /const \{canEdit\}=useAuth\(\)/);
+  assert.match(page, /disabled=\{item\.status!==\'active\'\|\|!canCreate\}/);
+  assert.match(page, /disabled=\{Boolean\(savingAction\)\|\|!canEdit\}/);
+});
