@@ -2148,6 +2148,13 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const businessContinuityUnavailable = unavailableDataSources.includes('Business Continuity');
   const aiGovernanceUnavailable = unavailableDataSources.includes('AI Governance');
   const privacyGovernanceUnavailable = unavailableDataSources.includes('Privacy Governance');
+  const complianceUnavailableInputs = [
+    ...(controlsUnavailable ? ['Control'] : []),
+    ...(evidenceUnavailable ? ['Evidence'] : []),
+    ...(auditReadinessUnavailable ? ['Audit readiness'] : []),
+    ...(risksUnavailable ? ['Risk'] : []),
+  ];
+  const complianceUnavailableInputLabel = complianceUnavailableInputs.join(', ');
   const vendorTiers = useMemo(
     () => ({
       critical: executiveData.vendors.filter((vendor) => vendor.riskTier === 'critical').length,
@@ -2283,7 +2290,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
 
   const overviewCards: Array<{ icon: ReactNode; title: string; metric: string; trend: string; tone: Tone; cta: string; path: string }> = [
     { icon: <RiskIcon size={18} />, title: 'Risk Management', metric: enterpriseRiskScore === null ? 'Not assessed' : `${enterprisePosture.exceptions.risksOutsideAppetite} outside appetite`, trend: risksUnavailable ? 'Risk data unavailable' : enterpriseRiskScore === null ? 'No Risk records in scope' : enterprisePosture.appetiteStatus, tone: risksUnavailable || enterpriseRiskScore === null ? 'default' : enterprisePosture.appetiteStatus === 'Outside' ? 'warning' : 'success', cta: 'View risks', path: 'risks' },
-    { icon: <ReportsIcon size={18} />, title: 'Compliance & Frameworks', metric: formatOptionalPercent(metrics.complianceCoverage), trend: frameworkRows.length ? `${frameworkRows.length} mapped` : 'No assessed frameworks', tone: metrics.complianceCoverage === null ? 'default' : getToneFromScore(metrics.complianceCoverage), cta: 'Open compliance', path: 'reports' },
+    { icon: <ReportsIcon size={18} />, title: 'Compliance & Frameworks', metric: formatOptionalPercent(metrics.complianceCoverage), trend: complianceUnavailableInputs.length > 0 ? `Partial data: ${complianceUnavailableInputLabel} unavailable` : frameworkRows.length ? `${frameworkRows.length} mapped` : 'No assessed frameworks', tone: metrics.complianceCoverage === null || complianceUnavailableInputs.length > 0 ? 'default' : getToneFromScore(metrics.complianceCoverage), cta: 'Open compliance', path: 'reports' },
     { icon: <RiskIcon size={18} />, title: 'Controls & Assurance', metric: executiveData.controls.length ? `${controlCounts.implemented} implemented` : 'Not assessed', trend: controlsUnavailable ? 'Control data unavailable' : executiveData.controls.length ? `${controlCounts.inProgress} in progress` : 'No Control records', tone: controlsUnavailable || executiveData.controls.length === 0 ? 'default' : controlCounts.failed > 0 ? 'warning' : 'success', cta: 'Review controls', path: 'controls' },
     { icon: <ReportsIcon size={18} />, title: 'Evidence Management', metric: executiveData.evidence.length ? `${evidenceHealth.valid} valid` : 'Not assessed', trend: evidenceUnavailable ? 'Evidence data unavailable' : executiveData.evidence.length ? `${evidenceHealth.dueForReview} due` : 'No Evidence records', tone: evidenceUnavailable || executiveData.evidence.length === 0 ? 'default' : evidenceHealth.expired > 0 ? 'warning' : 'success', cta: 'Request evidence', path: 'evidence' },
     { icon: <AuditIcon size={18} />, title: 'Audit Readiness', metric: formatOptionalPercent(auditAverage), trend: auditReadinessUnavailable ? 'Audit readiness data unavailable' : auditAverage === null ? 'No recorded audit assessment' : `${enterprisePosture.exceptions.auditBlockers} blockers`, tone: auditAverage === null ? 'default' : getToneFromScore(auditAverage), cta: 'Open audit', path: 'audit-readiness' },
@@ -2379,16 +2386,16 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       tone: enterpriseRiskScore === null ? 'default' : getToneFromScore(enterpriseRiskScore),
       statusLabel: risksUnavailable ? 'Risk data unavailable' : enterpriseRiskScore === null ? 'No Risk records in scope' : getKpiStatusLabel('Enterprise Risk Score', enterpriseRiskScore, getToneFromScore(enterpriseRiskScore)),
       path: 'risks',
-      delta: 'No trend',
+      delta: risksUnavailable ? 'Data unavailable' : 'No trend',
       trendPoints: enterpriseRiskKpiTrend,
     },
     {
       label: 'Compliance Score',
       value: metrics.complianceCoverage === null ? 'Not assessed' : Math.round(clamp(metrics.complianceCoverage)),
       tone: metrics.complianceCoverage === null ? 'default' : getToneFromScore(metrics.complianceCoverage),
-      statusLabel: metrics.complianceCoverage === null ? 'No recorded compliance assessment' : getKpiStatusLabel('Compliance Score', metrics.complianceCoverage, getToneFromScore(metrics.complianceCoverage)),
+      statusLabel: complianceUnavailableInputs.length > 0 ? `Partial inputs: ${complianceUnavailableInputLabel} unavailable` : metrics.complianceCoverage === null ? 'No recorded compliance assessment' : getKpiStatusLabel('Compliance Score', metrics.complianceCoverage, getToneFromScore(metrics.complianceCoverage)),
       path: 'compliance-workspace',
-      delta: 'No trend',
+      delta: complianceUnavailableInputs.length > 0 ? 'Partial data' : 'No trend',
       trendPoints: complianceKpiTrend,
     },
     {
@@ -2397,7 +2404,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       tone: auditAverage === null ? 'default' : getToneFromScore(auditAverage),
       statusLabel: auditReadinessUnavailable ? 'Audit readiness data unavailable' : auditAverage === null ? 'No recorded audit assessment' : getKpiStatusLabel('Audit Readiness', auditAverage, getToneFromScore(auditAverage)),
       path: 'audit-workspace',
-      delta: 'No trend',
+      delta: auditReadinessUnavailable ? 'Data unavailable' : 'No trend',
       trendPoints: auditKpiTrend,
     },
     {
@@ -2406,7 +2413,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       tone: vendorExposureScore === null ? 'default' : getToneFromScore(vendorExposureScore),
       statusLabel: suppliersUnavailable ? 'Supplier data unavailable' : vendorExposureScore === null ? 'No supplier records' : getKpiStatusLabel('Vendor Exposure', vendorExposureScore, getToneFromScore(vendorExposureScore)),
       path: 'vendor-workspace',
-      delta: 'No trend',
+      delta: suppliersUnavailable ? 'Data unavailable' : 'No trend',
       trendPoints: vendorKpiTrend,
     },
     {

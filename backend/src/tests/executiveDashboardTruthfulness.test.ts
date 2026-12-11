@@ -468,8 +468,8 @@ test('executive KPIs and trends distinguish unavailable module data from empty h
   assert.match(dashboard, /aiGovernanceUnavailable \? 'AI Governance data unavailable' : aiGovernanceScore === null \? 'No recorded compliance assessment'/);
   assert.match(dashboard, /label: 'Resilience Score'[\s\S]*?path: 'business-continuity',\s*delta: businessContinuityUnavailable \? 'Data unavailable' : 'No trend'/);
   assert.match(dashboard, /label: 'AI Governance Score'[\s\S]*?path: 'ai-governance',\s*delta: aiGovernanceUnavailable \? 'Data unavailable' : 'No trend'/);
-  assert.match(dashboard, /label: 'Enterprise Risk Score'[\s\S]*?path: 'risks',\s*delta: 'No trend'/);
-  assert.match(dashboard, /label: 'Compliance Score'[\s\S]*?path: 'compliance-workspace',\s*delta: 'No trend'/);
+  assert.match(dashboard, /label: 'Enterprise Risk Score'[\s\S]*?path: 'risks',\s*delta: risksUnavailable \? 'Data unavailable' : 'No trend'/);
+  assert.match(dashboard, /label: 'Compliance Score'[\s\S]*?path: 'compliance-workspace',\s*delta: complianceUnavailableInputs\.length > 0 \? 'Partial data' : 'No trend'/);
   assert.match(dashboard, /aiGovernanceUnavailable \? 'AI Governance data unavailable for trend analysis' : 'No AI governance trend available yet'/);
   assert.match(dashboard, /trainingUnavailable \? 'Training data unavailable for trend analysis' : 'No training trend available yet'/);
 });
@@ -493,4 +493,19 @@ test('executive cross-domain badges do not show zero for unavailable sources', (
   }
   assert.doesNotMatch(dashboard, /count: reportingCenterState\?\.generatedReports\.length \|\| 0/);
   assert.doesNotMatch(dashboard, /count: privacyState\?\.summary\.openPrivacyRisks \|\| 0/);
+});
+
+test('executive primary KPIs disclose unavailable and partial source coverage', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const complianceUnavailableInputs = \[/);
+  for (const source of ['Control', 'Evidence', 'Audit readiness', 'Risk']) {
+    assert.match(dashboard, new RegExp(`\\? \\['${source}'\\] : \\[\\]`));
+  }
+  assert.match(dashboard, /Partial inputs: \$\{complianceUnavailableInputLabel\} unavailable/);
+  assert.match(dashboard, /Partial data: \$\{complianceUnavailableInputLabel\} unavailable/);
+  assert.match(dashboard, /complianceUnavailableInputs\.length > 0 \? 'Partial data' : 'No trend'/);
+  assert.match(dashboard, /label: 'Enterprise Risk Score'[\s\S]*?delta: risksUnavailable \? 'Data unavailable' : 'No trend'/);
+  assert.match(dashboard, /label: 'Audit Readiness'[\s\S]*?delta: auditReadinessUnavailable \? 'Data unavailable' : 'No trend'/);
+  assert.match(dashboard, /label: 'Vendor Exposure'[\s\S]*?delta: suppliersUnavailable \? 'Data unavailable' : 'No trend'/);
 });
