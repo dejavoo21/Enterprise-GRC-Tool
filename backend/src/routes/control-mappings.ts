@@ -8,6 +8,7 @@ import type {
 import * as controlsRepo from '../repositories/controlsRepo.js';
 import * as controlMappingsRepo from '../repositories/controlMappingsRepo.js';
 import { getWorkspaceId } from '../workspace.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
 
 const router = Router();
 
@@ -143,7 +144,7 @@ router.get('/by-framework/:framework', async (req, res) => {
 
 // POST /api/v1/control-mappings
 // Creates a new control mapping
-router.post('/', async (req, res) => {
+router.post('/', requirePermission('Controls', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const input: CreateControlMappingInput = req.body;
@@ -195,7 +196,7 @@ router.post('/', async (req, res) => {
 
 // DELETE /api/v1/control-mappings/:id
 // Deletes a control mapping
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('Controls', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;

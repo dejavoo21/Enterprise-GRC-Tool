@@ -123,7 +123,7 @@ app.use('/api/v1/governance', requireAuth, requireAuthenticatedWorkspace, requir
 app.use('/api/v1/risk-treatments', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Risks'), riskTreatmentsRouter);
 app.use('/api/v1/risk-library', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Risks'), riskLibraryRouter);
 app.use('/api/v1/controls', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Controls'), controlsRouter);
-app.use('/api/v1/control-mappings', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Controls'), controlMappingsRouter);
+app.use('/api/v1/control-mappings', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Controls', { POST: 'edit', DELETE: 'edit' }), controlMappingsRouter);
 app.use('/api/v1/evidence', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Evidence'), evidenceRouter);
 app.use('/api/v1/assets', requireAuth, requireAuthenticatedWorkspace, assetsRouter);
 app.use('/api/v1/vendors', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions('Vendors'), vendorsRouter);

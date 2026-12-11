@@ -25,6 +25,15 @@ test('control linking routes use exact view and edit permissions', () => {
   assert.doesNotMatch(index, /\/api\/v1\/links'.*requireModulePermissions\('Controls'\)/);
 });
 
+test('control framework mappings require edit permission without implying control creation or deletion', () => {
+  const routes = read('src/routes/control-mappings.ts');
+  const index = read('src/index.ts');
+
+  assert.match(index, /requireModulePermissions\('Controls', \{ POST: 'edit', DELETE: 'edit' \}\), controlMappingsRouter/);
+  assert.match(routes, /router\.post\('\/', requirePermission\('Controls', 'edit'\)/);
+  assert.match(routes, /router\.delete\('\/:id', requirePermission\('Controls', 'edit'\)/);
+});
+
 test('cross-module link writes validate both endpoints in the authorised workspace', async () => {
   const original = pool.query.bind(pool);
   const calls: Array<{ text: string; values: unknown[] }> = [];
