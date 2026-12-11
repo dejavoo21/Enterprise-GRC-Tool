@@ -15,6 +15,7 @@ import {
 import { EsgEntryModal, type EsgEntryKind } from '../components/EsgEntryModal';
 import { Modal } from '../components/Modal';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import {
   fetchEsgIncidentHistory,
   fetchEsgKpiHistory,
@@ -118,6 +119,17 @@ const maturityLevels: Array<{ value: EsgMaturityLevel; label: string }> = [
 export function EsgManagement() {
   const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreateReportRecord = hasPermission('Reports', 'create');
+  const canEditReportRecord = hasPermission('Reports', 'edit');
+  const canApproveReportRecord = hasPermission('Reports', 'approve');
+  const canExportReport = hasPermission('Reports', 'export');
+  const canCreateRisk = hasPermission('Risks', 'create');
+  const canEditRisk = hasPermission('Risks', 'edit');
+  const canApproveRisk = hasPermission('Risks', 'approve');
+  const canAssignVendor = hasPermission('Vendors', 'assign');
+  const canCreateAudit = hasPermission('Audits', 'create');
+  const canEditAudit = hasPermission('Audits', 'edit');
   const [searchParams,setSearchParams] = useSearchParams();
   const requestedType = searchParams.get('recordType') || '';
   const requestedId = searchParams.get('record') || '';
@@ -308,6 +320,7 @@ export function EsgManagement() {
   }, [state]);
 
   const generateReport = async (reportType: EsgReportType) => {
+    if (!canExportReport) throw new Error('Reports.export permission is required to generate ESG reports.');
     await generateEsgReport(reportType);
   };
 
@@ -345,6 +358,8 @@ export function EsgManagement() {
     const risk = riskReview;
     const next = riskNextStatus;
     const rationale = riskRationale.trim();
+    const permitted = next === 'accepted' ? canApproveRisk : canEditRisk;
+    if (!permitted) { setError(`Risks.${next === 'accepted' ? 'approve' : 'edit'} permission is required for this transition.`); return; }
     if (!risk || !next || !nextRiskStatuses[risk.status].includes(next) || !riskAcknowledged || rationale.length < 10) return;
     await handleAction(`risk-${risk.id}`, async () => {
       await transitionEsgRiskRecord(risk.id, next, rationale);
@@ -405,6 +420,7 @@ export function EsgManagement() {
   };
 
   const submitTargetMeasurement = async () => {
+    if (!canEditReportRecord) { setError('Reports.edit permission is required to record ESG target observations.'); return; }
     const target = targetMeasurementReview;
     const currentValue = Number(targetCurrentValue);
     const rationale = targetMeasurementRationale.trim();
@@ -436,6 +452,7 @@ export function EsgManagement() {
   };
 
   const submitSupplierTransition = async () => {
+    if (!canAssignVendor) { setError('Vendors.assign permission is required to review supplier ESG posture.'); return; }
     const supplier = supplierReview;
     const next = supplier ? nextSupplierAssessment[supplier.assessmentStatus] : undefined;
     const rationale = supplierRationale.trim();
@@ -469,6 +486,7 @@ export function EsgManagement() {
   };
 
   const submitKpiMeasurement = async () => {
+    if (!canEditReportRecord) { setError('Reports.edit permission is required to record ESG KPI measurements.'); return; }
     const kpi = kpiReview;
     const actualValue = Number(kpiActualValue);
     const rationale = kpiRationale.trim();
@@ -499,6 +517,7 @@ export function EsgManagement() {
   };
 
   const submitTargetTransition = async () => {
+    if (!canEditReportRecord) { setError('Reports.edit permission is required to transition ESG targets.'); return; }
     const target = targetReview;
     const next = target ? nextTargetStatus[target.status] : undefined;
     const rationale = targetRationale.trim();
@@ -539,6 +558,7 @@ export function EsgManagement() {
   };
 
   const submitIncidentTransition = async () => {
+    if (!canEditAudit) { setError('Audits.edit permission is required to transition ESG incidents.'); return; }
     const incident = incidentReview;
     const next = incident ? nextIncidentStatus[incident.status] : undefined;
     const rationale = incidentRationale.trim();
@@ -565,7 +585,14 @@ export function EsgManagement() {
   };
   const requestedRecordAvailable = Boolean(requestedKey && requestedCollections[requestedType]?.some(item=>item.id===requestedId));
   const clearRequestedRecord = () => { if(!requestedKey)return;const next=new URLSearchParams(searchParams);next.delete('recordType');next.delete('record');setSearchParams(next,{replace:true}); };
-  const openEntry = (kind:EsgEntryKind) => { clearRequestedRecord();setEntryKind(kind); };
+  const entryPermission = (kind:EsgEntryKind) => {
+    if (kind === 'risk') return { allowed: canCreateRisk, message: 'Requires Risks.create permission.' };
+    if (kind === 'supplier') return { allowed: canAssignVendor, message: 'Requires Vendors.assign permission.' };
+    if (kind === 'incident') return { allowed: canCreateAudit, message: 'Requires Audits.create permission.' };
+    if (kind === 'target') return { allowed: canEditReportRecord, message: 'Requires Reports.edit permission.' };
+    return { allowed: canCreateReportRecord, message: 'Requires Reports.create permission.' };
+  };
+  const openEntry = (kind:EsgEntryKind) => { const permission=entryPermission(kind);if(!permission.allowed){setError(permission.message);return;}clearRequestedRecord();setEntryKind(kind); };
   const targetProps = (type:string,id:string) => ({'data-esg-target':`${type}:${id}`,tabIndex:-1,className:requestedKey===`${type}:${id}`?'esgRequestedRecord':undefined});
 
   useEffect(()=>{if(!requestedRecordAvailable||!requestedKey)return;const frame=requestAnimationFrame(()=>{const target=pageRef.current?.querySelector<HTMLElement>(`[data-esg-target="${requestedKey}"]`);target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});});return()=>cancelAnimationFrame(frame);},[requestedKey,requestedRecordAvailable]);
@@ -604,7 +631,7 @@ export function EsgManagement() {
       <PageHeader
         title="ESG Management Platform"
         description="Run environmental management, carbon accounting, social and governance oversight, ESG risk, supplier posture, board readiness, and sustainability reporting from one enterprise command center."
-        action={<Button variant="primary" onClick={() => void handleAction('report-board', async () => { await generateReport('board_esg_report'); })}>Generate Board ESG Report</Button>}
+        action={<Button variant="primary" disabled={!canExportReport || Boolean(working)} title={!canExportReport ? 'Requires Reports.export permission.' : undefined} onClick={() => void handleAction('report-board', async () => { await generateReport('board_esg_report'); })}>Generate Board ESG Report</Button>}
       />
 
       <SummaryMetricStrip metrics={metrics} />
@@ -613,14 +640,14 @@ export function EsgManagement() {
         actions={
           <>
             <Button variant="secondary" onClick={() => void loadState()}>Refresh</Button>
-            <Button variant="outline" onClick={() => void handleAction('report-csrd', async () => { await generateReport('csrd_report'); })} disabled={Boolean(working)}>CSRD Report</Button>
-            <Button variant="outline" onClick={() => void handleAction('report-carbon', async () => { await generateReport('carbon_report'); })} disabled={Boolean(working)}>Carbon Report</Button>
+            <Button variant="outline" onClick={() => void handleAction('report-csrd', async () => { await generateReport('csrd_report'); })} disabled={!canExportReport || Boolean(working)} title={!canExportReport ? 'Requires Reports.export permission.' : undefined}>CSRD Report</Button>
+            <Button variant="outline" onClick={() => void handleAction('report-carbon', async () => { await generateReport('carbon_report'); })} disabled={!canExportReport || Boolean(working)} title={!canExportReport ? 'Requires Reports.export permission.' : undefined}>Carbon Report</Button>
           </>
         }
       >
-        <Button variant="primary" onClick={() => openEntry('environmental')}>Add Environmental Metric</Button>
-        <Button variant="outline" onClick={() => openEntry('carbon')}>Capture Carbon Update</Button>
-        <Button variant="outline" onClick={() => openEntry('incident')}>Log ESG Incident</Button>
+        <Button variant="primary" disabled={!canCreateReportRecord} title={!canCreateReportRecord ? 'Requires Reports.create permission.' : undefined} onClick={() => openEntry('environmental')}>Add Environmental Metric</Button>
+        <Button variant="outline" disabled={!canCreateReportRecord} title={!canCreateReportRecord ? 'Requires Reports.create permission.' : undefined} onClick={() => openEntry('carbon')}>Capture Carbon Update</Button>
+        <Button variant="outline" disabled={!canCreateAudit} title={!canCreateAudit ? 'Requires Audits.create permission.' : undefined} onClick={() => openEntry('incident')}>Log ESG Incident</Button>
       </PageToolbar>
 
       {error ? (
@@ -785,7 +812,7 @@ export function EsgManagement() {
             <PageSectionCard
               title="Social Responsibility"
               subtitle="Diversity, wellbeing, health and safety, human rights, training, and engagement metrics."
-              action={<Button variant="outline" onClick={() => openEntry('social')}>Add Social Metric</Button>}
+              action={<Button variant="outline" disabled={!canCreateReportRecord} title={!canCreateReportRecord ? 'Requires Reports.create permission.' : undefined} onClick={() => openEntry('social')}>Add Social Metric</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.socialMetrics.map((metric) => (
@@ -805,7 +832,7 @@ export function EsgManagement() {
             <PageSectionCard
               title="Governance Management"
               subtitle="Board composition, ethics, conduct, policy governance, whistleblowing, and compliance culture indicators."
-              action={<Button variant="outline" onClick={() => openEntry('governance')}>Add Governance Metric</Button>}
+              action={<Button variant="outline" disabled={!canCreateReportRecord} title={!canCreateReportRecord ? 'Requires Reports.create permission.' : undefined} onClick={() => openEntry('governance')}>Add Governance Metric</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.governanceMetrics.map((metric) => (
@@ -827,7 +854,7 @@ export function EsgManagement() {
             <DataTableShell
               title="ESG Risk Register"
               subtitle="Climate, environmental, human rights, labor, ethics, reputation, governance, and supply-chain risks mapped into enterprise risk management."
-              action={<Button variant="outline" onClick={() => openEntry('risk')}>Add ESG Risk</Button>}
+              action={<Button variant="outline" disabled={!canCreateRisk} title={!canCreateRisk ? 'Requires Risks.create permission.' : undefined} onClick={() => openEntry('risk')}>Add ESG Risk</Button>}
             >
               <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                 <colgroup>
@@ -877,7 +904,7 @@ export function EsgManagement() {
                         <Badge variant={statusVariant(risk.status as EsgStatus)} size="sm">{risk.status}</Badge>
                         {nextRiskStatuses[risk.status].length ? (
                           <div className="esgRiskActions">
-                            <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openRiskReview(risk)}>Review status</Button>
+                            <Button variant="outline" size="sm" disabled={Boolean(working) || (!canEditRisk && !canApproveRisk)} title={!canEditRisk && !canApproveRisk ? 'Requires Risks.edit or Risks.approve permission.' : undefined} onClick={() => openRiskReview(risk)}>Review status</Button>
                           </div>
                         ) : null}
                       </td>
@@ -890,7 +917,7 @@ export function EsgManagement() {
             <PageSectionCard
               title="ESG KPI & Target Management"
               subtitle="KPI library, variance management, target ownership, and sustainability commitment tracking."
-              action={<Button variant="outline" onClick={() => openEntry('kpi')}>Add KPI</Button>}
+              action={<Button variant="outline" disabled={!canCreateReportRecord} title={!canCreateReportRecord ? 'Requires Reports.create permission.' : undefined} onClick={() => openEntry('kpi')}>Add KPI</Button>}
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.kpis.map((kpi) => (
@@ -903,7 +930,7 @@ export function EsgManagement() {
                       <Badge variant={statusVariant(kpi.status)} size="sm">{kpi.actualValue}/{kpi.targetValue}</Badge>
                     </div>
                     <div className="esgIncidentActions">
-                      <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openKpiReview(kpi)}>Record measurement</Button>
+                      <Button variant="outline" size="sm" disabled={Boolean(working) || !canEditReportRecord} title={!canEditReportRecord ? 'Requires Reports.edit permission.' : undefined} onClick={() => openKpiReview(kpi)}>Record measurement</Button>
                     </div>
                   </Card>
                 ))}
@@ -919,23 +946,23 @@ export function EsgManagement() {
                       </div>
                       {nextTargetStatus[target.status] ? (
                         <div className="esgIncidentActions">
-                          <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openTargetReview(target)}>
+                          <Button variant="outline" size="sm" disabled={Boolean(working) || !canEditReportRecord} title={!canEditReportRecord ? 'Requires Reports.edit permission.' : undefined} onClick={() => openTargetReview(target)}>
                             Review {nextTargetStatus[target.status]!.replace(/_/g, ' ')}
                           </Button>
-                          <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openTargetMeasurement(target)}>
+                          <Button variant="outline" size="sm" disabled={Boolean(working) || !canEditReportRecord} title={!canEditReportRecord ? 'Requires Reports.edit permission.' : undefined} onClick={() => openTargetMeasurement(target)}>
                             Record observation
                           </Button>
                         </div>
                       ) : (
                         <div className="esgIncidentActions">
-                          <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openTargetMeasurement(target)}>Record observation</Button>
+                          <Button variant="outline" size="sm" disabled={Boolean(working) || !canEditReportRecord} title={!canEditReportRecord ? 'Requires Reports.edit permission.' : undefined} onClick={() => openTargetMeasurement(target)}>Record observation</Button>
                         </div>
                       )}
                     </Card>
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                  <Button variant="outline" onClick={() => openEntry('target')}>Add Target</Button>
+                  <Button variant="outline" disabled={!canEditReportRecord} title={!canEditReportRecord ? 'Requires Reports.edit permission.' : undefined} onClick={() => openEntry('target')}>Add Target</Button>
                 </div>
               </div>
             </PageSectionCard>
@@ -945,7 +972,7 @@ export function EsgManagement() {
             <DataTableShell
               title="Supplier ESG Management"
               subtitle="Supplier ESG rating, carbon performance, human rights compliance, sustainability practices, and third-party ESG risk."
-              action={<Button variant="outline" onClick={() => openEntry('supplier')}>Add Supplier Review</Button>}
+              action={<Button variant="outline" disabled={!canAssignVendor} title={!canAssignVendor ? 'Requires Vendors.assign permission.' : undefined} onClick={() => openEntry('supplier')}>Add Supplier Review</Button>}
             >
               <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                 <colgroup>
@@ -991,7 +1018,7 @@ export function EsgManagement() {
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={statusVariant(supplier.humanRightsCompliance)} size="sm">{supplier.humanRightsCompliance}</Badge></td>
                       <td style={{ padding: theme.spacing[3] }}>
                         <Badge variant={statusVariant(supplier.assessmentStatus)} size="sm">{supplier.assessmentStatus.replace(/_/g, ' ')}</Badge>
-                        {nextSupplierAssessment[supplier.assessmentStatus] ? <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => openSupplierReview(supplier)}>Review</Button> : null}
+                        {nextSupplierAssessment[supplier.assessmentStatus] ? <Button variant="outline" size="sm" disabled={Boolean(working) || !canAssignVendor} title={!canAssignVendor ? 'Requires Vendors.assign permission.' : undefined} onClick={() => openSupplierReview(supplier)}>Review</Button> : null}
                       </td>
                       <td style={{ padding: theme.spacing[3] }}><Badge variant={supplier.supplierRiskLevel === 'high' || supplier.supplierRiskLevel === 'critical' ? 'danger' : 'warning'} size="sm">{supplier.supplierRiskLevel}</Badge></td>
                     </tr>
@@ -1027,7 +1054,8 @@ export function EsgManagement() {
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={Boolean(working)}
+                        disabled={Boolean(working) || !canEditAudit}
+                        title={!canEditAudit ? 'Requires Audits.edit permission.' : undefined}
                         onClick={() => openIncidentReview(incident)}
                       >
                         Review {nextIncidentStatus[incident.status]!.replace(/_/g, ' ')}
@@ -1084,12 +1112,12 @@ export function EsgManagement() {
               action={<Badge variant="default" size="sm">{stateData.maturity.level}</Badge>}
             >
               <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap', marginBottom: theme.spacing[3] }}>
-                <Button variant="outline" onClick={() => void handleAction('report-esg', async () => { await generateReport('esg_report'); })} disabled={Boolean(working)}>ESG Report</Button>
-                <Button variant="outline" onClick={() => void handleAction('report-issb', async () => { await generateReport('issb_report'); })} disabled={Boolean(working)}>ISSB Report</Button>
-                <Button variant="outline" onClick={() => void handleAction('report-gri', async () => { await generateReport('gri_report'); })} disabled={Boolean(working)}>GRI Report</Button>
-                <Button variant="outline" onClick={() => void handleAction('report-supplier', async () => { await generateReport('supplier_esg_report'); })} disabled={Boolean(working)}>Supplier ESG Report</Button>
+                <Button variant="outline" onClick={() => void handleAction('report-esg', async () => { await generateReport('esg_report'); })} disabled={!canExportReport || Boolean(working)} title={!canExportReport ? 'Requires Reports.export permission.' : undefined}>ESG Report</Button>
+                <Button variant="outline" onClick={() => void handleAction('report-issb', async () => { await generateReport('issb_report'); })} disabled={!canExportReport || Boolean(working)} title={!canExportReport ? 'Requires Reports.export permission.' : undefined}>ISSB Report</Button>
+                <Button variant="outline" onClick={() => void handleAction('report-gri', async () => { await generateReport('gri_report'); })} disabled={!canExportReport || Boolean(working)} title={!canExportReport ? 'Requires Reports.export permission.' : undefined}>GRI Report</Button>
+                <Button variant="outline" onClick={() => void handleAction('report-supplier', async () => { await generateReport('supplier_esg_report'); })} disabled={!canExportReport || Boolean(working)} title={!canExportReport ? 'Requires Reports.export permission.' : undefined}>Supplier ESG Report</Button>
                 <Button variant="outline" onClick={() => navigate('/reports')} disabled={Boolean(working)}>Open Reporting Center</Button>
-                <Button variant="outline" onClick={() => setMaturityReviewOpen(true)} disabled={Boolean(working)}>Record maturity assessment</Button>
+                <Button variant="outline" onClick={() => { if(canApproveReportRecord)setMaturityReviewOpen(true); }} disabled={!canApproveReportRecord || Boolean(working)} title={!canApproveReportRecord ? 'Requires Reports.approve permission.' : undefined}>Record maturity assessment</Button>
               </div>
               <Card
                 {...(stateData.maturity.latestAssessment ? targetProps('esg_maturity_assessment', stateData.maturity.latestAssessment.id) : {})}
@@ -1133,10 +1161,10 @@ export function EsgManagement() {
           eyebrow="ESG"
           title="No ESG program data available"
           description="No persisted environmental, social, governance, carbon, supplier, or reporting records are available in this workspace."
-          actions={<Button variant="primary" onClick={() => openEntry('environmental')}>Add first environmental metric</Button>}
+          actions={<Button variant="primary" disabled={!canCreateReportRecord} title={!canCreateReportRecord ? 'Requires Reports.create permission.' : undefined} onClick={() => openEntry('environmental')}>Add first environmental metric</Button>}
         />
       )}
-      <EsgEntryModal key={`${activeWorkspaceId}-${entryKind || 'closed'}`} kind={entryKind} onClose={() => setEntryKind(null)} onSaved={handleEntrySaved} />
+      <EsgEntryModal key={`${activeWorkspaceId}-${entryKind || 'closed'}`} kind={entryKind} allowed={entryKind ? entryPermission(entryKind).allowed : true} permissionMessage={entryKind ? entryPermission(entryKind).message : undefined} onClose={() => setEntryKind(null)} onSaved={handleEntrySaved} />
       <Modal
         isOpen={maturityReviewOpen}
         onClose={() => { if (!working) setMaturityReviewOpen(false); }}
@@ -1144,8 +1172,10 @@ export function EsgManagement() {
         footer={<>
           <Button variant="outline" disabled={Boolean(working)} onClick={() => setMaturityReviewOpen(false)}>Cancel</Button>
           <Button
-            disabled={Boolean(working) || !maturityAcknowledged || !maturityScore || maturityRationale.trim().length < 10 || maturityStrengths.trim().length < 3 || maturityPriorities.trim().length < 3}
+            disabled={!canApproveReportRecord || Boolean(working) || !maturityAcknowledged || !maturityScore || maturityRationale.trim().length < 10 || maturityStrengths.trim().length < 3 || maturityPriorities.trim().length < 3}
+            title={!canApproveReportRecord ? 'Requires Reports.approve permission.' : undefined}
             onClick={() => void handleAction('maturity-assessment', async () => {
+              if (!canApproveReportRecord) throw new Error('Reports.approve permission is required to record ESG maturity assessments.');
               await recordEsgMaturityAssessment({
                 level: maturityLevel,
                 score: Number(maturityScore),
@@ -1189,7 +1219,8 @@ export function EsgManagement() {
           <>
             <Button variant="outline" disabled={Boolean(working)} onClick={closeRiskReview}>Cancel</Button>
             <Button
-              disabled={Boolean(working) || !riskNextStatus || !riskAcknowledged || riskRationale.trim().length < 10}
+              disabled={Boolean(working) || !riskNextStatus || (riskNextStatus === 'accepted' ? !canApproveRisk : !canEditRisk) || !riskAcknowledged || riskRationale.trim().length < 10}
+              title={riskNextStatus === 'accepted' ? (!canApproveRisk ? 'Requires Risks.approve permission.' : undefined) : (!canEditRisk ? 'Requires Risks.edit permission.' : undefined)}
               onClick={() => void submitRiskTransition()}
             >
               {working ? 'Saving...' : `Confirm ${riskNextStatus ? riskNextStatus.replace(/_/g, ' ') : 'decision'}`}
@@ -1252,7 +1283,8 @@ export function EsgManagement() {
           <>
             <Button variant="outline" disabled={Boolean(working)} onClick={closeKpiReview}>Cancel</Button>
             <Button
-              disabled={Boolean(working) || !kpiAcknowledged || !Number.isFinite(Number(kpiActualValue)) || Number(kpiActualValue) < 0 || kpiRationale.trim().length < 10}
+              disabled={!canEditReportRecord || Boolean(working) || !kpiAcknowledged || !Number.isFinite(Number(kpiActualValue)) || Number(kpiActualValue) < 0 || kpiRationale.trim().length < 10}
+              title={!canEditReportRecord ? 'Requires Reports.edit permission.' : undefined}
               onClick={() => void submitKpiMeasurement()}
             >
               {working ? 'Saving...' : 'Record measurement'}
@@ -1304,7 +1336,7 @@ export function EsgManagement() {
         isOpen={Boolean(supplierReview)}
         onClose={closeSupplierReview}
         title="Review Supplier ESG assessment"
-        footer={<><Button variant="outline" disabled={Boolean(working)} onClick={closeSupplierReview}>Cancel</Button><Button disabled={Boolean(working) || !supplierAcknowledged || supplierRationale.trim().length < 10} onClick={() => void submitSupplierTransition()}>{working ? 'Saving...' : `Confirm ${supplierReview ? nextSupplierAssessment[supplierReview.assessmentStatus]?.replace(/_/g, ' ') : ''}`}</Button></>}
+        footer={<><Button variant="outline" disabled={Boolean(working)} onClick={closeSupplierReview}>Cancel</Button><Button disabled={!canAssignVendor || Boolean(working) || !supplierAcknowledged || supplierRationale.trim().length < 10} title={!canAssignVendor ? 'Requires Vendors.assign permission.' : undefined} onClick={() => void submitSupplierTransition()}>{working ? 'Saving...' : `Confirm ${supplierReview ? nextSupplierAssessment[supplierReview.assessmentStatus]?.replace(/_/g, ' ') : ''}`}</Button></>}
       >
         {supplierReview ? <div className="esgIncidentReview">
           <p>Confirm the exact canonical Supplier review and forward-only assessment decision.</p>
@@ -1328,7 +1360,8 @@ export function EsgManagement() {
           <>
             <Button variant="outline" disabled={Boolean(working)} onClick={closeTargetMeasurement}>Cancel</Button>
             <Button
-              disabled={Boolean(working) || !targetMeasurementAcknowledged || !Number.isFinite(Number(targetCurrentValue)) || Number(targetCurrentValue) < 0 || targetMeasurementRationale.trim().length < 10}
+              disabled={!canEditReportRecord || Boolean(working) || !targetMeasurementAcknowledged || !Number.isFinite(Number(targetCurrentValue)) || Number(targetCurrentValue) < 0 || targetMeasurementRationale.trim().length < 10}
+              title={!canEditReportRecord ? 'Requires Reports.edit permission.' : undefined}
               onClick={() => void submitTargetMeasurement()}
             >
               {working ? 'Saving...' : 'Record observation'}
@@ -1376,7 +1409,8 @@ export function EsgManagement() {
           <>
             <Button variant="outline" disabled={Boolean(working)} onClick={closeTargetReview}>Cancel</Button>
             <Button
-              disabled={Boolean(working) || !targetAcknowledged || targetRationale.trim().length < 10}
+              disabled={!canEditReportRecord || Boolean(working) || !targetAcknowledged || targetRationale.trim().length < 10}
+              title={!canEditReportRecord ? 'Requires Reports.edit permission.' : undefined}
               onClick={() => void submitTargetTransition()}
             >
               {working ? 'Saving...' : `Confirm ${targetReview ? nextTargetStatus[targetReview.status]?.replace(/_/g, ' ') : ''}`}
@@ -1431,7 +1465,8 @@ export function EsgManagement() {
           <>
             <Button variant="outline" disabled={Boolean(working)} onClick={closeIncidentReview}>Cancel</Button>
             <Button
-              disabled={Boolean(working) || !incidentAcknowledged || incidentRationale.trim().length < 10}
+              disabled={!canEditAudit || Boolean(working) || !incidentAcknowledged || incidentRationale.trim().length < 10}
+              title={!canEditAudit ? 'Requires Audits.edit permission.' : undefined}
               onClick={() => void submitIncidentTransition()}
             >
               {working ? 'Saving...' : `Confirm ${incidentReview ? nextIncidentStatus[incidentReview.status]?.replace(/_/g, ' ') : ''}`}

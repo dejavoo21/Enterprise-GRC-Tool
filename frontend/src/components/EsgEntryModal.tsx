@@ -144,7 +144,7 @@ async function persist(kind: EsgEntryKind, values: Record<string, string>) {
   }
 }
 
-export function EsgEntryModal({ kind, onClose, onSaved }: { kind: EsgEntryKind | null; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
+export function EsgEntryModal({ kind, allowed = true, permissionMessage, onClose, onSaved }: { kind: EsgEntryKind | null; allowed?: boolean; permissionMessage?: string; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const submitLock = useRef(false);
@@ -154,6 +154,7 @@ export function EsgEntryModal({ kind, onClose, onSaved }: { kind: EsgEntryKind |
   const requestClose = () => { if (!saving && !submitLock.current) onClose(); };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!allowed) { setError(permissionMessage || 'You do not have permission to create this ESG record.'); return; }
     if (submitLock.current) return;
     submitLock.current = true;
     setSaving(true);
@@ -172,7 +173,8 @@ export function EsgEntryModal({ kind, onClose, onSaved }: { kind: EsgEntryKind |
   return <Modal accessibleDialog isOpen onClose={requestClose} title={configuration.title} width="760px">
     <form className="esgEntryForm" onSubmit={(event) => void submit(event)}>
       <p className="esgEntryNotice">Only reviewed values entered here are persisted. No owner, score, assessment, relationship, or assurance result is inferred.</p>
-      <fieldset className="esgEntryFields" disabled={saving} aria-busy={saving}>
+      {!allowed ? <div role="status" className="esgEntryNotice">{permissionMessage || 'You do not have permission to create this ESG record.'}</div> : null}
+      <fieldset className="esgEntryFields" disabled={saving || !allowed} aria-busy={saving}>
         {configuration.fields.map((field) => <label key={field.name} className={field.wide ? 'esgEntryWide' : undefined} htmlFor={`esg-${kind}-${field.name}`}>
           {field.label}{field.required ? ' *' : ''}
           {field.type === 'textarea' ? <textarea id={`esg-${kind}-${field.name}`} rows={4} required={field.required} value={values[field.name] || ''} onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))} /> : field.type === 'select' ? <select id={`esg-${kind}-${field.name}`} required={field.required} value={values[field.name] || ''} onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))}><option value="">Select...</option>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : <input id={`esg-${kind}-${field.name}`} type={field.type || 'text'} required={field.required} min={field.min} max={field.max} step={field.step} value={values[field.name] || ''} onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))} />}
@@ -181,7 +183,7 @@ export function EsgEntryModal({ kind, onClose, onSaved }: { kind: EsgEntryKind |
         {kind === 'supplier' ? <EsgVendorSelector value={values.vendorId || ''} onChange={(vendorId) => setValues((current) => ({ ...current, vendorId }))} disabled={saving} /> : null}
       </fieldset>
       {error ? <div className="esgEntryError" role="alert">{error}</div> : null}
-      <div className="esgEntryActions"><Button type="button" variant="secondary" disabled={saving} onClick={requestClose}>Cancel</Button><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Saving...' : 'Save reviewed record'}</Button></div>
+      <div className="esgEntryActions"><Button type="button" variant="secondary" disabled={saving} onClick={requestClose}>Cancel</Button><Button type="submit" variant="primary" disabled={saving || !allowed} title={!allowed ? permissionMessage : undefined}>{saving ? 'Saving...' : 'Save reviewed record'}</Button></div>
     </form>
   </Modal>;
 }

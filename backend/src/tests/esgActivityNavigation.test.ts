@@ -66,6 +66,6 @@ test('ESG exact records are focused and user entry actions consume stale route i
   assert.match(page, /target\?\.focus\(\{preventScroll:true\}\)/);
   assert.match(page, /next\.delete\('recordType'\)/);
   assert.match(page, /next\.delete\('record'\)/);
-  assert.match(page, /const openEntry = \(kind:EsgEntryKind\) => \{ clearRequestedRecord\(\)/);
+  assert.match(page, /const openEntry = \(kind:EsgEntryKind\) => \{ const permission=entryPermission\(kind\);if\(!permission\.allowed\)\{setError\(permission\.message\);return;\}clearRequestedRecord\(\)/);
   assert.match(styles, /\.esgRequestedRecord/);
 });

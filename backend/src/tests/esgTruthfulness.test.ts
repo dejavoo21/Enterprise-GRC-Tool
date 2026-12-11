@@ -8,7 +8,7 @@ test('ESG entry actions do not create synthetic production records', () => {
   const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/EsgManagement.tsx'), 'utf8');
   assert.doesNotMatch(page, /Date\.now\(\)\.toString\(\)\.slice/);
   assert.doesNotMatch(page, /Renewable energy coverage|Strategic supplier|ESG compliance deviation/);
-  assert.match(page, /const openEntry = \(kind:EsgEntryKind\) => \{ clearRequestedRecord\(\);setEntryKind\(kind\); \}/);
+  assert.match(page, /const openEntry = \(kind:EsgEntryKind\) => \{ const permission=entryPermission\(kind\);if\(!permission\.allowed\)\{setError\(permission\.message\);return;\}clearRequestedRecord\(\);setEntryKind\(kind\); \}/);
   assert.equal((page.match(/openEntry\('/g) || []).length, 10);
   assert.match(page, /No persisted environmental, social, governance, carbon, supplier, or reporting records are available/);
   assert.match(page, /role="status"/);
@@ -23,10 +23,26 @@ test('ESG entry uses reviewed accessible forms for every supported record class'
   assert.match(modal, /if \(submitLock\.current\) return/);
   assert.match(modal, /submitLock\.current = false/);
   assert.match(modal, /if \(!saving && !submitLock\.current\) onClose\(\)/);
-  assert.match(modal, /<fieldset className="esgEntryFields" disabled=\{saving\} aria-busy=\{saving\}>/);
+  assert.match(modal, /<fieldset className="esgEntryFields" disabled=\{saving \|\| !allowed\} aria-busy=\{saving\}>/);
   assert.match(modal, /No owner, score, assessment, relationship, or assurance result is inferred/);
   assert.match(modal, /role="alert"/);
   assert.match(modal, /await onSaved/);
+});
+
+test('ESG actions consume their owning module permissions', () => {
+  const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/EsgManagement.tsx'), 'utf8');
+  const modal = readFileSync(resolve(process.cwd(), '../frontend/src/components/EsgEntryModal.tsx'), 'utf8');
+  for (const permission of [
+    "Reports', 'create", "Reports', 'edit", "Reports', 'approve", "Reports', 'export",
+    "Risks', 'create", "Risks', 'edit", "Risks', 'approve",
+    "Vendors', 'assign", "Audits', 'create", "Audits', 'edit",
+  ]) assert.match(page, new RegExp(`hasPermission\\('${permission}'\\)`));
+  assert.match(page, /const permitted = next === 'accepted' \? canApproveRisk : canEditRisk/);
+  assert.match(page, /if \(!canAssignVendor\)/);
+  assert.match(page, /if \(!canEditAudit\)/);
+  assert.match(page, /if \(!canExportReport\) throw new Error/);
+  assert.match(modal, /if \(!allowed\) \{ setError/);
+  assert.match(modal, /disabled=\{saving \|\| !allowed\}/);
 });
 
 test('ESG reporting remains backed by the persisted report endpoint', () => {
