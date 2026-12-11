@@ -510,3 +510,12 @@ test('executive primary KPIs disclose unavailable and partial source coverage', 
   assert.match(dashboard, /label: 'Audit Readiness'[\s\S]*?delta: auditReadinessUnavailable \? 'Data unavailable' : 'No trend'/);
   assert.match(dashboard, /label: 'Vendor Exposure'[\s\S]*?delta: suppliersUnavailable \? 'Data unavailable' : 'No trend'/);
 });
+
+test('executive forecast cards distinguish unavailable inputs from absent forecast output', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /label: 'Predicted Risk Exposure'[\s\S]*?detail: risksUnavailable \? 'Risk data unavailable; no forecast can be assessed' : 'No recorded forecast model output'/);
+  assert.match(dashboard, /label: 'Compliance Forecast'[\s\S]*?detail: complianceUnavailableInputs\.length > 0[\s\S]*?Partial current inputs: \$\{complianceUnavailableInputLabel\} unavailable; no forecast can be assessed/);
+  assert.match(dashboard, /label: 'Audit Readiness Forecast'[\s\S]*?detail: auditReadinessUnavailable \? 'Audit readiness data unavailable; no forecast can be assessed' : 'No recorded forecast model output'/);
+  assert.match(dashboard, /label: 'Vendor Forecast'[\s\S]*?detail: suppliersUnavailable \? 'Supplier data unavailable; no forecast can be assessed' : 'No recorded forecast model output'/);
+});
