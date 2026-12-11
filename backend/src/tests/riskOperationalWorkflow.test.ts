@@ -50,7 +50,7 @@ test('treatment evidence mutations reject duplicates and stale workspace context
   const panel = readFileSync('../frontend/src/pages/TreatmentEvidencePanel.tsx', 'utf8');
   assert.match(panel, /const mutationLock = useRef\(false\)/);
   assert.match(panel, /const mutationSequence = useRef\(0\)/);
-  assert.match(panel, /if \(mutationLock\.current\) return/);
+  assert.match(panel, /if \(!canEditLinks \|\| mutationLock\.current\) return/);
   assert.match(panel, /mutationLock\.current = true/);
   assert.match(panel, /const request=\+\+generation\.current/);
   assert.match(panel, /const mutation=\+\+mutationSequence\.current/);
@@ -59,7 +59,7 @@ test('treatment evidence mutations reject duplicates and stale workspace context
   assert.match(panel, /const payload=JSON\.stringify\(\{evidenceId:id,linked\}\)/);
   assert.equal((panel.match(/capturedWorkspaceId===workspaceId&&capturedTreatmentId===treatmentId/g) || []).length, 2);
   assert.match(panel, /if\(mutation===mutationSequence\.current\)\{mutationLock\.current=false/);
-  assert.match(panel, /\},\[workspaceId,treatmentId,retry\]\)/);
+  assert.match(panel, /\},\[workspaceId,treatmentId,retry,canViewEvidence\]\)/);
   assert.match(panel, /Search available evidence/);
   assert.match(panel, /placeholder="Search by name, type or ID"/);
   assert.match(panel, /const visibleChoices = matchedChoices\.slice\(0,100\)/);
@@ -103,7 +103,7 @@ test('risk intelligence configuration writes reject duplicates and stale workspa
   assert.match(page, /const intelligenceConfigOperation = useRef\(0\)/);
   assert.match(page, /intelligenceConfigGeneration\.current \+= 1/);
   assert.equal((page.match(/intelligenceConfigOperation\.current \+= 1/g) || []).length, 1);
-  assert.match(page, /if \(intelligenceConfigLock\.current\) return/);
+  assert.match(page, /if \(!canEditRisk \|\| intelligenceConfigLock\.current\) return/);
   assert.equal((page.match(/intelligenceConfigLock\.current = true/g) || []).length, 2);
   assert.equal((page.match(/const operation = \+\+intelligenceConfigOperation\.current/g) || []).length, 2);
   assert.equal((page.match(/generation !== intelligenceConfigGeneration\.current/g) || []).length, 4);
@@ -169,7 +169,7 @@ test('risk treatment submissions capture reviewed context and reject stale dupli
   assert.match(page, /const treatmentMutationOperation = useRef\(0\)/);
   assert.match(page, /treatmentMutationGeneration\.current \+= 1/);
   assert.equal((page.match(/treatmentMutationOperation\.current \+= 1/g) || []).length, 1);
-  assert.match(page, /if \(!treatmentRisk \|\| treatmentMutationLock\.current\) return/);
+  assert.match(page, /if \(!canEditRisk \|\| !treatmentRisk \|\| treatmentMutationLock\.current\) return/);
   assert.match(page, /const operation = \+\+treatmentMutationOperation\.current/);
   assert.match(page, /const riskId = treatmentRisk\.id/);
   assert.match(page, /const treatmentId = editingTreatment\?\.id \?\? null/);
