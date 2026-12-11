@@ -398,3 +398,14 @@ test('executive governance surfaces preserve independent source availability', (
   assert.equal((dashboard.match(/reviewTasksUnavailable \? 'Not assessed' :/g) || []).length >= 4, true);
   assert.match(dashboard, /governanceDocumentsUnavailable \? 'Not assessed' : data\.governanceDocuments\.length/);
 });
+
+test('executive audit surfaces do not turn a rejected source into empty assessment evidence', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const auditReadinessUnavailable = unavailableDataSources\.includes\('Audit readiness'\)/);
+  assert.match(dashboard, /auditReadinessUnavailable \? 'Audit readiness data is unavailable for assessment\.'/);
+  assert.match(dashboard, /auditReadinessUnavailable \? 'Audit readiness data unavailable' : auditAverage/);
+  assert.equal((dashboard.match(/auditReadinessUnavailable \? 'Not assessed' :/g) || []).length >= 2, true);
+  assert.match(dashboard, /auditReadinessUnavailable \? 'Audit readiness data unavailable for status analysis'/);
+  assert.match(dashboard, /auditReadinessUnavailable \? 'Audit readiness data unavailable for trend analysis'/);
+});
