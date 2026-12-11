@@ -428,3 +428,14 @@ test('executive risk intelligence summaries preserve unavailable, absent, and re
   assert.match(dashboard, /riskIntelligenceUnavailable \? 'Risk Intelligence narrative and forecast data cannot be assessed until the source is available\.'/);
   assert.doesNotMatch(dashboard, /riskIntelligenceSummary\?\.summary\.[a-zA-Z]+ \|\| 0/);
 });
+
+test('executive calendar discloses unavailable review sources without hiding available entries', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const supplierAssessmentsUnavailable = unavailableDataSources\.includes\('Supplier assessments'\)/);
+  assert.match(dashboard, /risksUnavailable \? \[\] : scopedRisks/);
+  assert.match(dashboard, /supplierAssessmentsUnavailable \? \[\] : executiveData\.vendorAssessments/);
+  assert.match(dashboard, /Calendar is partial because \{unavailableSources\.join\(' and '\)\} data is unavailable\./);
+  assert.match(dashboard, /executiveCalendarUnavailableSources\.length > 0 \? 'recorded · partial' : 'scheduled'/);
+  assert.match(dashboard, /No upcoming reviews are recorded\./);
+});

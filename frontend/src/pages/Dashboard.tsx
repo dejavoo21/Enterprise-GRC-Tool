@@ -1588,13 +1588,20 @@ function ExecutiveAlertsPanel({
 
 function ExecutiveCalendarPanel({
   items,
+  unavailableSources,
   onNavigate,
 }: {
   items: ExecutiveCalendarItem[];
+  unavailableSources: string[];
   onNavigate: (routeKey: string) => void;
 }) {
   return (
     <div style={{ display: 'grid', gap: 10 }}>
+      {unavailableSources.length > 0 ? (
+        <div role="status" style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.xs }}>
+          Calendar is partial because {unavailableSources.join(' and ')} data is unavailable.
+        </div>
+      ) : null}
       {items.map((item) => (
         <button
           key={`${item.title}-${item.dueDate}`}
@@ -1612,6 +1619,9 @@ function ExecutiveCalendarPanel({
           </div>
         </button>
       ))}
+      {items.length === 0 && unavailableSources.length === 0 ? (
+        <div style={{ color: theme.colors.text.muted, fontSize: theme.typography.sizes.sm }}>No upcoming reviews are recorded.</div>
+      ) : null}
     </div>
   );
 }
@@ -2136,6 +2146,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const controlsUnavailable = unavailableDataSources.includes('Controls');
   const risksUnavailable = unavailableDataSources.includes('Risks');
   const suppliersUnavailable = unavailableDataSources.includes('Suppliers');
+  const supplierAssessmentsUnavailable = unavailableDataSources.includes('Supplier assessments');
   const governanceDocumentsUnavailable = unavailableDataSources.includes('Governance documents');
   const reviewTasksUnavailable = unavailableDataSources.includes('Review tasks');
   const auditReadinessUnavailable = unavailableDataSources.includes('Audit readiness');
@@ -2243,15 +2254,22 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
 
   const executiveCalendar = useMemo<ExecutiveCalendarItem[]>(
     () =>
-      buildUpcomingReviews(scopedRisks, executiveData.vendorAssessments).map((item) => ({
+      buildUpcomingReviews(
+        risksUnavailable ? [] : scopedRisks,
+        supplierAssessmentsUnavailable ? [] : executiveData.vendorAssessments,
+      ).map((item) => ({
         title: item.label,
         dueDate: item.dueDate,
         owner: item.routeKey === 'risks' ? 'Risk Office' : 'TPRM Office',
         status: item.count > 0 ? `${item.count} pending` : 'Scheduled',
         routeKey: item.routeKey,
       })),
-    [executiveData.vendorAssessments, scopedRisks],
+    [executiveData.vendorAssessments, risksUnavailable, scopedRisks, supplierAssessmentsUnavailable],
   );
+  const executiveCalendarUnavailableSources = [
+    ...(risksUnavailable ? ['Risk review'] : []),
+    ...(supplierAssessmentsUnavailable ? ['Supplier assessment'] : []),
+  ];
 
   const crossDomainLinks = useMemo<CrossDomainLink[]>(
     () => [
@@ -2780,8 +2798,8 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         <ChartPanel title="Executive Alerts" subtitle="Counts, severity, drill-down" summary={<Badge variant="warning" size="sm">{executiveAlerts.filter((item) => item.count > 0).length} active</Badge>}>
           <ExecutiveAlertsPanel items={executiveAlerts} onNavigate={navigateTo} />
         </ChartPanel>
-        <ChartPanel title="Executive Calendar" subtitle="Upcoming reviews and meetings" summary={<Badge variant="default" size="sm">{executiveCalendar.length} scheduled</Badge>}>
-          <ExecutiveCalendarPanel items={executiveCalendar} onNavigate={navigateTo} />
+        <ChartPanel title="Executive Calendar" subtitle="Upcoming reviews and meetings" summary={<Badge variant="default" size="sm">{executiveCalendar.length} {executiveCalendarUnavailableSources.length > 0 ? 'recorded · partial' : 'scheduled'}</Badge>}>
+          <ExecutiveCalendarPanel items={executiveCalendar} unavailableSources={executiveCalendarUnavailableSources} onNavigate={navigateTo} />
         </ChartPanel>
       </section>
 
@@ -3345,8 +3363,8 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         <ChartPanel title="Executive Alerts" subtitle="Counts, severity, drill-down" summary={<Badge variant="warning" size="sm">{executiveAlerts.filter((item) => item.count > 0).length} active</Badge>}>
           <ExecutiveAlertsPanel items={executiveAlerts} onNavigate={navigateTo} />
         </ChartPanel>
-        <ChartPanel title="Executive Calendar" subtitle="Upcoming reviews and meetings" summary={<Badge variant="default" size="sm">{executiveCalendar.length} scheduled</Badge>}>
-          <ExecutiveCalendarPanel items={executiveCalendar} onNavigate={navigateTo} />
+        <ChartPanel title="Executive Calendar" subtitle="Upcoming reviews and meetings" summary={<Badge variant="default" size="sm">{executiveCalendar.length} {executiveCalendarUnavailableSources.length > 0 ? 'recorded · partial' : 'scheduled'}</Badge>}>
+          <ExecutiveCalendarPanel items={executiveCalendar} unavailableSources={executiveCalendarUnavailableSources} onNavigate={navigateTo} />
         </ChartPanel>
       </section>
 
