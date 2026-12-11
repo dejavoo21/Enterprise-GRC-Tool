@@ -1426,7 +1426,8 @@ export async function decidePrivacyFramework(workspaceId: string, id: string, ac
     const currentResult = await client.query(`SELECT * FROM privacy_frameworks WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, [workspaceId, id]);
     if (!currentResult.rowCount) throw new PrivacyFrameworkValidationError('Privacy framework adoption is unavailable in this workspace.');
     const current = mapFramework(currentResult.rows[0] as Row);
-    if (current.createdBy && current.createdBy === actor) throw new PrivacyFrameworkValidationError('The framework adopter cannot approve their own lifecycle decision.');
+    if (!current.createdBy) throw new PrivacyFrameworkValidationError('Framework lifecycle decisions require recorded adopter provenance.');
+    if (current.createdBy === actor) throw new PrivacyFrameworkValidationError('The framework adopter cannot approve their own lifecycle decision.');
     const decision = normalizePrivacyFrameworkDecision(current.status, action, rationale);
     const result = await client.query(`UPDATE privacy_frameworks SET status=$3,approved_by=$4,approved_at=NOW(),updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId, id, decision.status, actor]);
     await client.query(`INSERT INTO privacy_framework_lifecycle_events(id,workspace_id,privacy_framework_id,action,from_status,to_status,actor_id,rationale) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [generateId('pfw_event'), workspaceId, id, decision.action, current.status, decision.status, actor, decision.rationale]);

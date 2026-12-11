@@ -22,7 +22,8 @@ test('Privacy framework adoption uses the canonical catalog, workspace locks and
   assert.match(block, /WHERE code=\$1 AND is_privacy=TRUE FOR SHARE/);
   assert.match(block, /privacy_frameworks WHERE workspace_id=\$1 AND code=\$2 FOR UPDATE/);
   assert.match(block, /VALUES\(\$1,\$2,\$3,\$4,'planned',\$5\)/);
-  assert.match(block, /current\.createdBy && current\.createdBy === actor/);
+  assert.match(block, /if \(!current\.createdBy\)[\s\S]*recorded adopter provenance/);
+  assert.match(block, /current\.createdBy === actor/);
   assert.match(block, /adopter cannot approve their own lifecycle decision/);
   assert.match(block, /INSERT INTO privacy_framework_lifecycle_events/);
   assert.match(block, /client\.query\('BEGIN'\)/);
@@ -50,8 +51,10 @@ test('Privacy framework UI is catalog driven, explicit and Activity Ledger navig
   assert.match(page, /activityStyle\('privacy_framework', framework\.id\)/);
   assert.match(targets, /privacy_framework: 'Open Privacy Framework'/);
   assert.match(page, /framework\.createdBy === user\.id/);
+  assert.match(page, /const decisionBlocked = missingAdopter \|\| isAdopter/);
+  assert.match(page, /Lifecycle decision unavailable: adopter provenance not recorded/);
   assert.match(page, /Independent approval required/);
-  assert.match(page, /disabled=\{isAdopter\}/);
+  assert.match(page, /disabled=\{decisionBlocked\}/);
 });
 
 test('Privacy framework migration is additive, workspace constrained and registered after assessments', () => {
