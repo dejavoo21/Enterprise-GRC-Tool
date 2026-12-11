@@ -74,7 +74,7 @@ test('executive analytics do not infer forecasts, readiness, or momentum from cu
 test('executive health trend requires a recorded prior snapshot', () => {
   const dashboard = read('../frontend/src/pages/Dashboard.tsx');
 
-  assert.match(dashboard, /const enterpriseTrendLabel = previousSnapshot === null[\s\S]*\? 'No trend'[\s\S]*enterprisePosture\.trend > 0[\s\S]*\? 'Improving'[\s\S]*enterprisePosture\.trend < 0[\s\S]*\? 'Under watch'[\s\S]*: 'Stable'/);
+  assert.match(dashboard, /const enterpriseTrendLabel = enterpriseRiskScore === null \|\| previousSnapshot === null[\s\S]*\? 'No trend'[\s\S]*enterprisePosture\.trend > 0[\s\S]*\? 'Improving'[\s\S]*enterprisePosture\.trend < 0[\s\S]*\? 'Under watch'[\s\S]*: 'Stable'/);
   assert.equal((dashboard.match(/trend=\{enterpriseTrendLabel\}/g) || []).length, 2);
   assert.doesNotMatch(dashboard, /enterprisePosture\.trend >= 0 \? 'Improving'/);
 });
@@ -175,4 +175,17 @@ test('cross-domain cards do not claim canonical relationships from workload coun
   assert.match(dashboard, /item\.status === 'success' \? 'success' : 'default'/);
   assert.doesNotMatch(dashboard, /label: '[^']*↔[^']*'/);
   assert.doesNotMatch(dashboard, /Relationship health across domains/);
+});
+
+test('executive risk posture remains unassessed without risks in scope', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const enterpriseRiskScore = filteredEngineRisks\.length > 0 \? enterprisePosture\.enterpriseScore : null/);
+  assert.match(dashboard, /enterpriseRiskScore === null \? \[\] : \[\{ value: enterpriseRiskScore/);
+  assert.match(dashboard, /label: 'Enterprise Risk Score'[\s\S]*value: enterpriseRiskScore === null \? 'Not assessed'/);
+  assert.match(dashboard, /label: 'Predicted Risk Exposure'[\s\S]*currentValue: enterpriseRiskScore/);
+  assert.match(dashboard, /label: 'Top Risk Domain'[^\n]*'Not assessed'[^\n]*'default'/);
+  assert.match(dashboard, /label: 'Next Committee Action'[^\n]*'No recorded action'[^\n]*'default'/);
+  assert.match(dashboard, /value: metrics\.priorityRisks\[0\][^\n]*'Risk posture not assessed'/);
+  assert.doesNotMatch(dashboard, /No elevated domain|No immediate action|No framework gap'/);
 });

@@ -2014,7 +2014,8 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       }),
     [auditAverage, filteredEngineRisks, previousSnapshot?.score, selectedFrameworks, effectiveTrainingSummary.overallCompletionRate],
   );
-  const enterpriseTrendLabel = previousSnapshot === null
+  const enterpriseRiskScore = filteredEngineRisks.length > 0 ? enterprisePosture.enterpriseScore : null;
+  const enterpriseTrendLabel = enterpriseRiskScore === null || previousSnapshot === null
     ? 'No trend'
     : enterprisePosture.trend > 0
       ? 'Improving'
@@ -2120,7 +2121,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const recordedBoardPackStatus = reportingCenterState?.boardDashboard.boardPackStatus || 'Not assessed';
   const executiveHealthIndex = useMemo(() => {
     const components = [
-      { value: enterprisePosture.enterpriseScore, weight: 0.22 },
+      ...(enterpriseRiskScore === null ? [] : [{ value: enterpriseRiskScore, weight: 0.22 }]),
       ...(metrics.complianceCoverage === null ? [] : [{ value: metrics.complianceCoverage, weight: 0.2 }]),
       ...(auditAverage === null ? [] : [{ value: auditAverage, weight: 0.18 }]),
       ...(vendorExposureScore === null ? [] : [{ value: vendorExposureScore, weight: 0.14 }]),
@@ -2130,7 +2131,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     const totalWeight = components.reduce((sum, component) => sum + component.weight, 0);
     return clamp(components.reduce((sum, component) => sum + component.value * component.weight, 0) / totalWeight);
   },
-    [enterprisePosture.enterpriseScore, metrics.complianceCoverage, auditAverage, vendorExposureScore, resilienceScore, aiGovernanceScore],
+    [enterpriseRiskScore, metrics.complianceCoverage, auditAverage, vendorExposureScore, resilienceScore, aiGovernanceScore],
   );
   const dataQuality = useMemo(() => {
     const populatedSignals = [
@@ -2242,7 +2243,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   );
 
   const overviewCards: Array<{ icon: ReactNode; title: string; metric: string; trend: string; tone: Tone; cta: string; path: string }> = [
-    { icon: <RiskIcon size={18} />, title: 'Risk Management', metric: `${enterprisePosture.exceptions.risksOutsideAppetite} outside appetite`, trend: enterprisePosture.appetiteStatus, tone: enterprisePosture.appetiteStatus === 'Outside' ? 'warning' : 'success', cta: 'View risks', path: 'risks' },
+    { icon: <RiskIcon size={18} />, title: 'Risk Management', metric: enterpriseRiskScore === null ? 'Not assessed' : `${enterprisePosture.exceptions.risksOutsideAppetite} outside appetite`, trend: enterpriseRiskScore === null ? 'No Risk records in scope' : enterprisePosture.appetiteStatus, tone: enterpriseRiskScore === null ? 'default' : enterprisePosture.appetiteStatus === 'Outside' ? 'warning' : 'success', cta: 'View risks', path: 'risks' },
     { icon: <ReportsIcon size={18} />, title: 'Compliance & Frameworks', metric: formatOptionalPercent(metrics.complianceCoverage), trend: frameworkRows.length ? `${frameworkRows.length} mapped` : 'No assessed frameworks', tone: metrics.complianceCoverage === null ? 'default' : getToneFromScore(metrics.complianceCoverage), cta: 'Open compliance', path: 'reports' },
     { icon: <RiskIcon size={18} />, title: 'Controls & Assurance', metric: executiveData.controls.length ? `${controlCounts.implemented} implemented` : 'Not assessed', trend: executiveData.controls.length ? `${controlCounts.inProgress} in progress` : 'No Control records', tone: executiveData.controls.length === 0 ? 'default' : controlCounts.failed > 0 ? 'warning' : 'success', cta: 'Review controls', path: 'controls' },
     { icon: <ReportsIcon size={18} />, title: 'Evidence Management', metric: executiveData.evidence.length ? `${evidenceHealth.valid} valid` : 'Not assessed', trend: executiveData.evidence.length ? `${evidenceHealth.dueForReview} due` : 'No Evidence records', tone: executiveData.evidence.length === 0 ? 'default' : evidenceHealth.expired > 0 ? 'warning' : 'success', cta: 'Request evidence', path: 'evidence' },
@@ -2335,9 +2336,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const primaryKpis: Array<{ label: string; value: string | number; tone: Tone; statusLabel: string; path?: string; delta: string; trendPoints: number[] }> = [
     {
       label: 'Enterprise Risk Score',
-      value: Math.round(enterprisePosture.enterpriseScore),
-      tone: getToneFromScore(enterprisePosture.enterpriseScore),
-      statusLabel: getKpiStatusLabel('Enterprise Risk Score', enterprisePosture.enterpriseScore, getToneFromScore(enterprisePosture.enterpriseScore)),
+      value: enterpriseRiskScore === null ? 'Not assessed' : Math.round(enterpriseRiskScore),
+      tone: enterpriseRiskScore === null ? 'warning' : getToneFromScore(enterpriseRiskScore),
+      statusLabel: enterpriseRiskScore === null ? 'No Risk records in scope' : getKpiStatusLabel('Enterprise Risk Score', enterpriseRiskScore, getToneFromScore(enterpriseRiskScore)),
       path: 'risks',
       delta: 'No trend',
       trendPoints: enterpriseRiskKpiTrend,
@@ -2428,7 +2429,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
   const forecastWidgets = [
     {
       label: 'Predicted Risk Exposure',
-      currentValue: enterprisePosture.enterpriseScore,
+      currentValue: enterpriseRiskScore,
       forecastValue: null,
       detail: 'No recorded forecast model output',
       confidence: 'Unavailable',
@@ -2544,27 +2545,28 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
     [aiGovernanceState, frameworkRows],
   );
 
-  const executiveStatusValue =
-    enterprisePosture.enterpriseScore >= 75
+  const executiveStatusValue = enterpriseRiskScore === null
+    ? 'not assessed because no Risk records are in scope'
+    : enterpriseRiskScore >= 75
       ? 'stable with manageable remediation pressure'
-      : enterprisePosture.enterpriseScore >= 55
+      : enterpriseRiskScore >= 55
         ? 'mixed with targeted remediation pressure'
         : 'under pressure from exposure and assurance gaps';
 
   const executiveSummaryStrip = [
-    { label: 'Enterprise Status', value: executiveStatusValue, tone: getToneFromScore(enterprisePosture.enterpriseScore), routeKey: 'dashboard' },
-    { label: 'Top Risk Domain', value: topRiskCategorySegments[0]?.label || 'No elevated domain', tone: topRiskCategorySegments[0]?.value ? 'warning' as Tone : 'success' as Tone, routeKey: 'risks' },
-    { label: 'Highest Compliance Gap', value: frameworkCoverageItems.slice().sort((left, right) => left.coverage - right.coverage)[0]?.label || 'No mapped gap', tone: frameworkCoverageItems.some((item) => item.tone === 'critical') ? 'critical' as Tone : 'success' as Tone, routeKey: 'reports' },
+    { label: 'Enterprise Status', value: executiveStatusValue, tone: enterpriseRiskScore === null ? 'default' as Tone : getToneFromScore(enterpriseRiskScore), routeKey: 'dashboard' },
+    { label: 'Top Risk Domain', value: topRiskCategorySegments[0]?.value ? topRiskCategorySegments[0].label : 'Not assessed', tone: topRiskCategorySegments[0]?.value ? 'warning' as Tone : 'default' as Tone, routeKey: 'risks' },
+    { label: 'Highest Compliance Gap', value: frameworkCoverageItems.length ? frameworkCoverageItems.slice().sort((left, right) => left.coverage - right.coverage)[0]?.label : 'Not assessed', tone: frameworkCoverageItems.length === 0 ? 'default' as Tone : frameworkCoverageItems.some((item) => item.tone === 'critical') ? 'critical' as Tone : 'success' as Tone, routeKey: 'reports' },
     { label: 'Board Readiness', value: recordedBoardPackStatus, tone: recordedBoardPackStatus.toLowerCase().includes('approved') ? 'success' as Tone : 'default' as Tone, routeKey: 'reports' },
-    { label: 'Next Committee Action', value: topPriorities[0] || 'No immediate action', tone: topPriorities.length ? 'warning' as Tone : 'success' as Tone, routeKey: 'reports' },
+    { label: 'Next Committee Action', value: topPriorities[0] || 'No recorded action', tone: topPriorities.length ? 'warning' as Tone : 'default' as Tone, routeKey: 'reports' },
   ];
 
   const executiveInsights = [
     {
       label: 'Risk Momentum',
-      value: metrics.priorityRisks[0] ? metrics.priorityRisks[0].title : 'No priority risk recorded',
-      note: metrics.priorityRisks[0] ? `${metrics.priorityRisks[0].residual} residual with ${metrics.priorityRisks[0].status.toLowerCase()} status.` : 'No priority risk is present in the current scope.',
-      tone: metrics.priorityRisks[0] ? 'warning' as Tone : 'success' as Tone,
+      value: metrics.priorityRisks[0] ? metrics.priorityRisks[0].title : 'Risk posture not assessed',
+      note: metrics.priorityRisks[0] ? `${metrics.priorityRisks[0].residual} residual with ${metrics.priorityRisks[0].status.toLowerCase()} status.` : 'No Risk records are present in the current scope.',
+      tone: metrics.priorityRisks[0] ? 'warning' as Tone : 'default' as Tone,
       routeKey: 'risks',
       trend: 'Current snapshot',
       action: 'Open risk workspace',
@@ -2573,9 +2575,9 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
       label: 'Compliance Coverage',
       value: frameworkCoverageItems.slice().sort((left, right) => left.coverage - right.coverage)[0]?.label
         ? `${frameworkCoverageItems.slice().sort((left, right) => left.coverage - right.coverage)[0]?.label} at ${frameworkCoverageItems.slice().sort((left, right) => left.coverage - right.coverage)[0]?.coverage}%`
-        : 'No framework gap',
-      note: frameworkCoverageItems.length ? `${frameworkCoverageItems.slice().sort((left, right) => left.coverage - right.coverage)[0]?.controlsMapped} mapped controls support the lowest-performing framework.` : 'No framework gap data available.',
-      tone: frameworkCoverageItems.some((item) => item.tone === 'critical') ? 'critical' as Tone : 'success' as Tone,
+        : 'Compliance posture not assessed',
+      note: frameworkCoverageItems.length ? `${frameworkCoverageItems.slice().sort((left, right) => left.coverage - right.coverage)[0]?.controlsMapped} mapped controls support the lowest-performing framework.` : 'No recorded framework coverage is available.',
+      tone: frameworkCoverageItems.length === 0 ? 'default' as Tone : frameworkCoverageItems.some((item) => item.tone === 'critical') ? 'critical' as Tone : 'success' as Tone,
       routeKey: 'reports',
       trend: 'Current snapshot',
       action: 'Open compliance workspace',
