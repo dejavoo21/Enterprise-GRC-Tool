@@ -313,3 +313,14 @@ test('executive audit alerts describe readiness workload without inventing overd
   assert.match(dashboard, /effectiveAuditSummary\.length === 0 \? 'default'/);
   assert.doesNotMatch(dashboard, /label: 'Overdue Audits'/);
 });
+
+test('executive alerts stay neutral when their source register is unavailable', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /label: 'Critical Risks'[^\n]*executiveData\.risks\.length === 0 \? 'default'/);
+  assert.match(dashboard, /label: 'High\/Critical Suppliers'[^\n]*executiveData\.vendors\.length === 0 \? 'default'/);
+  assert.match(dashboard, /label: 'Expired Evidence'[^\n]*executiveData\.evidence\.length === 0 \? 'default'/);
+  assert.match(dashboard, /label: 'Failed Controls'[^\n]*executiveData\.controls\.length === 0 \? 'default'/);
+  assert.match(dashboard, /label: 'High-Risk AI Systems'[^\n]*effectiveAi\.score === null \? 'default'/);
+  assert.doesNotMatch(dashboard, /requiring committee oversight|concentration and remediation watchpoints|AI Governance Issues/);
+});
