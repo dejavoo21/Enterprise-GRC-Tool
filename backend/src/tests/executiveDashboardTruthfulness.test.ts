@@ -263,3 +263,13 @@ test('partial executive source failures provide a bounded retry', () => {
   assert.match(dashboard, /onClick=\{\(\) => setDataRefreshKey\(\(current\) => current \+ 1\)\}/);
   assert.match(dashboard, />\s*Retry data\s*<\/Button>/);
 });
+
+test('executive reporting navigation does not claim to export or create a board pack', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /onOpenReporting: \(\) => void/);
+  assert.match(dashboard, /onOpenReporting=\{\(\) => navigateTo\('reports'\)\}/);
+  assert.doesNotMatch(dashboard, />Export Snapshot<\/Button>/);
+  assert.doesNotMatch(dashboard, />Prepare Board Pack<\/Button>/);
+  assert.equal((dashboard.match(/>Open Reporting Center<\/Button>/g) || []).length >= 2, true);
+});

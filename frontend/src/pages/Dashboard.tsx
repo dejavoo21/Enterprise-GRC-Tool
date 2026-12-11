@@ -1456,14 +1456,14 @@ function ExecutiveStatusBanner({
   selectedFramework,
   frameworkOptions,
   onFrameworkChange,
-  onExport,
+  onOpenReporting,
 }: {
   title: string;
   subtitle: string;
   selectedFramework: string;
   frameworkOptions: Array<{ value: string; label: string }>;
   onFrameworkChange: (value: string) => void;
-  onExport: () => void;
+  onOpenReporting: () => void;
 }) {
   return (
     <Card style={{ border, background: theme.colors.surface, padding: theme.spacing[3] }}>
@@ -1486,7 +1486,7 @@ function ExecutiveStatusBanner({
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
-          <Button variant="secondary" onClick={onExport}>Export Snapshot</Button>
+          <Button variant="secondary" onClick={onOpenReporting}>Open Reporting Center</Button>
         </div>
       </div>
     </Card>
@@ -2669,7 +2669,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         selectedFramework={selectedFramework}
         frameworkOptions={mergedFrameworkOptions}
         onFrameworkChange={setSelectedFramework}
-        onExport={() => navigateTo('reports')}
+        onOpenReporting={() => navigateTo('reports')}
       />
 
       {unavailableDataSources.length > 0 ? (
@@ -3315,9 +3315,7 @@ export function Dashboard({ onNavigate, variant = 'overview' }: DashboardProps) 
         </ChartPanel>
         <ChartPanel title="Report Pack Actions" subtitle="Prepare executive and governance outputs">
           <div style={{ display: 'grid', gap: theme.spacing[2] }}>
-            <Button onClick={() => navigateTo('reports')}>Export Snapshot</Button>
-            <Button variant="secondary" onClick={() => navigateTo('reports')}>Open Reporting Center</Button>
-            <Button variant="secondary" onClick={() => navigateTo('reports')}>Prepare Board Pack</Button>
+            <Button onClick={() => navigateTo('reports')}>Open Reporting Center</Button>
             <div style={{ paddingTop: theme.spacing[2], borderTop: border, fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
               {reportingCenterState?.summary.awaitingAttestation || 0} awaiting attestation · {reportingCenterState?.summary.scheduledReports || 0} scheduled
             </div>
