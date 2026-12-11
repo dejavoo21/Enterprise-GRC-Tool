@@ -5,7 +5,7 @@ import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, Privacy
 import { normalizeConsentIntake, validateConsentWithdrawal } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
 import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
-import { normalizeDataDiscoveryIntake } from '../services/privacyDiscoveryRules.js';
+import { normalizeDataDiscoveryDecision, normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError, type PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
 import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
@@ -35,6 +35,7 @@ import type {
   PrivacyComplianceProgramRecord,
   PrivacyControlRecord,
   PrivacyExecutiveView,
+  PrivacyDiscoveryLifecycleEvent,
   PrivacyFrameworkRecord,
   PrivacyReportRecord,
   PrivacyReportType,
@@ -415,6 +416,13 @@ function mapDiscovery(row: Row): DataDiscoveryRecord {
     status: row.status as PrivacyStatus,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapDiscoveryLifecycleEvent(row: Row): PrivacyDiscoveryLifecycleEvent {
+  return {
+    id: String(row.id), workspaceId: String(row.workspace_id), discoveryId: String(row.discovery_id), action: row.action as PrivacyDiscoveryLifecycleEvent['action'],
+    fromStatus: String(row.from_status), toStatus: String(row.to_status), piiLocations: asArray(row.pii_locations), sensitiveDataLocations: asArray(row.sensitive_data_locations),
+    dataFlowMapping: asArray(row.data_flow_mapping), actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at),
   };
 }
 function mapCompliance(row: Row): PrivacyComplianceProgramRecord {
@@ -1104,6 +1112,47 @@ export async function createDataDiscoveryRecord(workspaceId: string, input: Part
     [generateId('discover'), workspaceId, reviewed.repositoryName, reviewed.repositoryType, JSON.stringify(reviewed.piiLocations), JSON.stringify(reviewed.sensitiveDataLocations), JSON.stringify(reviewed.dataFlowMapping), reviewed.owner, reviewed.status],
   );
   return mapDiscovery(result.rows[0] as Row);
+}
+export async function transitionDataDiscoveryRecord(
+  workspaceId: string,
+  id: string,
+  action: PrivacyDiscoveryAction,
+  actorId: string,
+  input: { rationale?: unknown; piiLocations?: unknown; sensitiveDataLocations?: unknown; dataFlowMapping?: unknown; evidence?: unknown },
+) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM data_discovery_records WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Discovery scope is unavailable in this workspace.');
+    const current = mapDiscovery(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyDiscoveryValidationError('A valid discovery review actor is required.');
+    const reviewed = normalizeDataDiscoveryDecision(current, action, input);
+    const result = await client.query(
+      `UPDATE data_discovery_records SET status=$3,pii_locations=$4::jsonb,sensitive_data_locations=$5::jsonb,data_flow_mapping=$6::jsonb,updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, reviewed.status, JSON.stringify(reviewed.piiLocations), JSON.stringify(reviewed.sensitiveDataLocations), JSON.stringify(reviewed.dataFlowMapping)],
+    );
+    await client.query(
+      `INSERT INTO privacy_discovery_lifecycle_events
+       (id,workspace_id,discovery_id,action,from_status,to_status,pii_locations,sensitive_data_locations,data_flow_mapping,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12::jsonb)`,
+      [generateId('discovery_event'), workspaceId, id, action, current.status, reviewed.status, JSON.stringify(reviewed.piiLocations), JSON.stringify(reviewed.sensitiveDataLocations), JSON.stringify(reviewed.dataFlowMapping), reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapDiscovery(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function listDataDiscoveryLifecycleEvents(workspaceId: string, id: string): Promise<PrivacyDiscoveryLifecycleEvent[]> {
+  const exists = await query('SELECT 1 FROM data_discovery_records WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Discovery scope is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_discovery_lifecycle_events WHERE workspace_id=$1 AND discovery_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapDiscoveryLifecycleEvent(row as Row));
 }
 export async function upsertPrivacyComplianceProgram(workspaceId: string, input: Partial<PrivacyComplianceProgramRecord>) {
   const result = await query(

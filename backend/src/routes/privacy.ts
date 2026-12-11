@@ -3,6 +3,8 @@ import { requirePermission } from '../middleware/permissionMiddleware.js';
 import {
   createConsentRecord,
   createDataDiscoveryRecord,
+  transitionDataDiscoveryRecord,
+  listDataDiscoveryLifecycleEvents,
   createDataGovernanceRecord,
   createDataInventoryRecord,
   getDataInventoryRecord,
@@ -47,6 +49,7 @@ import { PrivacyBreachValidationError } from '../services/privacyBreachRules.js'
 import { PrivacyInventoryValidationError } from '../services/privacyClassificationRules.js';
 import { PrivacyConsentValidationError } from '../services/privacyConsentRules.js';
 import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
+import type { PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
@@ -724,6 +727,34 @@ router.post('/discovery', requirePermission('Reports', 'create'), async (req, re
   } catch (error) {
     const validation = error instanceof PrivacyDiscoveryValidationError;
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_DISCOVERY_CREATE_FAILED', message: validation ? error.message : 'Failed to create discovery record' } });
+  }
+});
+
+router.get('/discovery/:id/history', requirePermission('Reports', 'view'), async (req, res) => {
+  try { res.json({ data: await listDataDiscoveryLifecycleEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load discovery review history';
+    const unavailable = message === 'Discovery scope is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_DISCOVERY_NOT_FOUND' : 'PRIVACY_DISCOVERY_HISTORY_FAILED', message: unavailable ? message : 'Failed to load discovery review history' } });
+  }
+});
+
+router.post('/discovery/:id/transition', requirePermission('Reports', 'edit'), async (req, res) => {
+  try {
+    const allowed: PrivacyDiscoveryAction[] = ['start', 'complete'];
+    if (!allowed.includes(req.body?.action)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported discovery review transition.' } });
+    const record = await transitionDataDiscoveryRecord(getWorkspaceId(req), req.params.id, req.body.action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'Privacy discovery review updated', category: 'system', targetType: 'privacy_discovery', targetId: record.id, targetName: record.repositoryName,
+      newValue: record, outcome: 'success', severity: 'medium',
+      notes: 'Human-reviewed discovery scope updated. LAFLO did not perform or infer a repository scan.',
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update discovery review';
+    const unavailable = message === 'Discovery scope is unavailable in this workspace.';
+    const validation = error instanceof PrivacyDiscoveryValidationError;
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_DISCOVERY_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_DISCOVERY_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to update discovery review' } });
   }
 });
 

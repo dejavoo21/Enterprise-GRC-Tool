@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
+import { normalizeDataDiscoveryDecision, normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRules.js';
+import type { DataDiscoveryRecord } from '../types/privacy.js';
 
 const validInput = {
   repositoryName: '  Customer records platform  ',
@@ -40,8 +41,30 @@ test('discovery intake rejects unsupported and unbounded scope values', () => {
 test('discovery persistence revalidates intake before database work', () => {
   const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
   const routes = readFileSync('src/routes/privacy.ts', 'utf8');
-  const create = repository.slice(repository.indexOf('export async function createDataDiscoveryRecord'), repository.indexOf('export async function upsertPrivacyComplianceProgram'));
+  const create = repository.slice(repository.indexOf('export async function createDataDiscoveryRecord'), repository.indexOf('export async function transitionDataDiscoveryRecord'));
   assert.match(create, /normalizeDataDiscoveryIntake\(input\)/);
   assert.doesNotMatch(create, /input\.repositoryName|input\.piiLocations|input\.status/);
   assert.match(routes, /error instanceof PrivacyDiscoveryValidationError/);
+});
+
+const planned: DataDiscoveryRecord = { id: 'discover-1', workspaceId: 'workspace-a', ...validInput, repositoryName: 'Customer records platform', owner: 'Privacy Office', createdAt: '2026-12-11T00:00:00.000Z', updatedAt: '2026-12-11T00:00:00.000Z' };
+
+test('discovery review follows a manual evidence-backed lifecycle', () => {
+  const started = normalizeDataDiscoveryDecision(planned, 'start', { rationale: 'Manual review scope and owner confirmed.', evidence: [] });
+  assert.equal(started.status, 'in_progress');
+  const completed = normalizeDataDiscoveryDecision({ ...planned, status: 'in_progress' }, 'complete', { rationale: 'Manual repository review completed.', piiLocations: ['Customer table'], sensitiveDataLocations: ['Restricted archive'], dataFlowMapping: ['CRM to warehouse'], evidence: ['EVD-1'] });
+  assert.equal(completed.status, 'complete'); assert.deepEqual(completed.piiLocations, ['Customer table']);
+});
+
+test('discovery review rejects skips, unbounded findings, and unsupported completion', () => {
+  assert.throws(() => normalizeDataDiscoveryDecision(planned, 'complete', { rationale: 'Manual repository review completed.', evidence: ['EVD-1'] }), /Unsupported discovery review transition/);
+  assert.throws(() => normalizeDataDiscoveryDecision({ ...planned, status: 'in_progress' }, 'complete', { rationale: 'Manual repository review completed.', piiLocations: [], sensitiveDataLocations: [], dataFlowMapping: [], evidence: [] }), /requires at least one evidence/);
+  assert.throws(() => normalizeDataDiscoveryDecision({ ...planned, status: 'in_progress' }, 'complete', { rationale: 'Manual repository review completed.', piiLocations: ['x'], sensitiveDataLocations: [], dataFlowMapping: [], evidence: ['EVD-1'] }), /bounded reviewed entries/);
+  assert.throws(() => normalizeDataDiscoveryDecision({ ...planned, status: 'in_progress' }, 'complete', { rationale: 'Manual repository review completed.', piiLocations: [], sensitiveDataLocations: [], dataFlowMapping: [], evidence: Array.from({ length: 21 }, (_, index) => `EVD-${index}`) }), /no more than 20/);
+});
+
+test('discovery transitions are permission protected, workspace locked, and auditable', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8'); const routes = readFileSync('src/routes/privacy.ts', 'utf8');
+  assert.match(routes, /discovery\/:id\/transition', requirePermission\('Reports', 'edit'\)/); assert.match(routes, /discovery\/:id\/history', requirePermission\('Reports', 'view'\)/);
+  assert.match(repository, /data_discovery_records WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/); assert.match(repository, /INSERT INTO privacy_discovery_lifecycle_events/);
 });

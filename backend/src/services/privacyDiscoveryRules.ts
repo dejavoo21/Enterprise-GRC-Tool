@@ -1,6 +1,7 @@
 import type { DataDiscoveryRecord } from '../types/privacy.js';
 
 export class PrivacyDiscoveryValidationError extends Error {}
+export type PrivacyDiscoveryAction = 'start' | 'complete';
 
 type DiscoveryIntake = Pick<
   DataDiscoveryRecord,
@@ -46,5 +47,43 @@ export function normalizeDataDiscoveryIntake(input: Partial<DataDiscoveryRecord>
     dataFlowMapping: [],
     owner: boundedText(input.owner, 'Owner', 2, 200),
     status: 'planned',
+  };
+}
+
+function boundedList(value: unknown, label: string): string[] {
+  if (!Array.isArray(value)) throw new PrivacyDiscoveryValidationError(`${label} must be a list.`);
+  const values = [...new Set(value.map((item) => String(item).trim()).filter(Boolean))];
+  if (values.length > 100 || values.some((item) => item.length < 2 || item.length > 500)) {
+    throw new PrivacyDiscoveryValidationError(`${label} must contain no more than 100 bounded reviewed entries.`);
+  }
+  return values;
+}
+
+function evidenceReferences(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new PrivacyDiscoveryValidationError('Discovery review evidence must be a list.');
+  const evidence = [...new Set(value.map((item) => String(item).trim()).filter(Boolean))];
+  if (evidence.length > 20 || evidence.some((item) => item.length > 500)) {
+    throw new PrivacyDiscoveryValidationError('Discovery review evidence must contain no more than 20 bounded references.');
+  }
+  return evidence;
+}
+
+export function normalizeDataDiscoveryDecision(
+  current: DataDiscoveryRecord,
+  action: PrivacyDiscoveryAction,
+  input: { rationale?: unknown; piiLocations?: unknown; sensitiveDataLocations?: unknown; dataFlowMapping?: unknown; evidence?: unknown },
+) {
+  const expected = action === 'start' ? 'planned' : action === 'complete' ? 'in_progress' : '';
+  if (!expected || current.status !== expected) throw new PrivacyDiscoveryValidationError('Unsupported discovery review transition.');
+  const rationale = boundedText(input.rationale, 'Discovery review rationale', 10, 2000);
+  const evidence = evidenceReferences(input.evidence);
+  if (action === 'complete' && evidence.length < 1) throw new PrivacyDiscoveryValidationError('Completion requires at least one evidence reference.');
+  return {
+    status: action === 'start' ? 'in_progress' as const : 'complete' as const,
+    piiLocations: action === 'complete' ? boundedList(input.piiLocations, 'PII locations') : current.piiLocations,
+    sensitiveDataLocations: action === 'complete' ? boundedList(input.sensitiveDataLocations, 'Sensitive-data locations') : current.sensitiveDataLocations,
+    dataFlowMapping: action === 'complete' ? boundedList(input.dataFlowMapping, 'Data-flow mapping') : current.dataFlowMapping,
+    rationale,
+    evidence,
   };
 }

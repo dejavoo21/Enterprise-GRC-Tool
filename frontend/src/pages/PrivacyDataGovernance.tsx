@@ -48,6 +48,8 @@ import {
   transitionPrivacyRiskEntry,
   fetchPrivacyRiskHistory,
   createDataDiscoveryEntry,
+  transitionDataDiscoveryEntry,
+  fetchDataDiscoveryHistory,
   decideDpiaEntry,
   fetchDpiaHistory,
   fetchDataClassificationHistory,
@@ -80,6 +82,7 @@ import type {
   PrivacyRiskRecord,
   PrivacyRiskLifecycleEvent,
   DataDiscoveryRecord,
+  PrivacyDiscoveryLifecycleEvent,
   DataInventoryRecord,
   DataClassificationEvent,
   PrivacyClassification,
@@ -178,6 +181,7 @@ export function PrivacyDataGovernance() {
   const auditHistoryRequestSequence = useRef(0);
   const privacyRiskHistoryRequestSequence = useRef(0);
   const transferHistoryRequestSequence = useRef(0);
+  const discoveryHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -261,6 +265,17 @@ export function PrivacyDataGovernance() {
   const [transferHistory, setTransferHistory] = useState<PrivacyTransferDecisionEvent[]>([]);
   const [transferHistoryLoading, setTransferHistoryLoading] = useState(false);
   const [transferHistoryError, setTransferHistoryError] = useState<string | null>(null);
+  const [discoveryTransition, setDiscoveryTransition] = useState<{ record: DataDiscoveryRecord; action: 'start' | 'complete' } | null>(null);
+  const [discoveryRationale, setDiscoveryRationale] = useState('');
+  const [discoveryPiiLocations, setDiscoveryPiiLocations] = useState('');
+  const [discoverySensitiveLocations, setDiscoverySensitiveLocations] = useState('');
+  const [discoveryFlows, setDiscoveryFlows] = useState('');
+  const [discoveryEvidence, setDiscoveryEvidence] = useState('');
+  const [discoveryAcknowledged, setDiscoveryAcknowledged] = useState(false);
+  const [historyDiscovery, setHistoryDiscovery] = useState<DataDiscoveryRecord | null>(null);
+  const [discoveryHistory, setDiscoveryHistory] = useState<PrivacyDiscoveryLifecycleEvent[]>([]);
+  const [discoveryHistoryLoading, setDiscoveryHistoryLoading] = useState(false);
+  const [discoveryHistoryError, setDiscoveryHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -352,6 +367,7 @@ export function PrivacyDataGovernance() {
     setAuditTransition(null); setAuditRationale(''); setAuditEvidence(''); setAuditAcknowledged(false); setHistoryAudit(null); setAuditHistory([]); setAuditHistoryLoading(false); setAuditHistoryError(null);
     setPrivacyRiskTransition(null); setPrivacyRiskRationale(''); setPrivacyRiskEvidence(''); setPrivacyRiskAcknowledged(false); setHistoryPrivacyRisk(null); setPrivacyRiskHistory([]); setPrivacyRiskHistoryLoading(false); setPrivacyRiskHistoryError(null);
     setTransferDecision(null); setTransferRationale(''); setTransferEvidence(''); setTransferAcknowledged(false); setHistoryTransfer(null); setTransferHistory([]); setTransferHistoryLoading(false); setTransferHistoryError(null);
+    setDiscoveryTransition(null); setDiscoveryRationale(''); setDiscoveryPiiLocations(''); setDiscoverySensitiveLocations(''); setDiscoveryFlows(''); setDiscoveryEvidence(''); setDiscoveryAcknowledged(false); setHistoryDiscovery(null); setDiscoveryHistory([]); setDiscoveryHistoryLoading(false); setDiscoveryHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -839,6 +855,24 @@ export function PrivacyDataGovernance() {
     await createDataDiscoveryEntry(draft);
     await loadState();
   };
+  const openDiscoveryTransition = (record: DataDiscoveryRecord) => {
+    if (working || actionLock.current || record.status === 'complete') return;
+    setError(null); setDiscoveryTransition({ record, action: record.status === 'planned' ? 'start' : 'complete' }); setDiscoveryRationale(''); setDiscoveryPiiLocations(record.piiLocations.join(', ')); setDiscoverySensitiveLocations(record.sensitiveDataLocations.join(', ')); setDiscoveryFlows(record.dataFlowMapping.join(', ')); setDiscoveryEvidence(''); setDiscoveryAcknowledged(false);
+  };
+  const closeDiscoveryTransition = () => { if (!working && !actionLock.current) { setDiscoveryTransition(null); setDiscoveryRationale(''); setDiscoveryEvidence(''); setDiscoveryAcknowledged(false); } };
+  const confirmDiscoveryTransition = async () => {
+    if (!discoveryTransition) return;
+    const split = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean);
+    await handleAction(`discovery-${discoveryTransition.record.id}-${discoveryTransition.action}`, () => transitionDataDiscoveryEntry(discoveryTransition.record.id, discoveryTransition.action, { rationale: discoveryRationale.trim(), piiLocations: split(discoveryPiiLocations), sensitiveDataLocations: split(discoverySensitiveLocations), dataFlowMapping: split(discoveryFlows), evidence: split(discoveryEvidence) }), () => { setDiscoveryTransition(null); setDiscoveryRationale(''); setDiscoveryEvidence(''); setDiscoveryAcknowledged(false); });
+  };
+  const openDiscoveryHistory = async (record: DataDiscoveryRecord) => {
+    const sequence = ++discoveryHistoryRequestSequence.current; const workspaceId = currentWorkspace.id;
+    setHistoryDiscovery(record); setDiscoveryHistory([]); setDiscoveryHistoryError(null); setDiscoveryHistoryLoading(true);
+    try { const history = await fetchDataDiscoveryHistory(record.id); if (sequence === discoveryHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setDiscoveryHistory(history); }
+    catch (requestError) { if (sequence === discoveryHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setDiscoveryHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load discovery review history.'); }
+    finally { if (sequence === discoveryHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setDiscoveryHistoryLoading(false); }
+  };
+  const closeDiscoveryHistory = () => { discoveryHistoryRequestSequence.current++; setHistoryDiscovery(null); setDiscoveryHistory([]); setDiscoveryHistoryLoading(false); setDiscoveryHistoryError(null); };
 
   const transitionDpia = async (item: DpiaRecord, action: 'submit' | 'approved') => {
     await handleAction(`dpia-${item.id}-${action}`, async () => {
@@ -1335,11 +1369,11 @@ export function PrivacyDataGovernance() {
                   <div id={`privacy-activity-privacy_lineage-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], ...activityStyle('privacy_lineage', item.id) }}><strong>{item.lineageName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.source} → {item.processing} → {item.storage}</div></Card></div>
                 ))}
                 {displayedDiscovery.map((item) => (
-                  <div id={`privacy-activity-privacy_discovery-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_discovery', item.id) }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><div><strong>{item.repositoryName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.repositoryType.replace(/_/g, ' ')} · {item.owner}</div></div><Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge></div></Card></div>
+                  <div id={`privacy-activity-privacy_discovery-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_discovery', item.id) }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><div><strong>{item.repositoryName}</strong><div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.repositoryType.replace(/_/g, ' ')} · {item.owner}</div></div><Badge variant={statusVariant(item.status)} size="sm">{item.status.replace('_', ' ')}</Badge></div><div style={{ marginTop: theme.spacing[2], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{item.piiLocations.length} PII location{item.piiLocations.length === 1 ? '' : 's'} · {item.sensitiveDataLocations.length} sensitive location{item.sensitiveDataLocations.length === 1 ? '' : 's'} · {item.dataFlowMapping.length} reviewed flow{item.dataFlowMapping.length === 1 ? '' : 's'}. No automated scan is claimed.</div><div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openDiscoveryHistory(item)} disabled={Boolean(working)}>View History</Button>{item.status !== 'complete' ? <Button variant="outline" onClick={() => openDiscoveryTransition(item)} disabled={Boolean(working)}>{item.status === 'planned' ? 'Start Review' : 'Complete Review'}</Button> : null}</div></Card></div>
                 ))}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>
                   <div>Lineage maps: <strong style={{ color: theme.colors.text.main }}>{stateData.lineages.length}</strong></div>
-                  <div>Discovery scans: <strong style={{ color: theme.colors.text.main }}>{stateData.discoveryRecords.length}</strong></div>
+                  <div>Discovery scopes: <strong style={{ color: theme.colors.text.main }}>{stateData.discoveryRecords.length}</strong></div>
                 </div>
               </div>
             </PageSectionCard>
@@ -1525,6 +1559,10 @@ export function PrivacyDataGovernance() {
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record an authorised governance decision for <strong>{transferDecision?.record.transferName}</strong>. This decision does not itself establish legal adequacy or execute the transfer.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea rows={4} minLength={10} maxLength={2000} value={transferRationale} onChange={(event) => setTransferRationale(event.target.value)} required /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={transferEvidence} onChange={(event) => setTransferEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; no attachment or legal opinion is independently verified.</span></label><label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={transferAcknowledged} onChange={(event) => setTransferAcknowledged(event.target.checked)} /> <span>I confirm this review decision reflects the recorded transfer facts and referenced evidence.</span></label></fieldset>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(historyTransfer)} onClose={closeTransferHistory} title="Privacy transfer review history" width="720px" footer={<Button variant="secondary" onClick={closeTransferHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed decisions for <strong>{historyTransfer?.transferName}</strong>.</p>{transferHistoryLoading ? <div role="status">Loading transfer review history...</div> : null}{transferHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{transferHistoryError}</div> : null}{!transferHistoryLoading && !transferHistoryError && transferHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No review decisions are recorded. This may be a legacy transfer created before governed history was enabled.</div> : null}{transferHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus}</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div></Modal>
+      <Modal accessibleDialog isOpen={Boolean(discoveryTransition)} onClose={closeDiscoveryTransition} title={discoveryTransition?.action === 'complete' ? 'Complete discovery review' : 'Start discovery review'} width="720px" footer={<><Button variant="secondary" onClick={closeDiscoveryTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmDiscoveryTransition()} disabled={Boolean(working) || !discoveryAcknowledged || discoveryRationale.trim().length < 10 || (discoveryTransition?.action === 'complete' && !discoveryEvidence.trim())}>{working ? 'Saving...' : 'Confirm Review'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record a human-reviewed discovery step for <strong>{discoveryTransition?.record.repositoryName}</strong>. LAFLO does not scan this repository or infer locations and flows.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}{discoveryTransition?.action === 'complete' ? <><label style={{ display: 'grid', gap: theme.spacing[1] }}>PII locations<textarea rows={2} value={discoveryPiiLocations} onChange={(event) => setDiscoveryPiiLocations(event.target.value)} placeholder="Comma-separated reviewed locations" /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Sensitive-data locations<textarea rows={2} value={discoverySensitiveLocations} onChange={(event) => setDiscoverySensitiveLocations(event.target.value)} placeholder="Comma-separated reviewed locations" /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Data-flow mapping<textarea rows={2} value={discoveryFlows} onChange={(event) => setDiscoveryFlows(event.target.value)} placeholder="Comma-separated reviewed flow references" /></label></> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Review rationale<textarea rows={4} minLength={10} maxLength={2000} value={discoveryRationale} onChange={(event) => setDiscoveryRationale(event.target.value)} required /></label>{discoveryTransition?.action === 'complete' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={discoveryEvidence} onChange={(event) => setDiscoveryEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Evidence references are metadata only; no repository content is uploaded or scanned.</span></label> : null}<label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={discoveryAcknowledged} onChange={(event) => setDiscoveryAcknowledged(event.target.checked)} /> <span>I confirm this lifecycle step and any findings reflect a manual review.</span></label></fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyDiscovery)} onClose={closeDiscoveryHistory} title="Discovery review history" width="720px" footer={<Button variant="secondary" onClick={closeDiscoveryHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable human-reviewed events for <strong>{historyDiscovery?.repositoryName}</strong>.</p>{discoveryHistoryLoading ? <div role="status">Loading discovery history...</div> : null}{discoveryHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{discoveryHistoryError}</div> : null}{!discoveryHistoryLoading && !discoveryHistoryError && discoveryHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No review events are recorded. This may be a legacy scope created before governed history was enabled.</div> : null}{discoveryHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{event.piiLocations.length} PII · {event.sensitiveDataLocations.length} sensitive · {event.dataFlowMapping.length} flow references</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div></Modal>
       <PrivacyRegisterModal key={`${currentWorkspace.id}-${registerEntry || 'closed'}`} kind={registerEntry} onClose={() => setRegisterEntry(null)} onInventory={addInventory} onRopa={addRopa} onDsar={addDsar} onBreach={addBreach} onRetention={addRetention} onTransfer={addTransfer} onConsent={addConsent} onProcessor={addProcessor} onGovernance={addGovernance} onLineage={addLineage} onQuality={addQuality} onAudit={addAudit} onRisk={addRisk} onDiscovery={addDiscovery} />
     </div>
   );

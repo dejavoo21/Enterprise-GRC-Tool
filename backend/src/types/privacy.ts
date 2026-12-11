@@ -404,6 +404,22 @@ export interface DataDiscoveryRecord {
   updatedAt: string;
 }
 
+export interface PrivacyDiscoveryLifecycleEvent {
+  id: string;
+  workspaceId: string;
+  discoveryId: string;
+  action: 'start' | 'complete';
+  fromStatus: string;
+  toStatus: string;
+  piiLocations: string[];
+  sensitiveDataLocations: string[];
+  dataFlowMapping: string[];
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface PrivacyComplianceProgramRecord {
   id: string;
   workspaceId: string;

@@ -580,6 +580,7 @@ import type {
   ConsentRecord,
   DataClassificationEvent,
   DataDiscoveryRecord,
+  PrivacyDiscoveryLifecycleEvent,
   DataGovernanceRecord,
   DataInventoryRecord,
   DataLineageRecord,
@@ -1642,6 +1643,18 @@ export async function createDataDiscoveryEntry(payload: Partial<DataDiscoveryRec
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function transitionDataDiscoveryEntry(id: string, action: 'start' | 'complete', payload: { rationale: string; piiLocations: string[]; sensitiveDataLocations: string[]; dataFlowMapping: string[]; evidence: string[] }): Promise<DataDiscoveryRecord> {
+  const result = await apiCall<{ data: DataDiscoveryRecord; error: null }>(`${API_BASE}/privacy/discovery/${encodeURIComponent(id)}/transition`, {
+    method: 'POST', body: JSON.stringify({ action, ...payload }),
+  });
+  return result.data;
+}
+
+export async function fetchDataDiscoveryHistory(id: string): Promise<PrivacyDiscoveryLifecycleEvent[]> {
+  const result = await apiCall<{ data: PrivacyDiscoveryLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/discovery/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 
