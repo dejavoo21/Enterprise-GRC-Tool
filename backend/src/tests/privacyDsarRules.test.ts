@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
+import { assertDsarLifecycleTransition, isDsarOperationallyOpen, isDsarOperationallyOverdue, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
 
 const validIntake = {
   requestId: '  DSAR-2026-001  ',
@@ -49,6 +49,26 @@ test('open DSAR SLA uses an inclusive UTC due-date boundary', () => {
 test('completed DSAR SLA uses the completion timestamp', () => {
   assert.equal(isDsarWithinSla('2026-12-03', '2026-12-03T19:00:00.000Z', new Date('2027-01-01')), true);
   assert.equal(isDsarWithinSla('2026-12-03', '2026-12-04T00:00:00.000Z', new Date('2026-12-01')), false);
+});
+
+test('DSAR operational counts exclude terminal records and derive overdue state from the due date', () => {
+  const now = new Date('2026-12-04T00:00:00.000Z');
+  assert.equal(isDsarOperationallyOpen({ status: 'submitted' }), true);
+  assert.equal(isDsarOperationallyOpen({ status: 'completed' }), false);
+  assert.equal(isDsarOperationallyOverdue({ status: 'submitted', dueDate: '2026-12-03' }, now), true);
+  assert.equal(isDsarOperationallyOverdue({ status: 'in_progress', dueDate: '2026-12-04' }, now), false);
+  assert.equal(isDsarOperationallyOverdue({ status: 'overdue', dueDate: '2026-12-10' }, now), true);
+  assert.equal(isDsarOperationallyOverdue({ status: 'rejected', dueDate: '2026-12-01' }, now), false);
+});
+
+test('Privacy summaries expose DSAR operations without substituting DPIA counts', () => {
+  const repository = readFileSync('src/repositories/privacyRepo.ts', 'utf8');
+  const page = readFileSync('../frontend/src/pages/PrivacyDataGovernance.tsx', 'utf8');
+  assert.match(repository, /openDsars: dsars\.filter\(isDsarOperationallyOpen\)\.length/);
+  assert.match(repository, /overdueDsars: dsars\.filter\(\(item\) => isDsarOperationallyOverdue\(item\)\)\.length/);
+  assert.match(repository, /dsarPerformance: `\$\{summary\.openDsars\} open, \$\{summary\.overdueDsars\} overdue`/);
+  assert.match(page, /state\.summary\.openDsars.*state\.summary\.overdueDsars/);
+  assert.doesNotMatch(page, /label: 'DSAR Queue'.*openDpias/);
 });
 
 test('DSAR intake owns lifecycle, completion and SLA outcomes', () => {

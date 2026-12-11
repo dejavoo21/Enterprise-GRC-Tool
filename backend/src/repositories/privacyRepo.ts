@@ -4,7 +4,7 @@ import { normalizePrivacyAuditDecision, normalizePrivacyAuditIntake, PrivacyAudi
 import { normalizePrivacyBreachIntake, normalizePrivacyBreachTransition, PrivacyBreachValidationError, type PrivacyBreachLifecycleAction } from '../services/privacyBreachRules.js';
 import { deriveEffectiveConsentStatus, normalizeConsentDecision, normalizeConsentIntake, type PrivacyConsentDecisionAction } from '../services/privacyConsentRules.js';
 import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '../services/privacyDpiaRules.js';
-import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
+import { assertDsarLifecycleTransition, isDsarOperationallyOpen, isDsarOperationallyOverdue, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryDecision, normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError, type PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceDecision, normalizeDataGovernanceIntake, PrivacyGovernanceValidationError, type PrivacyGovernanceAction } from '../services/privacyGovernanceRules.js';
 import { normalizeDataLineageIntake, normalizeDataLineageReview, PrivacyLineageValidationError } from '../services/privacyLineageRules.js';
@@ -1510,6 +1510,8 @@ function buildSummary(
     piiAssets: inventory.filter((item) => ['Personal Data', 'Sensitive Personal Data', 'Protected Health Information'].includes(item.classification)).length,
     sensitiveDataAssets: inventory.filter((item) => ['Highly Restricted', 'Sensitive Personal Data', 'Special Category Data', 'Protected Health Information', 'Payment Card Data'].includes(item.classification)).length,
     dsarRequests: dsars.length,
+    openDsars: dsars.filter(isDsarOperationallyOpen).length,
+    overdueDsars: dsars.filter((item) => isDsarOperationallyOverdue(item)).length,
     openDpias: dpias.filter((item) => item.approvalStatus !== 'approved').length,
     dataBreaches: breaches.filter((item) => item.status !== 'closed').length,
     thirdPartyProcessors: thirdParties.length,
@@ -1524,7 +1526,7 @@ function buildExecutiveView(summary: PrivacySummary, transfers: DataTransferReco
     privacyScore: summary.complianceScore,
     openPrivacyRisks: summary.openPrivacyRisks,
     privacyIncidents: summary.dataBreaches,
-    dsarPerformance: `${summary.dsarRequests} requests, ${summary.openDpias} open DPIAs`,
+    dsarPerformance: `${summary.openDsars} open, ${summary.overdueDsars} overdue`,
     thirdPartyExposure: `${thirdParties.filter((item) => item.dataTransferRisk === 'high' || item.dataTransferRisk === 'critical').length} high-risk processors`,
     complianceStatus: `${summary.complianceScore}% privacy compliance`,
     dataTransferRisk: `${transfers.filter((item) => item.transferRiskRating === 'high' || item.transferRiskRating === 'critical').length} elevated transfers`,

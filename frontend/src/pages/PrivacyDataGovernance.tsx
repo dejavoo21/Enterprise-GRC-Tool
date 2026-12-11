@@ -508,7 +508,7 @@ export function PrivacyDataGovernance() {
       { label: 'Privacy Score', value: `${state.summary.complianceScore}%`, detail: state.executiveView.complianceStatus, tone: state.summary.complianceScore >= 80 ? 'success' as const : 'warning' as const },
       { label: 'PII Assets', value: state.summary.piiAssets, detail: `${state.summary.sensitiveDataAssets} sensitive assets`, tone: 'primary' as const },
       { label: 'Open Risks', value: state.summary.openPrivacyRisks, detail: `${state.summary.dataBreaches} open breaches`, tone: state.summary.openPrivacyRisks > 3 ? 'danger' as const : 'warning' as const },
-      { label: 'DSAR Queue', value: state.summary.dsarRequests, detail: `${state.summary.openDpias} open DPIAs`, tone: 'warning' as const },
+      { label: 'DSAR Queue', value: state.summary.dsarRequests, detail: `${state.summary.openDsars} open · ${state.summary.overdueDsars} overdue`, tone: state.summary.overdueDsars > 0 ? 'warning' as const : 'default' as const },
       { label: 'Retention', value: `${state.summary.retentionCompliance}%`, detail: `${state.summary.thirdPartyProcessors} processors in scope`, tone: state.summary.retentionCompliance >= 80 ? 'success' as const : 'warning' as const },
     ];
   }, [state]);

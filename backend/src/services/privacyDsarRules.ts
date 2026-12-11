@@ -38,6 +38,18 @@ export function isDsarWithinSla(dueDate: string, completionDate?: string | null,
   return assessedAt.getTime() <= due.getTime();
 }
 
+export function isDsarOperationallyOpen(record: Pick<DsarRecord, 'status'>): boolean {
+  return record.status === 'submitted' || record.status === 'in_progress' || record.status === 'overdue';
+}
+
+export function isDsarOperationallyOverdue(
+  record: Pick<DsarRecord, 'status' | 'dueDate'>,
+  now = new Date(),
+): boolean {
+  if (!isDsarOperationallyOpen(record)) return false;
+  return record.status === 'overdue' || !isDsarWithinSla(record.dueDate, null, now);
+}
+
 export function normalizeDsarIntake(input: Partial<DsarRecord>, now = new Date()): DsarIntake {
   if (!REQUEST_TYPES.includes(input.requestType as DsarRequestType)) {
     throw new PrivacyDsarValidationError('Unsupported DSAR request type.');

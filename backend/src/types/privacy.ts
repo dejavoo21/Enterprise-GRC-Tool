@@ -566,6 +566,8 @@ export interface PrivacySummary {
   piiAssets: number;
   sensitiveDataAssets: number;
   dsarRequests: number;
+  openDsars: number;
+  overdueDsars: number;
   openDpias: number;
   dataBreaches: number;
   thirdPartyProcessors: number;
