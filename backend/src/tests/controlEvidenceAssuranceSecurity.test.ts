@@ -107,8 +107,11 @@ test('control effectiveness mutations serialize captured reviewed values', () =>
 
 test('evidence review decisions serialize the selected record and payload', () => {
   const page = read('../frontend/src/pages/Evidence.tsx');
+  assert.match(page, /hasPermission\('Evidence', 'create'\)/);
+  assert.match(page, /hasPermission\('Evidence', 'edit'\)/);
+  assert.match(page, /hasPermission\('Evidence', 'approve'\)/);
   assert.match(page, /const transitionLock = useRef\(false\)/);
-  assert.match(page, /if \(!selectedEvidence \|\| transitionLock\.current\) return/);
+  assert.match(page, /if \(!selectedEvidence \|\| transitionLock\.current \|\| \(path === 'decision' \? !canApprove : !canEdit\)\) return/);
   assert.match(page, /const evidenceId = selectedEvidence\.id/);
   assert.match(page, /const payload = JSON\.stringify\(body \|\| \{\}\)/);
   assert.match(page, /evidence\/\$\{evidenceId\}\/\$\{path\}/);
@@ -116,4 +119,7 @@ test('evidence review decisions serialize the selected record and payload', () =
   assert.match(page, /const selectEvidence = \(item: EvidenceItem\)/);
   assert.match(page, /const closeSelectedEvidence = \(\)/);
   assert.match(page, /onClose=\{closeSelectedEvidence\}/);
+  assert.match(page, /primaryAction=\{canCreate \?/);
+  assert.match(page, /disabled=\{transitionBusy \|\| !canEdit\}/);
+  assert.equal((page.match(/disabled=\{transitionBusy \|\| !canApprove\}/g) || []).length, 2);
 });

@@ -7,6 +7,7 @@ import { DataTable } from '../components/DataTable';
 import type { EvidenceItem, CreateEvidenceInput, ApiResponse, EvidenceType, EvidenceLifecycleEvent, EvidenceUsageLink } from '../types/evidence';
 import { EVIDENCE_TYPE_LABELS, EVIDENCE_TYPE_COLORS } from '../types/evidence';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { readAllowedFilter, updateQueryFilters } from '../lib/queryFilters';
 import { isEvidenceOutsideReviewTolerance } from '../lib/evidenceReview';
 import { safeExternalReference } from '../lib/externalReference';
@@ -37,6 +38,10 @@ function TypeBadge({ type }: { type: EvidenceType }) {
 export function Evidence() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { workspaceId } = useWorkspace();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('Evidence', 'create');
+  const canEdit = hasPermission('Evidence', 'edit');
+  const canApprove = hasPermission('Evidence', 'approve');
   const [evidence, setEvidence] = useState<EvidenceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +111,7 @@ export function Evidence() {
     if (requested) setSelectedEvidence(requested);
   }, [evidence, loading, requestedEvidenceId, selectedEvidence?.id]);
   const handleCreateEvidence = async (input: CreateEvidenceInput) => {
+    if (!canCreate) throw new Error('Evidence.create permission is required.');
     const result = await apiCall<ApiResponse<EvidenceItem>>(`${API_BASE}/evidence`, {
       method: 'POST',
       headers: {
@@ -122,7 +128,7 @@ export function Evidence() {
   };
 
   const transitionEvidence = async (path: 'submit' | 'decision', body?: object) => {
-    if (!selectedEvidence || transitionLock.current) return;
+    if (!selectedEvidence || transitionLock.current || (path === 'decision' ? !canApprove : !canEdit)) return;
     transitionLock.current = true;
     const evidenceId = selectedEvidence.id;
     const payload = JSON.stringify(body || {});
@@ -549,10 +555,10 @@ export function Evidence() {
         columns={columns}
         searchPlaceholder="Search evidence..."
         initialSearch={linkedSearch}
-        primaryAction={{
+        primaryAction={canCreate ? {
           label: 'Add Evidence Reference',
-          onClick: () => setIsModalOpen(true),
-        }}
+          onClick: () => { if (canCreate) setIsModalOpen(true); },
+        } : undefined}
       />
 
       <EvidenceModal
@@ -668,9 +674,9 @@ export function Evidence() {
                   <Card style={{padding:theme.spacing[4]}}><div style={{fontSize:theme.typography.sizes.base,fontWeight:theme.typography.weights.semibold}}>Evidence Reuse</div><div style={{marginTop:theme.spacing[3],display:'grid',gap:theme.spacing[2],fontSize:theme.typography.sizes.sm,color:theme.colors.text.secondary}}>{usageLinks.filter(link=>link.status==='active').length?usageLinks.filter(link=>link.status==='active').map(link=><div key={link.id}>{link.entityType}: {link.entityId}{link.purpose?` · ${link.purpose}`:''}</div>):<div>No additional reuse relationships recorded.</div>}</div></Card>
 
                   <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                    {(reviewStatus === 'draft' || reviewStatus === 'rejected') && <Button variant="primary" disabled={transitionBusy} onClick={() => void transitionEvidence('submit')}>{transitionBusy ? 'Submitting...' : 'Submit for review'}</Button>}
-                    {reviewStatus === 'pending_review' && <Button variant="primary" disabled={transitionBusy} onClick={() => void transitionEvidence('decision', { decision: 'approved' })}>{transitionBusy ? 'Updating...' : 'Approve'}</Button>}
-                    {reviewStatus === 'pending_review' && <Button variant="secondary" disabled={transitionBusy} onClick={() => void transitionEvidence('decision', { decision: 'rejected' })}>Reject</Button>}
+                    {(reviewStatus === 'draft' || reviewStatus === 'rejected') && <Button variant="primary" disabled={transitionBusy || !canEdit} title={!canEdit ? 'Requires Evidence.edit permission.' : undefined} onClick={() => void transitionEvidence('submit')}>{transitionBusy ? 'Submitting...' : 'Submit for review'}</Button>}
+                    {reviewStatus === 'pending_review' && <Button variant="primary" disabled={transitionBusy || !canApprove} title={!canApprove ? 'Requires Evidence.approve permission.' : undefined} onClick={() => void transitionEvidence('decision', { decision: 'approved' })}>{transitionBusy ? 'Updating...' : 'Approve'}</Button>}
+                    {reviewStatus === 'pending_review' && <Button variant="secondary" disabled={transitionBusy || !canApprove} title={!canApprove ? 'Requires Evidence.approve permission.' : undefined} onClick={() => void transitionEvidence('decision', { decision: 'rejected' })}>Reject</Button>}
                     {safeExternalReference(selectedEvidence.locationUrl) ? <Button variant="secondary" onClick={() => window.open(safeExternalReference(selectedEvidence.locationUrl)!, '_blank', 'noopener,noreferrer')}>View source</Button> : null}
                   </div>
                   {transitionError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{transitionError}</div> : null}
