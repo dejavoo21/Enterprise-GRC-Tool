@@ -27,8 +27,10 @@ const emptyAudit = { auditName: '', auditType: 'privacy' as PrivacyAuditRecord['
 const emptyRisk = { title: '', category: 'unauthorized_access' as PrivacyRiskRecord['category'], severity: 'medium' as PrivacySeverity, owner: '', mitigation: '' };
 const emptyDiscovery = { repositoryName: '', repositoryType: 'application' as DataDiscoveryRecord['repositoryType'], owner: '' };
 
-export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsar, onBreach, onRetention, onTransfer, onConsent, onProcessor, onGovernance, onLineage, onQuality, onAudit, onRisk, onDiscovery }: {
+export function PrivacyRegisterModal({ kind, canSubmit = true, permissionMessage, onClose, onInventory, onRopa, onDsar, onBreach, onRetention, onTransfer, onConsent, onProcessor, onGovernance, onLineage, onQuality, onAudit, onRisk, onDiscovery }: {
   kind: PrivacyRegisterKind | null;
+  canSubmit?: boolean;
+  permissionMessage?: string;
   onClose: () => void;
   onInventory: (draft: Partial<DataInventoryRecord>) => Promise<void>;
   onRopa: (draft: Partial<RopaRecord>) => Promise<void>;
@@ -68,6 +70,10 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
   const submit = async () => {
     if (submitLock.current) return;
     setError('');
+    if (!canSubmit) {
+      setError(permissionMessage || 'Your effective workspace permissions do not allow this action.');
+      return;
+    }
     if (kind === 'inventory') {
       if (![inventory.dataAssetId, inventory.dataAssetName, inventory.businessOwner, inventory.systemName, inventory.dataCategory, inventory.classification, inventory.retentionRequirement, inventory.legalBasis, inventory.classificationScope, inventory.classificationRationale].every((value) => value.trim())) {
         setError('Asset ID, name, owner, system, data category, classification, retention requirement, legal basis, scope, and rationale are required.');
@@ -185,8 +191,9 @@ export function PrivacyRegisterModal({ kind, onClose, onInventory, onRopa, onDsa
     } finally { submitLock.current = false; setSaving(false); }
   };
 
-  return <Modal accessibleDialog isOpen={kind !== null} onClose={requestClose} title={kind === 'ropa' ? 'Add processing activity' : kind === 'dsar' ? 'Open data subject request' : kind === 'breach' ? 'Log privacy breach' : kind === 'retention' ? 'Add retention schedule' : kind === 'transfer' ? 'Register data transfer' : kind === 'consent' ? 'Register consent record' : kind === 'processor' ? 'Register privacy processor' : kind === 'governance' ? 'Register data governance ownership' : kind === 'lineage' ? 'Record data lineage' : kind === 'quality' ? 'Record data quality assessment' : kind === 'audit' ? 'Plan privacy audit' : kind === 'risk' ? 'Identify privacy risk' : kind === 'discovery' ? 'Register discovery scope' : 'Add data inventory record'} width="780px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? 'Saving...' : 'Save record'}</Button></>}>
-    <fieldset disabled={saving} aria-busy={saving} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+  return <Modal accessibleDialog isOpen={kind !== null} onClose={requestClose} title={kind === 'ropa' ? 'Add processing activity' : kind === 'dsar' ? 'Open data subject request' : kind === 'breach' ? 'Log privacy breach' : kind === 'retention' ? 'Add retention schedule' : kind === 'transfer' ? 'Register data transfer' : kind === 'consent' ? 'Register consent record' : kind === 'processor' ? 'Register privacy processor' : kind === 'governance' ? 'Register data governance ownership' : kind === 'lineage' ? 'Record data lineage' : kind === 'quality' ? 'Record data quality assessment' : kind === 'audit' ? 'Plan privacy audit' : kind === 'risk' ? 'Identify privacy risk' : kind === 'discovery' ? 'Register discovery scope' : 'Add data inventory record'} width="780px" footer={<><Button variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={() => void submit()} disabled={saving || !canSubmit} title={!canSubmit ? permissionMessage : undefined}>{saving ? 'Saving...' : 'Save record'}</Button></>}>
+    <fieldset disabled={saving || !canSubmit} aria-busy={saving} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
+      {!canSubmit ? <div role="status" style={{ color: theme.colors.text.secondary }}>{permissionMessage || 'Your effective workspace permissions do not allow this action.'}</div> : null}
       {error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}
       {kind === 'inventory' ? <>
         <div style={gridStyle}>

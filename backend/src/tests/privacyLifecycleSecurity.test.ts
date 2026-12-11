@@ -428,6 +428,8 @@ test('privacy mutation dialogs lock captured values during persistence', async (
     assert.match(modal, /if \(submitLock\.current\) return;/);
     assert.match(modal, /submitLock\.current = false/);
     assert.match(modal, /onClose=\{requestClose\}/);
-    assert.match(modal, /<fieldset disabled=\{saving\} aria-busy=\{saving\}/);
   }
+  assert.match(registerModal, /<fieldset disabled=\{saving \|\| !canSubmit\} aria-busy=\{saving\}/);
+  assert.match(dpiaModal, /<fieldset disabled=\{saving\} aria-busy=\{saving\}/);
+  assert.match(classificationModal, /<fieldset disabled=\{saving\} aria-busy=\{saving\}/);
 });

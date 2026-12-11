@@ -75,11 +75,22 @@ test('auth refresh exposes server-derived permissions and starts fail closed', (
 
 test('Privacy decisions and mutation entry points use effective permissions', () => {
   const page = readFileSync('../frontend/src/pages/PrivacyDataGovernance.tsx', 'utf8');
+  const registerModal = readFileSync('../frontend/src/components/PrivacyRegisterModal.tsx', 'utf8');
 
   assert.match(page, /const \{ user, hasPermission \} = useAuth\(\)/);
+  assert.match(page, /!can\('Users', 'edit'\)/);
+  assert.match(page, /!can\('Audits', 'create'\)/);
+  assert.match(page, /!can\('Audits', 'edit'\)/);
+  assert.match(page, /!can\('Policies', 'edit'\)/);
+  assert.match(page, /!can\('Vendors', 'assign'\)/);
+  assert.match(page, /!can\('Vendors', 'approve'\)/);
+  assert.match(page, /!can\('Reports', 'edit'\)/);
   assert.match(page, /!can\('Risks', 'approve'\)/);
   assert.match(page, /!can\('Policies', 'approve'\)/);
   assert.match(page, /!can\('Reports', 'export'\)/);
   assert.match(page, /!can\('Reports', 'create'\)/);
   assert.match(page, /!can\('Evidence', 'view'\)/);
+  assert.match(page, /canSubmit=\{canSubmitRegister\}/);
+  assert.match(registerModal, /if \(!canSubmit\)/);
+  assert.match(registerModal, /disabled=\{saving \|\| !canSubmit\}/);
 });
