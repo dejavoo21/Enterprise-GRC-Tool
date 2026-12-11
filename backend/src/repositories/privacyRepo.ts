@@ -7,7 +7,7 @@ import { assertDpiaDecision, assertDpiaSubmission, normalizeDpiaDraft } from '..
 import { assertDsarLifecycleTransition, isDsarWithinSla, normalizeDsarIntake, normalizeDsarRejection, type DsarLifecycleAction } from '../services/privacyDsarRules.js';
 import { normalizeDataDiscoveryDecision, normalizeDataDiscoveryIntake, PrivacyDiscoveryValidationError, type PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { normalizeDataGovernanceIntake } from '../services/privacyGovernanceRules.js';
-import { calculateDataQualityScore } from '../services/privacyQualityRules.js';
+import { calculateDataQualityScore, normalizeDataQualityDecision, PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { normalizePrivacyReportSnapshot } from '../services/privacyReportRules.js';
 import { normalizePrivacyRiskDecision, normalizePrivacyRiskIntake, PrivacyRiskValidationError, type PrivacyRiskAction } from '../services/privacyRiskRules.js';
 import { normalizeRopaIntake } from '../services/privacyRopaRules.js';
@@ -36,6 +36,7 @@ import type {
   PrivacyControlRecord,
   PrivacyExecutiveView,
   PrivacyDiscoveryLifecycleEvent,
+  PrivacyQualityLifecycleEvent,
   PrivacyFrameworkRecord,
   PrivacyReportRecord,
   PrivacyReportType,
@@ -401,6 +402,14 @@ function mapQuality(row: Row): DataQualityRecord {
     status: row.status as PrivacyStatus,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+  };
+}
+function mapQualityLifecycleEvent(row: Row): PrivacyQualityLifecycleEvent {
+  return {
+    id: String(row.id), workspaceId: String(row.workspace_id), qualityId: String(row.quality_id), action: row.action as PrivacyQualityLifecycleEvent['action'],
+    fromStatus: String(row.from_status), toStatus: String(row.to_status), priorQualityScore: num(row.prior_quality_score), qualityScore: num(row.quality_score),
+    completeness: num(row.completeness), accuracy: num(row.accuracy), consistency: num(row.consistency), timeliness: num(row.timeliness), validity: num(row.validity), uniqueness: num(row.uniqueness),
+    remediationAction: String(row.remediation_action), actorId: String(row.actor_id), rationale: String(row.rationale), evidence: asArray(row.evidence), createdAt: toIso(row.created_at),
   };
 }
 function mapDiscovery(row: Row): DataDiscoveryRecord {
@@ -1102,6 +1111,47 @@ export async function createDataQualityRecord(workspaceId: string, input: Partia
     [generateId('quality'), workspaceId, input.datasetName, input.completeness, input.accuracy, input.consistency, input.timeliness, input.validity, input.uniqueness, qualityScore, input.remediationAction || '', 'planned'],
   );
   return mapQuality(result.rows[0] as Row);
+}
+export async function transitionDataQualityRecord(
+  workspaceId: string,
+  id: string,
+  action: PrivacyQualityAction,
+  actorId: string,
+  input: Partial<DataQualityRecord> & { rationale?: unknown; evidence?: unknown },
+) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentResult = await client.query('SELECT * FROM data_quality_records WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
+    if (!currentResult.rowCount) throw new Error('Data quality assessment is unavailable in this workspace.');
+    const current = mapQuality(currentResult.rows[0] as Row);
+    const reviewedActor = String(actorId || '').trim();
+    if (!reviewedActor || reviewedActor.length > 200) throw new PrivacyQualityValidationError('A valid quality review actor is required.');
+    const reviewed = normalizeDataQualityDecision(current, action, input);
+    const result = await client.query(
+      `UPDATE data_quality_records SET completeness=$3,accuracy=$4,consistency=$5,timeliness=$6,validity=$7,uniqueness=$8,quality_score=$9,remediation_action=$10,status=$11,updated_at=NOW()
+       WHERE workspace_id=$1 AND id=$2 RETURNING *`,
+      [workspaceId, id, reviewed.completeness, reviewed.accuracy, reviewed.consistency, reviewed.timeliness, reviewed.validity, reviewed.uniqueness, reviewed.qualityScore, reviewed.remediationAction, reviewed.status],
+    );
+    await client.query(
+      `INSERT INTO privacy_quality_lifecycle_events
+       (id,workspace_id,quality_id,action,from_status,to_status,prior_quality_score,quality_score,completeness,accuracy,consistency,timeliness,validity,uniqueness,remediation_action,actor_id,rationale,evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb)`,
+      [generateId('quality_event'), workspaceId, id, action, current.status, reviewed.status, current.qualityScore, reviewed.qualityScore, reviewed.completeness, reviewed.accuracy, reviewed.consistency, reviewed.timeliness, reviewed.validity, reviewed.uniqueness, reviewed.remediationAction, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+    );
+    await client.query('COMMIT');
+    return mapQuality(result.rows[0] as Row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function listDataQualityLifecycleEvents(workspaceId: string, id: string): Promise<PrivacyQualityLifecycleEvent[]> {
+  const exists = await query('SELECT 1 FROM data_quality_records WHERE workspace_id=$1 AND id=$2', [workspaceId, id]);
+  if (!exists.rowCount) throw new Error('Data quality assessment is unavailable in this workspace.');
+  const result = await query('SELECT * FROM privacy_quality_lifecycle_events WHERE workspace_id=$1 AND quality_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100', [workspaceId, id]);
+  return result.rows.map((row) => mapQualityLifecycleEvent(row as Row));
 }
 export async function createDataDiscoveryRecord(workspaceId: string, input: Partial<DataDiscoveryRecord>) {
   const reviewed = normalizeDataDiscoveryIntake(input);

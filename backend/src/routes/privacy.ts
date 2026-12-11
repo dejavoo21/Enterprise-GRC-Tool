@@ -12,6 +12,8 @@ import {
   reviseDataClassification,
   createDataLineageRecord,
   createDataQualityRecord,
+  transitionDataQualityRecord,
+  listDataQualityLifecycleEvents,
   createDpiaRecord,
   createDsarRecord,
   createPrivacyAuditRecord,
@@ -52,6 +54,7 @@ import { PrivacyDiscoveryValidationError } from '../services/privacyDiscoveryRul
 import type { PrivacyDiscoveryAction } from '../services/privacyDiscoveryRules.js';
 import { PrivacyDsarValidationError } from '../services/privacyDsarRules.js';
 import { PrivacyGovernanceValidationError } from '../services/privacyGovernanceRules.js';
+import { PrivacyQualityValidationError, type PrivacyQualityAction } from '../services/privacyQualityRules.js';
 import { PrivacyReportValidationError } from '../services/privacyReportRules.js';
 import { PrivacyRiskValidationError } from '../services/privacyRiskRules.js';
 import { PrivacyRopaValidationError } from '../services/privacyRopaRules.js';
@@ -703,6 +706,34 @@ router.post('/quality', requirePermission('Reports', 'edit'), async (req, res) =
   } catch (error) {
     const validation = error instanceof Error && error.message.includes('data quality dimension');
     res.status(validation ? 400 : 500).json({ data: null, error: { code: validation ? 'VALIDATION_ERROR' : 'PRIVACY_QUALITY_CREATE_FAILED', message: error instanceof Error ? error.message : 'Failed to create data quality record' } });
+  }
+});
+
+router.get('/quality/:id/history', requirePermission('Reports', 'view'), async (req, res) => {
+  try { res.json({ data: await listDataQualityLifecycleEvents(getWorkspaceId(req), req.params.id), error: null }); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load data quality review history';
+    const unavailable = message === 'Data quality assessment is unavailable in this workspace.';
+    res.status(unavailable ? 404 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_QUALITY_NOT_FOUND' : 'PRIVACY_QUALITY_HISTORY_FAILED', message: unavailable ? message : 'Failed to load data quality review history' } });
+  }
+});
+
+router.post('/quality/:id/transition', requirePermission('Reports', 'edit'), async (req, res) => {
+  try {
+    const allowed: PrivacyQualityAction[] = ['start', 'complete'];
+    if (!allowed.includes(req.body?.action)) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Unsupported data quality review transition.' } });
+    const record = await transitionDataQualityRecord(getWorkspaceId(req), req.params.id, req.body.action, req.authUser!.userId, req.body || {});
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'Privacy data quality review updated', category: 'system', targetType: 'privacy_quality', targetId: record.id, targetName: record.datasetName,
+      newValue: record, outcome: 'success', severity: record.qualityScore < 60 ? 'high' : 'medium',
+      notes: 'Human-reviewed quality assessment recorded. LAFLO did not perform automated measurement or remediation.',
+    }));
+    res.json({ data: record, error: null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update data quality review';
+    const unavailable = message === 'Data quality assessment is unavailable in this workspace.';
+    const validation = error instanceof PrivacyQualityValidationError || message.includes('data quality dimension');
+    res.status(unavailable ? 404 : validation ? 400 : 500).json({ data: null, error: { code: unavailable ? 'PRIVACY_QUALITY_NOT_FOUND' : validation ? 'VALIDATION_ERROR' : 'PRIVACY_QUALITY_TRANSITION_FAILED', message: unavailable || validation ? message : 'Failed to update data quality review' } });
   }
 });
 

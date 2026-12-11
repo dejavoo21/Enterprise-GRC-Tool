@@ -390,6 +390,28 @@ export interface DataQualityRecord {
   updatedAt: string;
 }
 
+export interface PrivacyQualityLifecycleEvent {
+  id: string;
+  workspaceId: string;
+  qualityId: string;
+  action: 'start' | 'complete';
+  fromStatus: string;
+  toStatus: string;
+  priorQualityScore: number;
+  qualityScore: number;
+  completeness: number;
+  accuracy: number;
+  consistency: number;
+  timeliness: number;
+  validity: number;
+  uniqueness: number;
+  remediationAction: string;
+  actorId: string;
+  rationale: string;
+  evidence: string[];
+  createdAt: string;
+}
+
 export interface DataDiscoveryRecord {
   id: string;
   workspaceId: string;

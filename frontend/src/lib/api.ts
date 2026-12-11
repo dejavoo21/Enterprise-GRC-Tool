@@ -585,6 +585,7 @@ import type {
   DataInventoryRecord,
   DataLineageRecord,
   DataQualityRecord,
+  PrivacyQualityLifecycleEvent,
   DataTransferRecord,
   DpiaRecord,
   DsarLifecycleEvent,
@@ -1631,6 +1632,18 @@ export async function createDataQualityEntry(payload: Partial<DataQualityRecord>
       body: JSON.stringify(payload),
     }
   );
+  return result.data;
+}
+
+export async function transitionDataQualityEntry(id: string, action: 'start' | 'complete', payload: Partial<DataQualityRecord> & { rationale: string; evidence: string[] }): Promise<DataQualityRecord> {
+  const result = await apiCall<{ data: DataQualityRecord; error: null }>(`${API_BASE}/privacy/quality/${encodeURIComponent(id)}/transition`, {
+    method: 'POST', body: JSON.stringify({ action, ...payload }),
+  });
+  return result.data;
+}
+
+export async function fetchDataQualityHistory(id: string): Promise<PrivacyQualityLifecycleEvent[]> {
+  const result = await apiCall<{ data: PrivacyQualityLifecycleEvent[]; error: null }>(`${API_BASE}/privacy/quality/${encodeURIComponent(id)}/history`);
   return result.data;
 }
 

@@ -41,6 +41,8 @@ import {
   createDataGovernanceEntry,
   createDataLineageEntry,
   createDataQualityEntry,
+  transitionDataQualityEntry,
+  fetchDataQualityHistory,
   createPrivacyAuditEntry,
   transitionPrivacyAuditEntry,
   fetchPrivacyAuditHistory,
@@ -77,6 +79,7 @@ import type {
   DataGovernanceRecord,
   DataLineageRecord,
   DataQualityRecord,
+  PrivacyQualityLifecycleEvent,
   PrivacyAuditRecord,
   PrivacyAuditLifecycleEvent,
   PrivacyRiskRecord,
@@ -182,6 +185,7 @@ export function PrivacyDataGovernance() {
   const privacyRiskHistoryRequestSequence = useRef(0);
   const transferHistoryRequestSequence = useRef(0);
   const discoveryHistoryRequestSequence = useRef(0);
+  const qualityHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -276,6 +280,16 @@ export function PrivacyDataGovernance() {
   const [discoveryHistory, setDiscoveryHistory] = useState<PrivacyDiscoveryLifecycleEvent[]>([]);
   const [discoveryHistoryLoading, setDiscoveryHistoryLoading] = useState(false);
   const [discoveryHistoryError, setDiscoveryHistoryError] = useState<string | null>(null);
+  const [qualityTransition, setQualityTransition] = useState<{ record: DataQualityRecord; action: 'start' | 'complete' } | null>(null);
+  const [qualityDimensions, setQualityDimensions] = useState({ completeness: 0, accuracy: 0, consistency: 0, timeliness: 0, validity: 0, uniqueness: 0 });
+  const [qualityRemediation, setQualityRemediation] = useState('');
+  const [qualityRationale, setQualityRationale] = useState('');
+  const [qualityEvidence, setQualityEvidence] = useState('');
+  const [qualityAcknowledged, setQualityAcknowledged] = useState(false);
+  const [historyQuality, setHistoryQuality] = useState<DataQualityRecord | null>(null);
+  const [qualityHistory, setQualityHistory] = useState<PrivacyQualityLifecycleEvent[]>([]);
+  const [qualityHistoryLoading, setQualityHistoryLoading] = useState(false);
+  const [qualityHistoryError, setQualityHistoryError] = useState<string | null>(null);
   const [withdrawingConsent, setWithdrawingConsent] = useState<ConsentRecord | null>(null);
   const [consentWithdrawalRationale, setConsentWithdrawalRationale] = useState('');
   const [consentWithdrawalAcknowledged, setConsentWithdrawalAcknowledged] = useState(false);
@@ -368,6 +382,7 @@ export function PrivacyDataGovernance() {
     setPrivacyRiskTransition(null); setPrivacyRiskRationale(''); setPrivacyRiskEvidence(''); setPrivacyRiskAcknowledged(false); setHistoryPrivacyRisk(null); setPrivacyRiskHistory([]); setPrivacyRiskHistoryLoading(false); setPrivacyRiskHistoryError(null);
     setTransferDecision(null); setTransferRationale(''); setTransferEvidence(''); setTransferAcknowledged(false); setHistoryTransfer(null); setTransferHistory([]); setTransferHistoryLoading(false); setTransferHistoryError(null);
     setDiscoveryTransition(null); setDiscoveryRationale(''); setDiscoveryPiiLocations(''); setDiscoverySensitiveLocations(''); setDiscoveryFlows(''); setDiscoveryEvidence(''); setDiscoveryAcknowledged(false); setHistoryDiscovery(null); setDiscoveryHistory([]); setDiscoveryHistoryLoading(false); setDiscoveryHistoryError(null);
+    setQualityTransition(null); setQualityRationale(''); setQualityEvidence(''); setQualityAcknowledged(false); setHistoryQuality(null); setQualityHistory([]); setQualityHistoryLoading(false); setQualityHistoryError(null);
     setWithdrawingConsent(null);
     setConsentWithdrawalRationale('');
     setConsentWithdrawalAcknowledged(false);
@@ -803,6 +818,25 @@ export function PrivacyDataGovernance() {
     await createDataQualityEntry(draft);
     await loadState();
   };
+  const openQualityTransition = (record: DataQualityRecord) => {
+    if (working || actionLock.current || record.status === 'complete') return;
+    setError(null); setQualityTransition({ record, action: record.status === 'planned' ? 'start' : 'complete' });
+    setQualityDimensions({ completeness: record.completeness, accuracy: record.accuracy, consistency: record.consistency, timeliness: record.timeliness, validity: record.validity, uniqueness: record.uniqueness });
+    setQualityRemediation(record.remediationAction); setQualityRationale(''); setQualityEvidence(''); setQualityAcknowledged(false);
+  };
+  const closeQualityTransition = () => { if (!working && !actionLock.current) { setQualityTransition(null); setQualityRationale(''); setQualityEvidence(''); setQualityAcknowledged(false); } };
+  const confirmQualityTransition = async () => {
+    if (!qualityTransition) return;
+    await handleAction(`quality-${qualityTransition.record.id}-${qualityTransition.action}`, () => transitionDataQualityEntry(qualityTransition.record.id, qualityTransition.action, { ...qualityDimensions, remediationAction: qualityRemediation.trim(), rationale: qualityRationale.trim(), evidence: qualityEvidence.split(',').map((item) => item.trim()).filter(Boolean) }), () => { setQualityTransition(null); setQualityRationale(''); setQualityEvidence(''); setQualityAcknowledged(false); });
+  };
+  const openQualityHistory = async (record: DataQualityRecord) => {
+    const sequence = ++qualityHistoryRequestSequence.current; const workspaceId = currentWorkspace.id;
+    setHistoryQuality(record); setQualityHistory([]); setQualityHistoryError(null); setQualityHistoryLoading(true);
+    try { const history = await fetchDataQualityHistory(record.id); if (sequence === qualityHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setQualityHistory(history); }
+    catch (requestError) { if (sequence === qualityHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setQualityHistoryError(requestError instanceof Error ? requestError.message : 'Failed to load data quality history.'); }
+    finally { if (sequence === qualityHistoryRequestSequence.current && currentWorkspaceIdRef.current === workspaceId) setQualityHistoryLoading(false); }
+  };
+  const closeQualityHistory = () => { qualityHistoryRequestSequence.current++; setHistoryQuality(null); setQualityHistory([]); setQualityHistoryLoading(false); setQualityHistoryError(null); };
 
   const addAudit = async (draft: Partial<PrivacyAuditRecord>) => {
     await createPrivacyAuditEntry(draft);
@@ -1361,8 +1395,10 @@ export function PrivacyDataGovernance() {
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.datasetName}</div>
                         <div style={{ marginTop: theme.spacing[1], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.remediationAction}</div>
                       </div>
-                      <Badge variant={item.qualityScore >= 80 ? 'success' : 'warning'} size="sm">{item.qualityScore}%</Badge>
+                      <div style={{ display: 'flex', gap: theme.spacing[1], flexWrap: 'wrap' }}><Badge variant={item.qualityScore >= 80 ? 'success' : 'warning'} size="sm">{item.qualityScore}%</Badge><Badge variant={statusVariant(item.status)} size="sm">{item.status.replace('_', ' ')}</Badge></div>
                     </div>
+                    <div style={{ marginTop: theme.spacing[2], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Recorded dimensions are human-supplied assessment facts; LAFLO does not perform automated measurement or remediation.</div>
+                    <div style={{ marginTop: theme.spacing[2], display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[2], flexWrap: 'wrap' }}><Button variant="outline" onClick={() => void openQualityHistory(item)} disabled={Boolean(working)}>View History</Button>{item.status !== 'complete' ? <Button variant="outline" onClick={() => openQualityTransition(item)} disabled={Boolean(working)}>{item.status === 'planned' ? 'Start Review' : 'Complete Reassessment'}</Button> : null}</div>
                   </Card></div>
                 ))}
                 {displayedLineages.map((item) => (
@@ -1563,6 +1599,10 @@ export function PrivacyDataGovernance() {
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record a human-reviewed discovery step for <strong>{discoveryTransition?.record.repositoryName}</strong>. LAFLO does not scan this repository or infer locations and flows.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}{discoveryTransition?.action === 'complete' ? <><label style={{ display: 'grid', gap: theme.spacing[1] }}>PII locations<textarea rows={2} value={discoveryPiiLocations} onChange={(event) => setDiscoveryPiiLocations(event.target.value)} placeholder="Comma-separated reviewed locations" /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Sensitive-data locations<textarea rows={2} value={discoverySensitiveLocations} onChange={(event) => setDiscoverySensitiveLocations(event.target.value)} placeholder="Comma-separated reviewed locations" /></label><label style={{ display: 'grid', gap: theme.spacing[1] }}>Data-flow mapping<textarea rows={2} value={discoveryFlows} onChange={(event) => setDiscoveryFlows(event.target.value)} placeholder="Comma-separated reviewed flow references" /></label></> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Review rationale<textarea rows={4} minLength={10} maxLength={2000} value={discoveryRationale} onChange={(event) => setDiscoveryRationale(event.target.value)} required /></label>{discoveryTransition?.action === 'complete' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={discoveryEvidence} onChange={(event) => setDiscoveryEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Evidence references are metadata only; no repository content is uploaded or scanned.</span></label> : null}<label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={discoveryAcknowledged} onChange={(event) => setDiscoveryAcknowledged(event.target.checked)} /> <span>I confirm this lifecycle step and any findings reflect a manual review.</span></label></fieldset>
       </Modal>
       <Modal accessibleDialog isOpen={Boolean(historyDiscovery)} onClose={closeDiscoveryHistory} title="Discovery review history" width="720px" footer={<Button variant="secondary" onClick={closeDiscoveryHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable human-reviewed events for <strong>{historyDiscovery?.repositoryName}</strong>.</p>{discoveryHistoryLoading ? <div role="status">Loading discovery history...</div> : null}{discoveryHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{discoveryHistoryError}</div> : null}{!discoveryHistoryLoading && !discoveryHistoryError && discoveryHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No review events are recorded. This may be a legacy scope created before governed history was enabled.</div> : null}{discoveryHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{event.piiLocations.length} PII · {event.sensitiveDataLocations.length} sensitive · {event.dataFlowMapping.length} flow references</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div></Modal>
+      <Modal accessibleDialog isOpen={Boolean(qualityTransition)} onClose={closeQualityTransition} title={qualityTransition?.action === 'complete' ? 'Complete data quality reassessment' : 'Start data quality review'} width="760px" footer={<><Button variant="secondary" onClick={closeQualityTransition} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmQualityTransition()} disabled={Boolean(working) || !qualityAcknowledged || qualityRationale.trim().length < 10 || (qualityTransition?.action === 'complete' && (qualityRemediation.trim().length < 2 || !qualityEvidence.trim() || Object.values(qualityDimensions).some((value) => value < 0 || value > 100)))}>{working ? 'Saving...' : 'Confirm Review'}</Button></>}>
+        <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Record a human-reviewed quality step for <strong>{qualityTransition?.record.datasetName}</strong>. The aggregate is calculated by LAFLO from the six supplied dimensions; no automated measurement or remediation is performed.</p>{error ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{error}</div> : null}{qualityTransition?.action === 'complete' ? <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: theme.spacing[2] }}>{(['completeness', 'accuracy', 'consistency', 'timeliness', 'validity', 'uniqueness'] as const).map((field) => <label key={field} style={{ display: 'grid', gap: theme.spacing[1] }}>{field[0].toUpperCase() + field.slice(1)}<input type="number" min="0" max="100" step="0.01" value={qualityDimensions[field]} onChange={(event) => setQualityDimensions((current) => ({ ...current, [field]: Number(event.target.value) }))} /></label>)}</div><label style={{ display: 'grid', gap: theme.spacing[1] }}>Remediation action<textarea rows={3} minLength={2} maxLength={2000} value={qualityRemediation} onChange={(event) => setQualityRemediation(event.target.value)} required /></label></> : null}<label style={{ display: 'grid', gap: theme.spacing[1] }}>Review rationale<textarea rows={4} minLength={10} maxLength={2000} value={qualityRationale} onChange={(event) => setQualityRationale(event.target.value)} required /></label>{qualityTransition?.action === 'complete' ? <label style={{ display: 'grid', gap: theme.spacing[1] }}>Evidence references<textarea rows={3} value={qualityEvidence} onChange={(event) => setQualityEvidence(event.target.value)} placeholder="Comma-separated evidence IDs or approved locations" required /><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>References metadata only; no dataset content is uploaded or independently measured.</span></label> : null}<label style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing[2] }}><input type="checkbox" checked={qualityAcknowledged} onChange={(event) => setQualityAcknowledged(event.target.checked)} /> <span>I confirm the dimensions, remediation context and evidence reflect a manual review.</span></label></fieldset>
+      </Modal>
+      <Modal accessibleDialog isOpen={Boolean(historyQuality)} onClose={closeQualityHistory} title="Data quality review history" width="720px" footer={<Button variant="secondary" onClick={closeQualityHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable reviewed events for <strong>{historyQuality?.datasetName}</strong>.</p>{qualityHistoryLoading ? <div role="status">Loading quality history...</div> : null}{qualityHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{qualityHistoryError}</div> : null}{!qualityHistoryLoading && !qualityHistoryError && qualityHistory.length === 0 ? <div role="status" style={{ color: theme.colors.text.secondary }}>No review events are recorded. This may be a legacy assessment created before governed history was enabled.</div> : null}{qualityHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div style={{ marginTop: theme.spacing[1] }}>{event.fromStatus.replace('_', ' ')} to {event.toStatus.replace('_', ' ')} · Score {event.priorQualityScore}% to {event.qualityScore}%</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Completeness {event.completeness}% · Accuracy {event.accuracy}% · Consistency {event.consistency}% · Timeliness {event.timeliness}% · Validity {event.validity}% · Uniqueness {event.uniqueness}%</div><div style={{ marginTop: theme.spacing[2] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId} · {event.evidence.length} evidence reference{event.evidence.length === 1 ? '' : 's'}</div></Card>)}</div></Modal>
       <PrivacyRegisterModal key={`${currentWorkspace.id}-${registerEntry || 'closed'}`} kind={registerEntry} onClose={() => setRegisterEntry(null)} onInventory={addInventory} onRopa={addRopa} onDsar={addDsar} onBreach={addBreach} onRetention={addRetention} onTransfer={addTransfer} onConsent={addConsent} onProcessor={addProcessor} onGovernance={addGovernance} onLineage={addLineage} onQuality={addQuality} onAudit={addAudit} onRisk={addRisk} onDiscovery={addDiscovery} />
     </div>
   );
