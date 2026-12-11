@@ -146,9 +146,9 @@ test('evidence posture remains unassessed without evidence records', () => {
 
   assert.match(dashboard, /label: 'Evidence Health'[^\n]*'Not assessed'[^\n]*'No Evidence records'/);
   assert.match(dashboard, /title: 'Evidence Management'[^\n]*'Not assessed'[^\n]*'No Evidence records'/);
-  assert.match(dashboard, /value: executiveData\.evidence\.length === 0 \? 'Evidence posture not assessed'/);
+  assert.match(dashboard, /value: evidenceUnavailable \? 'Evidence data unavailable' : executiveData\.evidence\.length === 0 \? 'Evidence posture not assessed'/);
   assert.match(dashboard, /'No Evidence records are available for freshness assessment\.'/);
-  assert.match(dashboard, /executiveData\.evidence\.length \? `\$\{Math\.round[^\n]*: 'Not assessed'/);
+  assert.match(dashboard, /!evidenceUnavailable && executiveData\.evidence\.length \? `\$\{Math\.round[^\n]*: 'Not assessed'/);
   assert.doesNotMatch(dashboard, /executiveData\.evidence\.length \?[^\n]*: '0%'/);
 });
 
@@ -342,4 +342,15 @@ test('executive issue summaries disclose unavailable source data', () => {
   assert.match(dashboard, /label: 'Open Issues'[^\r\n]*issuesUnavailable \? 'Not assessed' : openIssues[^\r\n]*'Issue data unavailable'/);
   assert.match(dashboard, /issuesUnavailable \? 'Not assessed' : openIssues/);
   assert.match(dashboard, /issuesUnavailable \? 'Issue data unavailable for due-date analysis'/);
+});
+
+test('executive evidence surfaces do not turn a rejected source into zero metrics', () => {
+  const dashboard = read('../frontend/src/pages/Dashboard.tsx');
+
+  assert.match(dashboard, /const evidenceUnavailable = unavailableDataSources\.includes\('Evidence'\)/);
+  assert.match(dashboard, /evidenceUnavailable \? 'Evidence data unavailable' : executiveData\.evidence\.length/);
+  assert.match(dashboard, /evidenceUnavailable \? 'Evidence data is unavailable for assessment\.'/);
+  assert.match(dashboard, /evidenceUnavailable \? 'Evidence data unavailable for assessment'/);
+  assert.equal((dashboard.match(/evidenceUnavailable \? 'Not assessed' : evidenceHealth\./g) || []).length >= 8, true);
+  assert.match(dashboard, /evidenceUnavailable \? 'Evidence data unavailable for activity analysis'/);
 });
