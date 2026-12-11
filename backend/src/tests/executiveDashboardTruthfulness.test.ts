@@ -41,6 +41,12 @@ test('executive analytics do not manufacture historical score or severity trends
   assert.doesNotMatch(dashboard, /Assessments overdue[\s\S]*highRiskVendors/);
   assert.match(metrics, /label: 'High-risk vendors changed'/);
   assert.doesNotMatch(metrics, /label: 'Vendor assessment overdue'/);
+  assert.match(dashboard, /Governance documents tracked[\s\S]*governanceDocuments\.length/);
+  assert.match(dashboard, /Regulatory changes pending review[\s\S]*pendingReviews/);
+  assert.match(dashboard, /Regulatory actions overdue[\s\S]*overdueActions/);
+  assert.doesNotMatch(dashboard, /Documents due for review[\s\S]*governanceDocuments\.length/);
+  assert.doesNotMatch(dashboard, /Policy updates[\s\S]*pendingReviews/);
+  assert.doesNotMatch(dashboard, /Control updates[\s\S]*overdueActions/);
   assert.match(dashboard, /return points\.some\(\(point\) => point\.value > 0\) \? points : \[\]/);
 });
 
