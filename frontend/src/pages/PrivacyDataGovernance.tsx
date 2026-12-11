@@ -1412,7 +1412,7 @@ export function PrivacyDataGovernance() {
             >
               <div style={{ display: 'grid', gap: theme.spacing[2] }}>
                 {stateData.dpias.map((item) => { const missingCreator = !item.createdBy; const isCreator = Boolean(user?.id && item.createdBy === user.id); const decisionBlocked = missingCreator || isCreator; const decisionTitle = missingCreator ? 'DPIA decisions are unavailable because creator provenance was not recorded.' : isCreator ? 'An independent reviewer must approve or reject this DPIA.' : undefined; return (
-                  <div id={`privacy-activity-privacy_dpia-${item.id}`} key={item.id}><Card role="button" style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, cursor: 'pointer', ...activityStyle('privacy_dpia', item.id) }} onClick={() => { setSelectedDpia(item); clearRouteRecord(); }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedDpia(item); clearRouteRecord(); } }} tabIndex={0}>
+                  <div id={`privacy-activity-privacy_dpia-${item.id}`} key={item.id}><Card style={{ padding: theme.spacing[3], backgroundColor: theme.colors.surfaceHover, ...activityStyle('privacy_dpia', item.id) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], alignItems: 'flex-start' }}>
                       <div>
                         <div style={{ fontSize: theme.typography.sizes.sm, fontWeight: theme.typography.weights.semibold }}>{item.assessmentName}</div>
@@ -1430,6 +1430,7 @@ export function PrivacyDataGovernance() {
                     </div>
                     <div style={{ marginTop: theme.spacing[2], fontSize: theme.typography.sizes.xs, color: theme.colors.text.secondary }}>{item.linkedControlIds.length} controls · {item.linkedEvidenceIds.length} evidence records · {item.linkedRiskIds.length} risks</div>
                     <div style={{ marginTop: theme.spacing[2], display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
+                      <Button variant="ghost" onClick={() => { setSelectedDpia(item); clearRouteRecord(); }}>View details</Button>
                       <Button variant="outline" onClick={() => void toggleDpiaHistory(item.id)} disabled={Boolean(working)}>{dpiaHistory[item.id] ? 'Hide history' : 'View history'}</Button>
                       {(item.approvalStatus === 'draft' || item.approvalStatus === 'rejected') ? <Button variant="outline" onClick={() => void transitionDpia(item, 'submit')} disabled={Boolean(working)}>Submit for review</Button> : null}
                       {item.approvalStatus === 'in_review' ? <><Button variant="primary" onClick={() => void transitionDpia(item, 'approved')} disabled={Boolean(working) || decisionBlocked} title={decisionTitle}>Approve</Button><Button variant="outline" onClick={() => openDpiaRejection(item)} disabled={Boolean(working) || decisionBlocked} title={decisionTitle}>Reject</Button></> : null}

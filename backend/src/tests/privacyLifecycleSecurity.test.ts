@@ -75,6 +75,14 @@ test('DPIA review UI fails closed when creator provenance or reviewer independen
   assert.match(page, /disabled=\{Boolean\(working\) \|\| decisionBlocked\}/);
 });
 
+test('DPIA cards use explicit actions instead of nested interactive card controls', async () => {
+  const page = await read('../frontend/src/pages/PrivacyDataGovernance.tsx');
+  const workbench = page.slice(page.indexOf('title="DPIA Workbench"'), page.indexOf('selectedDpia ?'));
+  assert.match(workbench, />View details<\/Button>/);
+  assert.doesNotMatch(workbench, /<Card role="button"/);
+  assert.doesNotMatch(workbench, /tabIndex=\{0\}/);
+});
+
 test('privacy report summaries derive from current workspace state', () => {
   const repository = read('src/repositories/privacyRepo.ts');
   const routes = read('src/routes/privacy.ts');
