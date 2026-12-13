@@ -1405,6 +1405,7 @@ export async function adoptPrivacyFramework(workspaceId: string, actorId: string
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`privacy-framework:${workspaceId}:${code}`]);
     const catalog = await client.query(`SELECT code,name FROM frameworks WHERE code=$1 AND is_privacy=TRUE FOR SHARE`, [code]);
     if (!catalog.rowCount) throw new PrivacyFrameworkValidationError('The selected framework is not available in the canonical Privacy catalog.');
     const existing = await client.query(`SELECT id FROM privacy_frameworks WHERE workspace_id=$1 AND code=$2 FOR UPDATE`, [workspaceId, code]);

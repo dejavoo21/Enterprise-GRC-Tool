@@ -20,6 +20,8 @@ test('Privacy framework adoption uses the canonical catalog, workspace locks and
   const block = repository.slice(repository.indexOf('export async function listPrivacyFrameworkCatalog'), repository.indexOf('export async function recordPrivacyComplianceAssessment'));
   assert.match(block, /FROM frameworks WHERE is_privacy=TRUE ORDER BY name/);
   assert.match(block, /WHERE code=\$1 AND is_privacy=TRUE FOR SHARE/);
+  assert.match(block, /pg_advisory_xact_lock\(hashtext\(\$1\)\)/);
+  assert.match(block, /privacy-framework:\$\{workspaceId\}:\$\{code\}/);
   assert.match(block, /privacy_frameworks WHERE workspace_id=\$1 AND code=\$2 FOR UPDATE/);
   assert.match(block, /VALUES\(\$1,\$2,\$3,\$4,'planned',\$5\)/);
   assert.match(block, /if \(!current\.createdBy\)[\s\S]*recorded adopter provenance/);
