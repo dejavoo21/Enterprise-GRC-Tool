@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Modal } from '../components';
+import { useAuth } from '../context/AuthContext';
 import { summarizeAdminEvents } from '../lib/adminWorkspace';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { formatActivityAction, formatActivityTimestamp } from '../lib/activityLedgerUtils';
@@ -29,7 +30,9 @@ export function ActivityLedger({
 }
 function ActivityLedgerContent({ initialCategory, title, description }: { initialCategory: ActivityLedgerFilters['category']; title: string; description: string }) {
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
   const { activeWorkspace, workspaceId } = useWorkspace();
+  const canExportLedger = hasPermission('Users', 'export');
   const initialFilters = useMemo(() => makeInitialFilters(initialCategory), [initialCategory]);
   const [entries, setEntries] = useState<ActivityLedgerEntry[]>([]);
   const [summary, setSummary] = useState<ActivityLedgerSummary | null>(null);
@@ -69,6 +72,7 @@ function ActivityLedgerContent({ initialCategory, title, description }: { initia
     setEntries([]); setSummary(null); setSelectedId(null); setFullDetails(false); setError(null); setLoading(true); setFilters({ ...draftFilters });
   };
   const exportLedger = async () => {
+    if (!canExportLedger) { setError('Exporting the activity ledger requires Users.export permission.'); return; }
     if (exportLock.current) return;
     exportLock.current = true;
     const sequence = ++exportRequestSequence.current;
@@ -95,7 +99,7 @@ function ActivityLedgerContent({ initialCategory, title, description }: { initia
   const metric = (count: number) => loading ? 'Loading' : error && !summary ? 'Unavailable' : count;
   const eventMetrics = summarizeAdminEvents(entries, new Date());
   return <div className="adminPage">
-    <AdminHero title={title} description={description} action={<Button variant="outline" disabled={exporting || loading} onClick={() => void exportLedger()}>{exporting ? 'Exporting...' : 'Export JSON'}</Button>} />
+    <AdminHero title={title} description={description} action={<Button variant="outline" disabled={exporting || loading || !canExportLedger} title={!canExportLedger ? 'Requires Users.export permission.' : undefined} onClick={() => void exportLedger()}>{exporting ? 'Exporting...' : 'Export JSON'}</Button>} />
     <AdminMetrics metrics={[
       { label: 'Events Today', value: metric(eventMetrics.today), detail: 'Loaded events, UTC today' },
       { label: 'Permission Denials', value: metric(eventMetrics.permissionDenials), detail: 'Recorded permission/access denials', tone: 'danger' },

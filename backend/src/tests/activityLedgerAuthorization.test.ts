@@ -11,6 +11,10 @@ const page = read('../frontend/src/pages/ActivityLedger.tsx');
 test('activity ledger export maps POST to Users export permission', () => {
   assert.match(index, /app\.use\('\/api\/v1\/activity-ledger', requireAuth, requireAuthenticatedWorkspace, requireModulePermissions\('Users', \{ POST: 'export' \}\), activityLedgerRouter\)/);
   assert.match(routes, /router\.post\('\/export'/);
+  assert.match(page, /const canExportLedger = hasPermission\('Users', 'export'\)/);
+  assert.match(page, /if \(!canExportLedger\) \{ setError\('Exporting the activity ledger requires Users\.export permission\.'\); return; \}/);
+  assert.match(page, /disabled=\{exporting \|\| loading \|\| !canExportLedger\}/);
+  assert.match(page, /title=\{!canExportLedger \? 'Requires Users\.export permission\.' : undefined\}/);
 });
 
 test('activity ledger has no other POST mutation routes', () => {
