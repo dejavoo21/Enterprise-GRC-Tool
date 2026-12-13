@@ -97,6 +97,7 @@ test('workflow initiation only exposes templates with source view and create per
   assert.match(page, /\{creatableTemplates\.map\(item=>/);
   assert.match(routes, /initiation-options\/:templateId[\s\S]*template\.sourceModule, 'view'/);
   assert.match(routes, /router\.post\('\/'[\s\S]*template\.sourceModule, 'create'/);
+  assert.match(routes, /router\.post\('\/'[\s\S]*!template \|\| template\.status !== 'active'[\s\S]*Active workflow template not found/);
 });
 
 test('workflow transfer and cancellation are governed, audited and operable', () => {

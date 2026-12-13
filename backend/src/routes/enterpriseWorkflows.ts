@@ -77,7 +77,7 @@ router.patch('/templates/:templateId/status', requirePermission('Settings', 'con
 
 router.post('/', async (req, res, next) => {
   const template = await workflowRepo.getTemplate(req.authUser!.workspaceId, String(req.body?.templateId || ''));
-  if (!template) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Workflow template not found' } });
+  if (!template || template.status !== 'active') return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Active workflow template not found' } });
   return requireSourcePermission(req, res, next, template.sourceModule, 'create');
 }, async (req, res) => {
   try {
