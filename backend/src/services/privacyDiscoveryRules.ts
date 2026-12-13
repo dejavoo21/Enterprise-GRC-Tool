@@ -77,6 +77,7 @@ export function normalizeDataDiscoveryDecision(
   if (!expected || current.status !== expected) throw new PrivacyDiscoveryValidationError('Unsupported discovery review transition.');
   const rationale = boundedText(input.rationale, 'Discovery review rationale', 10, 2000);
   const evidence = evidenceReferences(input.evidence);
+  if (action === 'start' && evidence.length) throw new PrivacyDiscoveryValidationError('Starting a discovery review cannot record completion evidence.');
   if (action === 'complete' && evidence.length < 1) throw new PrivacyDiscoveryValidationError('Completion requires at least one evidence reference.');
   return {
     status: action === 'start' ? 'in_progress' as const : 'complete' as const,

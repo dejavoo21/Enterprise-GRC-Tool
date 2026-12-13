@@ -37,6 +37,8 @@ test('privacy compliance persistence is workspace locked, permission governed an
   assert.match(block, /item\.review_status !== 'approved'/);
   assert.match(block, /Assessment evidence must be approved and available in this workspace/);
   assert.match(block, /workspace_id=\$1 AND framework_code=\$2 FOR UPDATE/);
+  assert.match(block, /pg_advisory_xact_lock\(hashtext\(\$1\)\)/);
+  assert.match(block, /const persistedId = String\(result\.rows\[0\]\.id\)/);
   assert.match(block, /INSERT INTO privacy_compliance_assessment_events/);
   assert.match(block, /client\.query\('BEGIN'\)/);
   assert.match(block, /client\.query\('COMMIT'\)/);
@@ -55,6 +57,7 @@ test('privacy compliance assessment migration is additive and workspace constrai
   assert.match(sql, /FOREIGN KEY \(workspace_id, compliance_program_id\)/);
   assert.match(sql, /ON DELETE RESTRICT/);
   assert.match(sql, /jsonb_array_length\(evidence\) BETWEEN 1 AND 20/);
+  assert.doesNotMatch(sql, /prior_score[^\n]+CHECK/);
   assert.doesNotMatch(sql, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
 });
 

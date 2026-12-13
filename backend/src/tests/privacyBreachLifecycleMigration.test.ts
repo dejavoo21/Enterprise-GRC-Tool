@@ -16,6 +16,8 @@ test('privacy breach lifecycle migration is additive, workspace scoped, and cons
   assert.match(sql, /ON DELETE RESTRICT/);
   assert.match(sql, /chk_privacy_breach_events_transition/);
   assert.match(sql, /chk_privacy_breach_events_notification_status/);
+  assert.match(sql, /chk_privacy_breach_events_notification_progress/);
+  assert.match(sql, /prior_regulator_notification_status <> 'sent' OR regulator_notification_status = 'sent'/);
   assert.match(sql, /chk_privacy_breach_events_close/);
   assert.doesNotMatch(sql, /UPDATE privacy_breaches|DELETE FROM privacy_breaches|INSERT INTO privacy_breaches/);
 });

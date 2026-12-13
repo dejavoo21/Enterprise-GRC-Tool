@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS privacy_compliance_assessment_events (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   compliance_program_id TEXT NOT NULL,
-  prior_score NUMERIC(10,2) CHECK (prior_score IS NULL OR prior_score BETWEEN 0 AND 100),
+  prior_score NUMERIC(10,2),
   score NUMERIC(10,2) NOT NULL CHECK (score BETWEEN 0 AND 100),
   target_score NUMERIC(10,2) NOT NULL CHECK (target_score BETWEEN 0 AND 100),
   gap_count INTEGER NOT NULL CHECK (gap_count BETWEEN 0 AND 100000),

@@ -33,7 +33,10 @@ export function normalizeDataQualityDecision(current: DataQualityRecord, action:
   if (!expected || current.status !== expected) throw new PrivacyQualityValidationError('Unsupported data quality review transition.');
   const rationale = boundedText(input.rationale, 'Quality review rationale', 10, 2000);
   const evidence = evidenceReferences(input.evidence);
-  if (action === 'start') return { ...current, status: 'in_progress' as const, rationale, evidence };
+  if (action === 'start') {
+    if (evidence.length) throw new PrivacyQualityValidationError('Starting a quality review cannot record completion evidence.');
+    return { ...current, status: 'in_progress' as const, rationale, evidence };
+  }
   if (evidence.length < 1) throw new PrivacyQualityValidationError('Completion requires at least one evidence reference.');
   const dimensions = Object.fromEntries(QUALITY_DIMENSIONS.map((field) => [field, Number(input[field])])) as DataQualityDimensions;
   return {

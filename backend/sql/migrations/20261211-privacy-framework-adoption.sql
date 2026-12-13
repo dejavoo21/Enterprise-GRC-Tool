@@ -26,7 +26,13 @@ CREATE TABLE IF NOT EXISTS privacy_framework_lifecycle_events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT privacy_framework_lifecycle_workspace_fk
     FOREIGN KEY (workspace_id, privacy_framework_id)
-    REFERENCES privacy_frameworks(workspace_id, id) ON DELETE RESTRICT
+    REFERENCES privacy_frameworks(workspace_id, id) ON DELETE RESTRICT,
+  CONSTRAINT privacy_framework_lifecycle_transition_check CHECK (
+    (action = 'adopted' AND from_status IS NULL AND to_status = 'planned') OR
+    (action = 'activate' AND from_status = 'planned' AND to_status = 'active') OR
+    (action = 'retire' AND from_status = 'active' AND to_status = 'retired') OR
+    (action = 'reactivate' AND from_status = 'retired' AND to_status = 'active')
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_privacy_framework_lifecycle_record

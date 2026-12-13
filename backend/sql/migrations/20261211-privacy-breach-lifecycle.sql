@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS privacy_breach_lifecycle_events (
       prior_customer_notification_status IN ('required', 'sent', 'not_required') AND
       customer_notification_status IN ('required', 'sent', 'not_required')
     ),
+  CONSTRAINT chk_privacy_breach_events_notification_progress
+    CHECK (
+      (prior_regulator_notification_status <> 'sent' OR regulator_notification_status = 'sent') AND
+      (prior_customer_notification_status <> 'sent' OR customer_notification_status = 'sent') AND
+      ((regulator_notification_status <> 'sent' AND customer_notification_status <> 'sent') OR
+       jsonb_array_length(evidence) > 0)
+    ),
   CONSTRAINT chk_privacy_breach_events_rationale
     CHECK (char_length(btrim(rationale)) BETWEEN 10 AND 2000),
   CONSTRAINT chk_privacy_breach_events_evidence

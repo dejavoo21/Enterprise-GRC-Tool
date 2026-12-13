@@ -51,6 +51,7 @@ const planned: DataDiscoveryRecord = { id: 'discover-1', workspaceId: 'workspace
 
 test('discovery review follows a manual evidence-backed lifecycle', () => {
   const started = normalizeDataDiscoveryDecision(planned, 'start', { rationale: 'Manual review scope and owner confirmed.', evidence: [] });
+  assert.throws(() => normalizeDataDiscoveryDecision(planned, 'start', { rationale: 'Manual review scope and owner confirmed.', evidence: ['EVD-1'] }), /cannot record completion evidence/);
   assert.equal(started.status, 'in_progress');
   const completed = normalizeDataDiscoveryDecision({ ...planned, status: 'in_progress' }, 'complete', { rationale: 'Manual repository review completed.', piiLocations: ['Customer table'], sensitiveDataLocations: ['Restricted archive'], dataFlowMapping: ['CRM to warehouse'], evidence: ['EVD-1'] });
   assert.equal(completed.status, 'complete'); assert.deepEqual(completed.piiLocations, ['Customer table']);

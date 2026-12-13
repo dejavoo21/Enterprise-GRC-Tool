@@ -66,6 +66,7 @@ test('processor assessments follow reviewed forward lifecycle', () => {
 test('completed processor assessments require evidence and reviewed DPA clauses', () => {
   assert.throws(() => normalizeThirdPartyPrivacyAssessment('in_progress', 'complete', { rationale: 'Reviewed without evidence.', dpaStatus: 'watch', evidence: [] }), /between 1 and 20/);
   assert.throws(() => normalizeThirdPartyPrivacyAssessment('in_progress', 'complete', { rationale: 'Healthy DPA was reviewed.', dpaStatus: 'healthy', evidence: ['EV-001'], contractClauses: [] }), /requires at least one reviewed contract clause/);
+  assert.throws(() => normalizeThirdPartyPrivacyAssessment('planned', 'start', { rationale: 'Healthy DPA posture was proposed.', dpaStatus: 'healthy', contractClauses: [] }), /requires at least one reviewed contract clause/);
   assert.throws(() => normalizeThirdPartyPrivacyAssessment('in_progress', 'complete', { rationale: 'Invalid rating reviewed.', dpaStatus: 'watch', complianceRating: 101, evidence: ['EV-001'] }), /between 0 and 100/);
 });
 

@@ -30,14 +30,16 @@ CREATE TABLE IF NOT EXISTS privacy_quality_lifecycle_events (
   timeliness NUMERIC(10,2) NOT NULL CHECK (timeliness BETWEEN 0 AND 100),
   validity NUMERIC(10,2) NOT NULL CHECK (validity BETWEEN 0 AND 100),
   uniqueness NUMERIC(10,2) NOT NULL CHECK (uniqueness BETWEEN 0 AND 100),
-  remediation_action TEXT NOT NULL CHECK (length(btrim(remediation_action)) BETWEEN 2 AND 2000),
+  remediation_action TEXT NOT NULL CHECK (length(btrim(remediation_action)) BETWEEN 1 AND 2000),
   actor_id TEXT NOT NULL CHECK (length(btrim(actor_id)) BETWEEN 1 AND 200),
   rationale TEXT NOT NULL CHECK (length(btrim(rationale)) BETWEEN 10 AND 2000),
   evidence JSONB NOT NULL CHECK (jsonb_typeof(evidence) = 'array' AND jsonb_array_length(evidence) <= 20),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT privacy_quality_lifecycle_transition_check CHECK (
     (action = 'start' AND from_status = 'planned' AND to_status = 'in_progress' AND jsonb_array_length(evidence) = 0)
-    OR (action = 'complete' AND from_status = 'in_progress' AND to_status = 'complete' AND jsonb_array_length(evidence) BETWEEN 1 AND 20)
+    OR (action = 'complete' AND from_status = 'in_progress' AND to_status = 'complete'
+      AND length(btrim(remediation_action)) BETWEEN 2 AND 2000
+      AND jsonb_array_length(evidence) BETWEEN 1 AND 20)
   ),
   CONSTRAINT privacy_quality_lifecycle_workspace_fk FOREIGN KEY (workspace_id, quality_id)
     REFERENCES data_quality_records(workspace_id, id) ON DELETE RESTRICT

@@ -44,7 +44,7 @@ export function normalizeThirdPartyPrivacyAssessment(
   if (!Number.isFinite(complianceRating) || complianceRating < 0 || complianceRating > 100) throw new PrivacyThirdPartyValidationError('Compliance rating must be between 0 and 100.');
   const contractClauses = boundedList(input.contractClauses ?? [], 'Contract clauses', false);
   const evidence = boundedList(input.evidence ?? [], 'Evidence references', action === 'complete');
-  if (action === 'complete' && dpaStatus === 'healthy' && contractClauses.length === 0) {
+  if (dpaStatus === 'healthy' && contractClauses.length === 0) {
     throw new PrivacyThirdPartyValidationError('A healthy DPA posture requires at least one reviewed contract clause.');
   }
   return { nextStatus, rationale: boundedText(input.rationale, 'Assessment rationale', 10, 2000), dpaStatus, complianceRating, contractClauses, evidence };

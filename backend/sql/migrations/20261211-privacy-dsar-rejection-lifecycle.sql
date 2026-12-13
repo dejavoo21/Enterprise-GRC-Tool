@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS privacy_dsar_lifecycle_events (
     ),
   CONSTRAINT chk_privacy_dsar_events_rationale
     CHECK (
-      (action = 'reject' AND char_length(btrim(rationale)) BETWEEN 10 AND 1000) OR
+      (action = 'reject' AND rationale IS NOT NULL AND char_length(btrim(rationale)) BETWEEN 10 AND 1000) OR
       (action <> 'reject' AND rationale IS NULL)
     ),
   CONSTRAINT chk_privacy_dsar_events_evidence

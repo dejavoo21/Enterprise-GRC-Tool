@@ -68,5 +68,7 @@ test('Privacy framework migration is additive, workspace constrained and registe
   assert.match(sql, /CHECK \(status IN \('planned','active','retired'\)\) NOT VALID/);
   assert.match(sql, /created_by TEXT/);
   assert.match(sql, /approved_by TEXT/);
+  assert.match(sql, /privacy_framework_lifecycle_transition_check/);
+  assert.match(sql, /action = 'reactivate' AND from_status = 'retired' AND to_status = 'active'/);
   assert.doesNotMatch(sql, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
 });

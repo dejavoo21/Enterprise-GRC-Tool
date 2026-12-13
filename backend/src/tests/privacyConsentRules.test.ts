@@ -85,6 +85,8 @@ test('consent decisions are row locked, workspace scoped and retain immutable hi
   assert.match(decision, /BEGIN/);
   assert.match(decision, /privacy_consents WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
   assert.match(decision, /normalizeConsentDecision\(current, action, input\)/);
+  assert.match(decision, /withdrawal_date=\$5::timestamptz/);
+  assert.doesNotMatch(decision, /withdrawal_date=CASE/);
   assert.match(decision, /privacy_consent_decision_events/);
   assert.match(decision, /WHERE workspace_id=\$1 AND consent_id=\$2/);
   assert.match(decision, /COMMIT/);

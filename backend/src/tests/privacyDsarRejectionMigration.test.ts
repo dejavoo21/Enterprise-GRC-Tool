@@ -21,6 +21,7 @@ test('DSAR rejection migration is additive and registered after its dependencies
   assert.match(sql, /action IN \('start', 'complete', 'reject'\)/);
   assert.match(sql, /chk_privacy_dsar_events_transition/);
   assert.match(sql, /chk_privacy_dsar_events_rationale/);
+  assert.match(sql, /action = 'reject' AND rationale IS NOT NULL/);
   assert.match(sql, /chk_privacy_dsar_events_evidence/);
   assert.doesNotMatch(sql, /UPDATE privacy_dsars|DELETE FROM privacy_dsars|INSERT INTO privacy_dsars/);
 });

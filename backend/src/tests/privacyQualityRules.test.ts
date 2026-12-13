@@ -12,6 +12,7 @@ const quality: DataQualityRecord = { id: 'quality-1', workspaceId: 'workspace-a'
 
 test('quality review follows a forward evidence-backed lifecycle and derives score', () => {
   assert.equal(normalizeDataQualityDecision(quality, 'start', { rationale: 'Review ownership and assessment scope confirmed.', evidence: [] }).status, 'in_progress');
+  assert.throws(() => normalizeDataQualityDecision(quality, 'start', { rationale: 'Review ownership and assessment scope confirmed.', evidence: ['EVD-1'] }), /cannot record completion evidence/);
   const completed = normalizeDataQualityDecision({ ...quality, status: 'in_progress' }, 'complete', { completeness: 90, accuracy: 90, consistency: 90, timeliness: 90, validity: 90, uniqueness: 90, remediationAction: 'Continue monitored remediation', rationale: 'Reviewed reassessment completed with supporting evidence.', evidence: ['EVD-1'] });
   assert.equal(completed.status, 'complete'); assert.equal(completed.qualityScore, 90);
 });

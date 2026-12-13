@@ -856,7 +856,7 @@ export async function decideConsentRecord(
     const result = await client.query(
       `UPDATE privacy_consents
        SET status=$3, expiration_date=$4,
-           withdrawal_date=CASE WHEN $3='withdrawn' THEN $5 ELSE NULL END,
+           withdrawal_date=$5::timestamptz,
            consent_history=consent_history || $6::jsonb, updated_at=NOW()
        WHERE workspace_id=$1 AND id=$2
        RETURNING *`,
@@ -1449,6 +1449,7 @@ export async function recordPrivacyComplianceAssessment(workspaceId: string, act
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`privacy-compliance:${workspaceId}:${reviewed.frameworkCode}`]);
     const frameworkResult = await client.query(
       `SELECT code,name FROM privacy_frameworks
        WHERE workspace_id=$1 AND code=$2 AND status='active'
@@ -1473,11 +1474,12 @@ export async function recordPrivacyComplianceAssessment(workspaceId: string, act
        RETURNING *`,
       [id, workspaceId, reviewed.frameworkCode, frameworkName, reviewed.score, reviewed.targetScore, reviewed.gapCount, reviewed.evidenceCoveragePercent, reviewed.riskExposureScore, reviewed.controlCoveragePercent, reviewed.readinessPercent, reviewed.status],
     );
+    const persistedId = String(result.rows[0].id);
     await client.query(
       `INSERT INTO privacy_compliance_assessment_events
        (id,workspace_id,compliance_program_id,prior_score,score,target_score,gap_count,evidence_coverage_percent,risk_exposure_score,control_coverage_percent,readiness_percent,status,actor_id,rationale,evidence)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`,
-      [generateId('privacy_compliance_event'), workspaceId, id, current?.score ?? null, reviewed.score, reviewed.targetScore, reviewed.gapCount, reviewed.evidenceCoveragePercent, reviewed.riskExposureScore, reviewed.controlCoveragePercent, reviewed.readinessPercent, reviewed.status, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
+      [generateId('privacy_compliance_event'), workspaceId, persistedId, current?.score ?? null, reviewed.score, reviewed.targetScore, reviewed.gapCount, reviewed.evidenceCoveragePercent, reviewed.riskExposureScore, reviewed.controlCoveragePercent, reviewed.readinessPercent, reviewed.status, reviewedActor, reviewed.rationale, JSON.stringify(reviewed.evidence)],
     );
     await client.query('COMMIT');
     return mapCompliance(result.rows[0] as Row);
