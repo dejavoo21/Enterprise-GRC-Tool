@@ -112,7 +112,11 @@ test('executive overview rejects stale workspace reads and report actions', () =
   assert.equal((page.match(/if\(sequence===actionSequence\.current\)\{actionLock\.current=false;/g) || []).length, 2);
   assert.match(page, /setActionError\(err instanceof Error\?err\.message:'Board narrative could not be generated\.'\)/);
   assert.match(page, /setActionError\(err instanceof Error\?err\.message:'Board report could not be downloaded\.'\)/);
-  assert.match(page, /disabled=\{actionBusy\}/);
+  assert.match(page, /const canExportReports=hasPermission\('Reports','export'\)/);
+  assert.match(page, /if\(!canExportReports\)\{setActionError\('Board report export requires Reports\.export permission\.'\);return;\}/);
+  assert.equal((page.match(/disabled=\{actionBusy\|\|!canExportReports\}/g) || []).length, 4);
+  assert.equal((page.match(/title=\{!canExportReports\?'Requires Reports\.export permission\.':undefined\}/g) || []).length, 4);
+  assert.match(page, /<Button variant="primary" onClick=\{handleGenerateNarrative\} disabled=\{actionBusy\}>/);
 });
 
 test('risk reports hand off governed scheduling without claiming automated distribution', () => {

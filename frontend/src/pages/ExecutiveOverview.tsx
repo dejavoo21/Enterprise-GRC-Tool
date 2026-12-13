@@ -20,6 +20,7 @@ import {
 } from '../lib/api';
 import { formatActivityAction, formatActivityTimestamp } from '../lib/activityLedgerUtils';
 import { resolveActivityTarget } from '../lib/activityTarget';
+import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { theme } from '../theme';
 import type { ActivityLedgerEntry } from '../types/activityLedger';
@@ -74,7 +75,9 @@ function ActivityCard({ activity }: { activity: ActivityLedgerEntry }) {
 }
 
 export function ExecutiveOverview() {
+  const { hasPermission }=useAuth();
   const { currentWorkspace }=useWorkspace();
+  const canExportReports=hasPermission('Reports','export');
   const [state, setState] = useState<ReportingCenterState | null>(null);
   const [ledger, setLedger] = useState<ActivityLedgerEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,6 +129,7 @@ export function ExecutiveOverview() {
   };
 
   const handleDownload = async (format: 'md' | 'html' | 'pdf') => {
+    if(!canExportReports){setActionError('Board report export requires Reports.export permission.');return;}
     if(actionLock.current)return;
     const sequence=++actionSequence.current,workspaceId=currentWorkspace.id,capturedAudience=audience;
     actionLock.current=true;setActionError(null);
@@ -196,7 +200,7 @@ export function ExecutiveOverview() {
         description="Strategic reporting view of risk, assurance, compliance, audit pressure, and board-level decisions."
         action={
           <>
-            <Button variant="outline" onClick={() => handleDownload('pdf')} disabled={actionBusy}>
+            <Button variant="outline" onClick={() => handleDownload('pdf')} disabled={actionBusy||!canExportReports} title={!canExportReports?'Requires Reports.export permission.':undefined}>
               {downloadLoading === 'pdf' ? 'Preparing PDF...' : 'Export PDF Pack'}
             </Button>
             <Button variant="primary" onClick={handleGenerateNarrative} disabled={actionBusy}>
@@ -247,9 +251,9 @@ export function ExecutiveOverview() {
               ))}
             </select>
             <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-              <Button variant="outline" onClick={() => handleDownload('md')} disabled={actionBusy}>{downloadLoading === 'md' ? 'Downloading...' : 'Markdown'}</Button>
-              <Button variant="outline" onClick={() => handleDownload('html')} disabled={actionBusy}>{downloadLoading === 'html' ? 'Downloading...' : 'HTML'}</Button>
-              <Button variant="outline" onClick={() => handleDownload('pdf')} disabled={actionBusy}>{downloadLoading === 'pdf' ? 'Downloading...' : 'PDF'}</Button>
+              <Button variant="outline" onClick={() => handleDownload('md')} disabled={actionBusy||!canExportReports} title={!canExportReports?'Requires Reports.export permission.':undefined}>{downloadLoading === 'md' ? 'Downloading...' : 'Markdown'}</Button>
+              <Button variant="outline" onClick={() => handleDownload('html')} disabled={actionBusy||!canExportReports} title={!canExportReports?'Requires Reports.export permission.':undefined}>{downloadLoading === 'html' ? 'Downloading...' : 'HTML'}</Button>
+              <Button variant="outline" onClick={() => handleDownload('pdf')} disabled={actionBusy||!canExportReports} title={!canExportReports?'Requires Reports.export permission.':undefined}>{downloadLoading === 'pdf' ? 'Downloading...' : 'PDF'}</Button>
             </div>
             {boardPack ? (
               <div style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
