@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { pool } from '../db.js';
-import { completeReviewTask } from '../repositories/reviewTasksRepo.js';
+import { cancelReviewTask, completeReviewTask } from '../repositories/reviewTasksRepo.js';
 
 const root = path.resolve(__dirname, '../../..');
 
@@ -13,9 +13,10 @@ test('review task start failures remain in the accessible workflow context', asy
   assert.match(page, /setMutationError\(`Unable to start \$\{task\.title\}/);
   assert.match(page, /role="alert"/);
   assert.match(page, /theme\.colors\.semantic\.dangerLight/);
-  assert.equal((page.match(/<Modal accessibleDialog/g) || []).length, 2);
+  assert.equal((page.match(/<Modal\s+accessibleDialog/g) || []).length, 3);
   assert.match(page, /title="Create Review Task"/);
   assert.match(page, /title="Complete Review Task"/);
+  assert.match(page, /title="Cancel review task"/);
   assert.match(page, /htmlFor="review-task-document"/);
   assert.match(page, /htmlFor="review-task-decision"/);
   assert.match(page, /const canSubmit = Boolean\(/);
@@ -59,6 +60,13 @@ test('review task lifecycle uses exact policy permissions', async () => {
   assert.match(tasks, /router\.patch\('\/:id', requirePermission\('Policies', 'edit'\)/);
   assert.match(tasks, /router\.patch\('\/:id\/complete', requirePermission\('Policies', 'approve'\)/);
   assert.match(tasks, /router\.delete\('\/:id', requirePermission\('Policies', 'delete'\)/);
+  assert.match(tasks, /router\.post\('\/:id\/cancel', requirePermission\('Policies', 'delete'\)/);
+  assert.match(tasks, /CONTROLLED_CANCELLATION_REQUIRED/);
+  assert.match(tasks, /CONTROLLED_TRANSITION_REQUIRED/);
+  assert.match(tasks, /review_task_created/);
+  assert.match(tasks, /review_task_updated/);
+  assert.match(tasks, /review_task_completed/);
+  assert.match(tasks, /review_task_cancelled/);
   assert.match(logs, /router\.post\('\/', requirePermission\('Policies', 'approve'\)/);
   assert.match(logs, /completeReviewTask\(workspaceId, input\.reviewTaskId/);
   assert.match(logs, /reviewedBy: req\.authUser!\.email/);
@@ -67,11 +75,51 @@ test('review task lifecycle uses exact policy permissions', async () => {
   assert.match(page, /hasPermission\('Policies', 'create'\)/);
   assert.match(page, /hasPermission\('Policies', 'edit'\)/);
   assert.match(page, /hasPermission\('Policies', 'approve'\)/);
+  assert.match(page, /hasPermission\('Policies', 'delete'\)/);
   assert.match(page, /if \(!canCreateTask\) return;/);
   assert.match(page, /if \(!selectedTask \|\| !canApproveTask\) return;/);
   assert.match(page, /if \(!canEditTask\) return;/);
   assert.doesNotMatch(page, /document-review-logs/);
   assert.match(page, /JSON\.stringify\(\{ decision, comments, newVersion \}\)/);
+  assert.match(page, /review-tasks\/\$\{taskId\}\/cancel/);
+  assert.match(page, /Cancellation rationale/);
+  const repository = await readFile(path.join(root, 'backend/src/repositories/reviewTasksRepo.ts'), 'utf8');
+  assert.match(repository, /status NOT IN \('completed', 'cancelled'\)/);
+  assert.match(repository, /status IN \('open', 'overdue'\)/);
+  assert.match(repository, /Use the governed completion or cancellation workflow/);
+});
+
+test('review cancellation retains the row and serializes the terminal transition', async () => {
+  const calls: Array<{ text: string; values?: unknown[] }> = [];
+  const originalConnect = pool.connect.bind(pool);
+  const taskRow = {
+    id: 'RT-1', workspace_id: 'workspace-a', document_id: 'DOC-1', title: 'Annual review',
+    description: null, assignee: 'Reviewer', assignee_email: 'reviewer@example.invalid', status: 'open',
+    due_at: '2026-12-10', reminder_days_before: [7], last_reminder_sent_at: null,
+    created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z', completed_at: null,
+  };
+  const client = {
+    query: async (text: string, values?: unknown[]) => {
+      calls.push({ text, values });
+      if (text.includes('SELECT * FROM review_tasks')) return { rows: [taskRow], rowCount: 1 };
+      if (text.includes('UPDATE review_tasks')) return { rows: [{ ...taskRow, status: 'cancelled' }], rowCount: 1 };
+      return { rows: [], rowCount: null };
+    },
+    release: () => undefined,
+  };
+  pool.connect = (async () => client) as unknown as typeof pool.connect;
+  try {
+    const result = await cancelReviewTask('workspace-a', 'RT-1');
+    assert.equal(result?.status, 'cancelled');
+    assert.equal(calls[0].text, 'BEGIN');
+    assert.match(calls[1].text, /workspace_id = \$2[\s\S]*FOR UPDATE/);
+    assert.match(calls[2].text, /SET status = 'cancelled'/);
+    assert.deepEqual(calls[2].values, ['RT-1', 'workspace-a', 'open']);
+    assert.equal(calls.at(-1)?.text, 'COMMIT');
+    assert.doesNotMatch(calls.map((call) => call.text).join('\n'), /DELETE FROM review_tasks/);
+  } finally {
+    pool.connect = originalConnect;
+  }
 });
 
 test('review completion commits task, authenticated decision log and document update atomically', async () => {

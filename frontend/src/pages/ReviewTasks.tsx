@@ -408,6 +408,7 @@ export function ReviewTasks() {
   const canCreateTask = hasPermission('Policies', 'create');
   const canEditTask = hasPermission('Policies', 'edit');
   const canApproveTask = hasPermission('Policies', 'approve');
+  const canCancelTask = hasPermission('Policies', 'delete');
   const { currentWorkspace } = useWorkspace();
   const [tasks, setTasks] = useState<ReviewTask[]>([]);
   const [documents, setDocuments] = useState<GovernanceDocument[]>([]);
@@ -417,6 +418,10 @@ export function ReviewTasks() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCompleteModalOpen, setIsCompleteModalOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<ReviewTask | null>(null);
+  const [cancellationTask, setCancellationTask] = useState<ReviewTask | null>(null);
+  const [cancellationRationale, setCancellationRationale] = useState('');
+  const [cancellationBusy, setCancellationBusy] = useState(false);
+  const cancellationLock = useRef(false);
   const [selectedStatus, setSelectedStatus] = useState<ReviewTaskStatus | ''>('');
   const taskRequestSequence = useRef(0);
   const documentRequestSequence = useRef(0);
@@ -473,6 +478,10 @@ export function ReviewTasks() {
     void fetchDocuments();
     return () => { sequenceRef.current++; };
   }, [fetchDocuments]);
+  useEffect(() => {
+    setCancellationTask(null);
+    setCancellationRationale('');
+  }, [currentWorkspace.id]);
 
   const handleCreateTask = async (input: CreateReviewTaskInput) => {
     if (!canCreateTask) return;
@@ -528,6 +537,32 @@ export function ReviewTasks() {
       await fetchTasks();
     } catch (startError) {
       setMutationError(`Unable to start ${task.title}: ${startError instanceof Error ? startError.message : 'The request failed.'}`);
+    }
+  };
+
+  const handleCancelTask = async () => {
+    const rationale = cancellationRationale.trim();
+    if (!canCancelTask || !cancellationTask || cancellationLock.current || rationale.length < 10 || rationale.length > 1000) return;
+    cancellationLock.current = true;
+    setCancellationBusy(true);
+    setMutationError(null);
+    const taskId = cancellationTask.id;
+    const taskTitle = cancellationTask.title;
+    try {
+      const result: ApiResponse<ReviewTask> = await apiCall(`${API_BASE}/review-tasks/${taskId}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': currentWorkspace.id },
+        body: JSON.stringify({ rationale }),
+      });
+      if (result.error || !result.data) throw new Error(result.error?.message || 'The cancellation was not recorded.');
+      setCancellationTask(null);
+      setCancellationRationale('');
+      await fetchTasks();
+    } catch (cancelError) {
+      setMutationError(`Unable to cancel ${taskTitle}: ${cancelError instanceof Error ? cancelError.message : 'The request failed.'}`);
+    } finally {
+      cancellationLock.current = false;
+      setCancellationBusy(false);
     }
   };
 
@@ -653,6 +688,9 @@ export function ReviewTasks() {
                 Complete
               </Button>
             ) : null}
+            <Button variant="danger" disabled={!canCancelTask} title={!canCancelTask ? 'Cancelling a review task requires Policies.delete permission.' : undefined} onClick={(e) => { e.stopPropagation(); if (canCancelTask) { setCancellationTask(item); setCancellationRationale(''); } }}>
+              Cancel
+            </Button>
           </div>
         );
       },
@@ -839,6 +877,20 @@ export function ReviewTasks() {
         onSubmit={handleCompleteTask}
         task={selectedTask}
       />
+      <Modal
+        accessibleDialog
+        isOpen={Boolean(cancellationTask)}
+        onClose={() => { if (!cancellationBusy && !cancellationLock.current) { setCancellationTask(null); setCancellationRationale(''); } }}
+        title="Cancel review task"
+        width="520px"
+        footer={<><Button variant="secondary" disabled={cancellationBusy} onClick={() => { setCancellationTask(null); setCancellationRationale(''); }}>Keep task</Button><Button variant="danger" disabled={cancellationBusy || !canCancelTask || cancellationRationale.trim().length < 10} title={!canCancelTask ? 'Requires Policies.delete permission.' : cancellationRationale.trim().length < 10 ? 'Provide at least 10 characters of rationale.' : undefined} onClick={() => void handleCancelTask()}>{cancellationBusy ? 'Cancelling...' : 'Cancel task'}</Button></>}
+      >
+        <p>Cancel <strong>{cancellationTask?.title}</strong> while retaining the task and its recorded history.</p>
+        <label htmlFor="review-task-cancellation-rationale" style={{ display: 'grid', gap: theme.spacing[2] }}>
+          Cancellation rationale
+          <textarea id="review-task-cancellation-rationale" minLength={10} maxLength={1000} required disabled={cancellationBusy || !canCancelTask} value={cancellationRationale} onChange={(event) => setCancellationRationale(event.target.value)} rows={4} />
+        </label>
+      </Modal>
     </div>
   );
 }

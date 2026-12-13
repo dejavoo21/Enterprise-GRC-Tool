@@ -4,6 +4,7 @@ import * as reviewTasksRepo from '../repositories/reviewTasksRepo.js';
 import * as governanceDocumentsRepo from '../repositories/governanceDocumentsRepo.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
 import { getWorkspaceId } from '../workspace.js';
+import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 
 const router = Router();
 
@@ -175,6 +176,11 @@ router.post('/', requirePermission('Policies', 'create'), async (req, res) => {
       dueAt: input.dueAt,
       reminderDaysBefore: input.reminderDaysBefore,
     });
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'review_task_created', category: 'policy', targetType: 'review_task', targetId: newTask.id,
+      targetName: newTask.title, outcome: 'success', severity: 'info', source: 'backend',
+      notes: `Review task created for governance document ${newTask.documentId}.`,
+    }));
 
     const response: ApiResponse<ReviewTask> = {
       data: newTask,
@@ -201,6 +207,10 @@ router.patch('/:id', requirePermission('Policies', 'edit'), async (req, res) => 
     const { id } = req.params;
     const updates = req.body;
 
+    if (updates.status !== undefined && updates.status !== 'in_progress') {
+      return res.status(400).json({ data: null, error: { code: 'CONTROLLED_TRANSITION_REQUIRED', message: 'Use the governed completion or cancellation endpoint for terminal review-task decisions.' } });
+    }
+
     if (updates.assigneeEmail !== undefined && !isValidEmail(updates.assigneeEmail)) {
       const response: ApiResponse<null> = {
         data: null,
@@ -224,6 +234,11 @@ router.patch('/:id', requirePermission('Policies', 'edit'), async (req, res) => 
       };
       return res.status(404).json(response);
     }
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'review_task_updated', category: 'policy', targetType: 'review_task', targetId: updatedTask.id,
+      targetName: updatedTask.title, outcome: 'success', severity: 'info', source: 'backend',
+      notes: `Review task recorded as ${updatedTask.status}.`,
+    }));
 
     const response: ApiResponse<ReviewTask> = {
       data: updatedTask,
@@ -277,6 +292,11 @@ router.patch('/:id/complete', requirePermission('Policies', 'approve'), async (r
       };
       return res.status(404).json(response);
     }
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'review_task_completed', category: 'policy', targetType: 'review_task', targetId: completed.task.id,
+      targetName: completed.task.title, outcome: 'success', severity: 'medium', source: 'backend',
+      notes: `Governance document review decision recorded as ${completed.reviewLog.decision}.`,
+    }));
     const response: ApiResponse<typeof completed> = {
       data: completed,
       error: null,
@@ -295,15 +315,16 @@ router.patch('/:id/complete', requirePermission('Policies', 'approve'), async (r
   }
 });
 
-// DELETE /api/v1/review-tasks/:id
-router.delete('/:id', requirePermission('Policies', 'delete'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('Policies', 'delete'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
-
-    const deleted = await reviewTasksRepo.deleteReviewTask(workspaceId, id);
-
-    if (!deleted) {
+    const rationale = typeof req.body?.rationale === 'string' ? req.body.rationale.trim() : '';
+    if (rationale.length < 10 || rationale.length > 1000) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Cancellation rationale must contain 10 to 1000 characters.' } });
+    }
+    const cancelled = await reviewTasksRepo.cancelReviewTask(workspaceId, id);
+    if (!cancelled) {
       const response: ApiResponse<null> = {
         data: null,
         error: {
@@ -314,8 +335,12 @@ router.delete('/:id', requirePermission('Policies', 'delete'), async (req, res) 
       return res.status(404).json(response);
     }
 
-    const response: ApiResponse<{ deleted: boolean }> = {
-      data: { deleted: true },
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'review_task_cancelled', category: 'policy', targetType: 'review_task', targetId: cancelled.id,
+      targetName: cancelled.title, outcome: 'success', severity: 'medium', source: 'backend', notes: rationale,
+    }));
+    const response: ApiResponse<ReviewTask> = {
+      data: cancelled,
       error: null,
     };
 
@@ -324,12 +349,17 @@ router.delete('/:id', requirePermission('Policies', 'delete'), async (req, res) 
     const response: ApiResponse<null> = {
       data: null,
       error: {
-        code: 'DELETE_TASK_ERROR',
-        message: error instanceof Error ? error.message : 'Failed to delete review task',
+        code: 'CANCEL_TASK_ERROR',
+        message: error instanceof Error ? error.message : 'Failed to cancel review task',
       },
     };
-    res.status(500).json(response);
+    res.status(error instanceof Error && /Only an open|changed before/.test(error.message) ? 409 : 500).json(response);
   }
 });
+
+router.delete('/:id', requirePermission('Policies', 'delete'), (_req, res) => res.status(405).json({
+  data: null,
+  error: { code: 'CONTROLLED_CANCELLATION_REQUIRED', message: 'Review tasks retain their history. Use the cancellation endpoint with a reviewed rationale.' },
+}));
 
 export default router;

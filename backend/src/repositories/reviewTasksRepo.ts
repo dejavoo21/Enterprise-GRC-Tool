@@ -260,6 +260,7 @@ export async function updateReviewTask(
     const updateFields: string[] = [];
     const params: any[] = [id, workspaceId];
     let paramIndex = 3;
+    let lifecyclePredicate = " AND status NOT IN ('completed', 'cancelled')";
 
     if (updates.title !== undefined) {
       updateFields.push(`title = $${paramIndex}`);
@@ -282,9 +283,13 @@ export async function updateReviewTask(
       paramIndex++;
     }
     if (updates.status !== undefined) {
+      if (updates.status !== 'in_progress') {
+        throw new Error('Use the governed completion or cancellation workflow for terminal review-task decisions.');
+      }
       updateFields.push(`status = $${paramIndex}`);
       params.push(updates.status);
       paramIndex++;
+      lifecyclePredicate = " AND status IN ('open', 'overdue')";
     }
     if (updates.dueAt !== undefined) {
       updateFields.push(`due_at = $${paramIndex}`);
@@ -304,7 +309,7 @@ export async function updateReviewTask(
     updateFields.push(`updated_at = NOW()`);
 
     const result = await query<any>(
-      `UPDATE review_tasks SET ${updateFields.join(', ')} WHERE id = $1 AND workspace_id = $2 RETURNING *`,
+      `UPDATE review_tasks SET ${updateFields.join(', ')} WHERE id = $1 AND workspace_id = $2${lifecyclePredicate} RETURNING *`,
       params
     );
 
@@ -369,18 +374,40 @@ export async function getAllTasksDueForReminder(): Promise<ReviewTask[]> {
   }
 }
 
-export async function deleteReviewTask(
+export async function cancelReviewTask(
   workspaceId: string,
-  id: string
-): Promise<boolean> {
+  id: string,
+): Promise<ReviewTask | null> {
+  const client = await pool.connect();
   try {
-    const result = await query(
-      'DELETE FROM review_tasks WHERE id = $1 AND workspace_id = $2',
-      [id, workspaceId]
+    await client.query('BEGIN');
+    const current = await client.query<any>(
+      `SELECT * FROM review_tasks
+       WHERE id = $1 AND workspace_id = $2
+       FOR UPDATE`,
+      [id, workspaceId],
     );
-    return result.rowCount ? result.rowCount > 0 : false;
+    if (!current.rows[0]) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    if (!['open', 'in_progress', 'overdue'].includes(current.rows[0].status)) {
+      throw new Error('Only an open, in-progress or overdue review task can be cancelled.');
+    }
+    const updated = await client.query<any>(
+      `UPDATE review_tasks
+       SET status = 'cancelled', updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2 AND status = $3
+       RETURNING *`,
+      [id, workspaceId, current.rows[0].status],
+    );
+    if (!updated.rows[0]) throw new Error('The review task changed before cancellation.');
+    await client.query('COMMIT');
+    return rowToReviewTask(updated.rows[0]);
   } catch (error) {
-    console.error('Error deleting review task:', error);
+    await client.query('ROLLBACK');
     throw error;
+  } finally {
+    client.release();
   }
 }
