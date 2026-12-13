@@ -104,6 +104,14 @@ test('enterprise posture excludes absent training evidence from its weighting', 
   assert.doesNotMatch(engine, /completionScore \?\? 75/);
 });
 
+test('training KPI definitions without recorded snapshots remain unassessed', () => {
+  const page = read('../frontend/src/pages/TrainingKpis.tsx');
+  assert.match(page, /const latestValue = kpiSnapshots\[0\]\?\.value;/);
+  assert.match(page, /item\.latestValue !== undefined \? `\$\{item\.latestValue\.toFixed\(1\)\}%` : 'Not assessed'/);
+  assert.doesNotMatch(page, /kpiSnapshots\[0\]\?\.value \?\? 0/);
+  assert.match(page, /repeat\(auto-fit, minmax\(160px, 1fr\)\)/);
+});
+
 test('training entry workflows reject duplicate requests and lock captured values', () => {
   const assignment = read('../frontend/src/components/TrainingAssignmentModal.tsx');
   const campaign = read('../frontend/src/components/AwarenessCampaignModal.tsx');

@@ -16,8 +16,9 @@ import type {
 import { KPI_CATEGORY_LABELS } from '../types/trainingPractice';
 
 // Extended summary type with id for DataTable
-interface KpiSummaryRow extends KpiSummary {
+interface KpiSummaryRow extends Omit<KpiSummary, 'latestValue'> {
   id: string;
+  latestValue?: number;
 }
 
 interface ApiResponse<T> {
@@ -364,10 +365,14 @@ export function TrainingKpis() {
         .filter((s) => s.kpiId === kpi.id)
         .sort((a, b) => new Date(b.periodEnd).getTime() - new Date(a.periodEnd).getTime());
 
-      const latestValue = kpiSnapshots[0]?.value ?? 0;
+      const latestValue = kpiSnapshots[0]?.value;
       const previousValue = kpiSnapshots[1]?.value;
-      const change = previousValue !== undefined ? latestValue - previousValue : undefined;
-      const changePercent = previousValue !== undefined && previousValue !== 0 ? (change! / previousValue) * 100 : undefined;
+      const change = latestValue !== undefined && previousValue !== undefined
+        ? latestValue - previousValue
+        : undefined;
+      const changePercent = change !== undefined && previousValue !== undefined && previousValue !== 0
+        ? (change / previousValue) * 100
+        : undefined;
 
       // Determine if improving based on target direction
       let isImproving: boolean | undefined;
@@ -421,7 +426,7 @@ export function TrainingKpis() {
       header: 'Latest Value',
       render: (item: KpiSummaryRow) => (
         <span style={{ fontWeight: theme.typography.weights.semibold, fontSize: theme.typography.sizes.base }}>
-          {item.latestValue.toFixed(1)}%
+          {item.latestValue !== undefined ? `${item.latestValue.toFixed(1)}%` : 'Not assessed'}
         </span>
       ),
     },
@@ -537,7 +542,7 @@ export function TrainingKpis() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(5, 1fr)',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
           gap: theme.spacing[4],
           marginBottom: theme.spacing[6],
         }}
