@@ -36,6 +36,15 @@ test('training engagement lifecycle permits only reviewed transitions', () => {
   assert.equal(isTrainingEngagementStatus('deleted'), false);
 });
 
+test('training engagement mutations emit activity ledger events', () => {
+  const routes = read('src/routes/training-engagements.ts');
+  assert.match(routes, /summary: `Created training engagement/);
+  assert.match(routes, /summary: `Updated training engagement/);
+  assert.match(routes, /summary: `Changed training engagement status/);
+  assert.match(routes, /summary: `Updated framework mappings for training engagement/);
+  assert.equal((routes.match(/entityType: 'training_engagement'/g) || []).length, 4);
+});
+
 test('training assignment mutations enforce workspace membership, permissions and audit history', () => {
   const routes = read('src/routes/training.ts');
   const repository = read('src/repositories/trainingCoursesRepo.ts');

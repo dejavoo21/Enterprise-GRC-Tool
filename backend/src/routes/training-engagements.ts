@@ -185,6 +185,20 @@ router.post('/', requirePermission('Training', 'create'), async (req, res) => {
       frameworkCodes: input.frameworkCodes,
     });
 
+    if (req.authUser) {
+      await logActivity(buildLogInputFromRequest(req, {
+        entityType: 'training_engagement',
+        entityId: newEngagement.id,
+        action: 'create',
+        summary: `Created training engagement "${newEngagement.title}"`,
+        details: {
+          engagementType: newEngagement.engagementType,
+          status: newEngagement.status,
+          frameworkCodes: newEngagement.frameworkCodes ?? [],
+        },
+      }));
+    }
+
     const response: ApiResponse<TrainingEngagement> = {
       data: newEngagement,
       error: null,
@@ -260,6 +274,16 @@ router.patch('/:id', requirePermission('Training', 'edit'), async (req, res) => 
         },
       };
       return res.status(404).json(response);
+    }
+
+    if (req.authUser) {
+      await logActivity(buildLogInputFromRequest(req, {
+        entityType: 'training_engagement',
+        entityId: updatedEngagement.id,
+        action: 'update',
+        summary: `Updated training engagement "${updatedEngagement.title}"`,
+        details: { fields: Object.keys(updates) },
+      }));
     }
 
     const response: ApiResponse<TrainingEngagement> = {
@@ -367,6 +391,16 @@ router.put('/:id/frameworks', requirePermission('Training', 'edit'), async (req,
 
     await trainingEngagementsRepo.setEngagementFrameworks(workspaceId, id, frameworkCodes);
     const updatedFrameworks = await trainingEngagementsRepo.getEngagementFrameworks(workspaceId, id);
+
+    if (req.authUser) {
+      await logActivity(buildLogInputFromRequest(req, {
+        entityType: 'training_engagement',
+        entityId: engagement.id,
+        action: 'update',
+        summary: `Updated framework mappings for training engagement "${engagement.title}"`,
+        details: { frameworkCodes: updatedFrameworks },
+      }));
+    }
 
     const response: ApiResponse<string[]> = {
       data: updatedFrameworks,
