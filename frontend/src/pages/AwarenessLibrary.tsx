@@ -106,10 +106,12 @@ function ContentModal({
   isOpen,
   onClose,
   onSubmit,
+  item,
 }: {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (input: CreateAwarenessContentInput) => Promise<void>;
+  item?: AwarenessContent | null;
 }) {
   const { frameworks, getFrameworkColor } = useFrameworks();
   const [formData, setFormData] = useState<CreateAwarenessContentInput>({
@@ -123,6 +125,25 @@ function ContentModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitLock = useRef(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    setFormData(item ? {
+      type: item.type,
+      title: item.title,
+      summary: item.summary || '',
+      source: item.source,
+      linkUrl: item.linkUrl || '',
+      frameworkCodes: item.frameworkCodes || [],
+    } : {
+      type: 'breach_report',
+      title: '',
+      summary: '',
+      source: undefined,
+      linkUrl: '',
+      frameworkCodes: [],
+    });
+    setError(null);
+  }, [isOpen, item]);
   const requestClose = () => {
     if (!isSubmitting && !submitLock.current) onClose();
   };
@@ -147,17 +168,9 @@ function ContentModal({
         linkUrl: formData.linkUrl || undefined,
         summary: formData.summary || undefined,
       });
-      setFormData({
-        type: 'breach_report',
-        title: '',
-        summary: '',
-        source: undefined,
-        linkUrl: '',
-        frameworkCodes: [],
-      });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create content');
+      setError(err instanceof Error ? err.message : `Failed to ${item ? 'update' : 'create'} content`);
     } finally {
       submitLock.current = false;
       setIsSubmitting(false);
@@ -194,7 +207,7 @@ function ContentModal({
       accessibleDialog
       isOpen={isOpen}
       onClose={requestClose}
-      title="Add Library Item"
+      title={item ? 'Edit Library Item' : 'Add Library Item'}
       width="640px"
       footer={
         <>
@@ -202,7 +215,7 @@ function ContentModal({
             Cancel
           </Button>
           <Button variant="primary" onClick={handleSubmit} disabled={isSubmitting}>
-            {isSubmitting ? 'Adding...' : 'Add Item'}
+            {isSubmitting ? 'Saving...' : item ? 'Save Changes' : 'Add Item'}
           </Button>
         </>
       }
@@ -349,10 +362,16 @@ export function AwarenessLibrary() {
   const { frameworks, getFrameworkName, getFrameworkColor } = useFrameworks();
   const { hasPermission } = useAuth();
   const canCreate = hasPermission('Training', 'create');
+  const canEdit = hasPermission('Training', 'edit');
+  const canDelete = hasPermission('Training', 'delete');
   const [content, setContent] = useState<AwarenessContent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<AwarenessContent | null>(null);
+  const [archiveItem, setArchiveItem] = useState<AwarenessContent | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const archiveLock = useRef(false);
   const [typeFilter, setTypeFilter] = useState<AwarenessContentType | ''>('');
   const [frameworkFilter, setFrameworkFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -401,6 +420,42 @@ export function AwarenessLibrary() {
     }
 
     await fetchContent();
+  };
+
+  const handleUpdateContent = async (input: CreateAwarenessContentInput) => {
+    if (!canEdit || !editingItem || editingItem.workspaceId !== currentWorkspace.id) {
+      throw new Error('Training.edit permission is required for a workspace-owned library item.');
+    }
+    const result = await apiCall<ApiResponse<AwarenessContent>>(`${API_BASE}/awareness-content/${editingItem.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Workspace-Id': currentWorkspace.id },
+      body: JSON.stringify(input),
+    });
+    if (result.error || !result.data) throw new Error(result.error?.message || 'Unable to update the library item.');
+    setEditingItem(null);
+    await fetchContent();
+  };
+
+  const handleArchiveContent = async () => {
+    if (!canDelete || !archiveItem || archiveItem.workspaceId !== currentWorkspace.id || archiveLock.current) return;
+    archiveLock.current = true;
+    setArchiveBusy(true);
+    setError(null);
+    const itemId = archiveItem.id;
+    try {
+      const result = await apiCall<ApiResponse<{ deleted: boolean }>>(`${API_BASE}/awareness-content/${itemId}`, {
+        method: 'DELETE',
+        headers: { 'X-Workspace-Id': currentWorkspace.id },
+      });
+      if (result.error || !result.data?.deleted) throw new Error(result.error?.message || 'Unable to archive the library item.');
+      setArchiveItem(null);
+      await fetchContent();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to archive the library item.');
+    } finally {
+      archiveLock.current = false;
+      setArchiveBusy(false);
+    }
   };
 
   // Count by type for summary cards
@@ -462,7 +517,7 @@ export function AwarenessLibrary() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(6, 1fr)',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
           gap: theme.spacing[3],
           marginBottom: theme.spacing[6],
         }}
@@ -688,6 +743,7 @@ export function AwarenessLibrary() {
                 <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>
                   {new Date(item.createdAt).toLocaleDateString()}
                 </span>
+                <div style={{ display: 'flex', gap: theme.spacing[2], alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 {item.linkUrl && (
                   <a
                     href={item.linkUrl}
@@ -702,6 +758,13 @@ export function AwarenessLibrary() {
                     Open Link
                   </a>
                 )}
+                {item.workspaceId === currentWorkspace.id ? (
+                  <>
+                    <Button size="sm" variant="outline" disabled={!canEdit} title={!canEdit ? 'Requires Training.edit permission.' : undefined} onClick={() => { if (canEdit) setEditingItem(item); }}>Edit</Button>
+                    <Button size="sm" variant="danger" disabled={!canDelete} title={!canDelete ? 'Requires Training.delete permission.' : undefined} onClick={() => { if (canDelete) setArchiveItem(item); }}>Remove</Button>
+                  </>
+                ) : <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Shared · read only</span>}
+                </div>
               </div>
             </Card>
           ))}
@@ -709,6 +772,18 @@ export function AwarenessLibrary() {
       )}
 
       <ContentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onSubmit={handleCreateContent} />
+      <ContentModal isOpen={Boolean(editingItem)} item={editingItem} onClose={() => setEditingItem(null)} onSubmit={handleUpdateContent} />
+      <Modal
+        accessibleDialog
+        isOpen={Boolean(archiveItem)}
+        onClose={() => { if (!archiveBusy && !archiveLock.current) setArchiveItem(null); }}
+        title="Remove library item"
+        width="520px"
+        footer={<><Button variant="secondary" disabled={archiveBusy} onClick={() => setArchiveItem(null)}>Cancel</Button><Button variant="danger" disabled={archiveBusy || !canDelete} title={!canDelete ? 'Requires Training.delete permission.' : undefined} onClick={() => void handleArchiveContent()}>{archiveBusy ? 'Removing...' : 'Remove item'}</Button></>}
+      >
+        <p><strong>{archiveItem?.title}</strong> will be permanently removed from this workspace library.</p>
+        <p>Shared global content is unaffected. The removal remains recorded in the Activity Ledger.</p>
+      </Modal>
     </div>
   );
 }

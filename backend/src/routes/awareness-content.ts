@@ -2,13 +2,15 @@ import { Router } from 'express';
 import type { ApiResponse, AwarenessContent, AwarenessContentType } from '../types/models.js';
 import * as awarenessContentRepo from '../repositories/awarenessContentRepo.js';
 import { getWorkspaceId } from '../workspace.js';
+import { requirePermission } from '../middleware/permissionMiddleware.js';
+import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 
 const router = Router();
 
 // GET /api/v1/awareness-content
 // Returns all awareness content visible to the current workspace
 // (global content + workspace-specific content)
-router.get('/', async (req, res) => {
+router.get('/', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { type, frameworkCode, search } = req.query;
@@ -39,7 +41,7 @@ router.get('/', async (req, res) => {
 
 // GET /api/v1/awareness-content/types
 // Returns available content types for filtering
-router.get('/types', (_req, res) => {
+router.get('/types', requirePermission('Training', 'view'), (_req, res) => {
   const types: AwarenessContentType[] = [
     'proposal_template',
     'sow_template',
@@ -63,7 +65,7 @@ router.get('/types', (_req, res) => {
 });
 
 // GET /api/v1/awareness-content/:id
-router.get('/:id', async (req, res) => {
+router.get('/:id', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -104,7 +106,7 @@ router.get('/:id', async (req, res) => {
 
 // POST /api/v1/awareness-content
 // Creates new workspace-specific awareness content
-router.post('/', async (req, res) => {
+router.post('/', requirePermission('Training', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const input = req.body;
@@ -170,6 +172,11 @@ router.post('/', async (req, res) => {
       linkUrl: input.linkUrl,
       frameworkCodes: input.frameworkCodes || [],
     });
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'awareness_content_created', category: 'training', targetType: 'awareness_content',
+      targetId: newContent.id, targetName: newContent.title, outcome: 'success', severity: 'info', source: 'backend',
+      notes: `Created ${newContent.type} library content.`,
+    }));
 
     const response: ApiResponse<AwarenessContent> = {
       data: newContent,
@@ -190,7 +197,7 @@ router.post('/', async (req, res) => {
 });
 
 // PATCH /api/v1/awareness-content/:id
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', requirePermission('Training', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -208,6 +215,11 @@ router.patch('/:id', async (req, res) => {
       };
       return res.status(404).json(response);
     }
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'awareness_content_updated', category: 'training', targetType: 'awareness_content',
+      targetId: updatedContent.id, targetName: updatedContent.title, outcome: 'success', severity: 'info', source: 'backend',
+      notes: `Updated ${updatedContent.type} library content.`,
+    }));
 
     const response: ApiResponse<AwarenessContent> = {
       data: updatedContent,
@@ -228,10 +240,11 @@ router.patch('/:id', async (req, res) => {
 });
 
 // DELETE /api/v1/awareness-content/:id
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('Training', 'delete'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
+    const content = await awarenessContentRepo.getAwarenessContentById(workspaceId, id);
     const deleted = await awarenessContentRepo.deleteAwarenessContent(workspaceId, id);
 
     if (!deleted) {
@@ -244,6 +257,11 @@ router.delete('/:id', async (req, res) => {
       };
       return res.status(404).json(response);
     }
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'awareness_content_removed', category: 'training', targetType: 'awareness_content',
+      targetId: id, targetName: content?.title, outcome: 'success', severity: 'medium', source: 'backend',
+      notes: 'Removed workspace-owned awareness library content while preserving this Activity Ledger event.',
+    }));
 
     const response: ApiResponse<{ deleted: boolean }> = {
       data: { deleted: true },
@@ -268,7 +286,7 @@ router.delete('/:id', async (req, res) => {
 // ============================================
 
 // GET /api/v1/awareness-content/:id/frameworks
-router.get('/:id/frameworks', async (req, res) => {
+router.get('/:id/frameworks', requirePermission('Training', 'view'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
@@ -307,20 +325,20 @@ router.get('/:id/frameworks', async (req, res) => {
 });
 
 // PUT /api/v1/awareness-content/:id/frameworks
-router.put('/:id/frameworks', async (req, res) => {
+router.put('/:id/frameworks', requirePermission('Training', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
     const { frameworkCodes } = req.body;
 
-    // Verify content exists
+    // Global library entries are visible but immutable from a workspace.
     const content = await awarenessContentRepo.getAwarenessContentById(workspaceId, id);
-    if (!content) {
+    if (!content || content.workspaceId !== workspaceId) {
       const response: ApiResponse<null> = {
         data: null,
         error: {
           code: 'NOT_FOUND',
-          message: `Awareness content with ID ${id} not found`,
+          message: `Awareness content with ID ${id} not found or is global (cannot be updated)`,
         },
       };
       return res.status(404).json(response);
@@ -337,8 +355,19 @@ router.put('/:id/frameworks', async (req, res) => {
       return res.status(400).json(response);
     }
 
-    await awarenessContentRepo.setAwarenessContentFrameworks(id, frameworkCodes);
+    const updated = await awarenessContentRepo.setAwarenessContentFrameworks(workspaceId, id, frameworkCodes);
+    if (!updated) {
+      return res.status(404).json({
+        data: null,
+        error: { code: 'NOT_FOUND', message: `Awareness content with ID ${id} is no longer editable in this workspace` },
+      });
+    }
     const updatedFrameworks = await awarenessContentRepo.getAwarenessContentFrameworks(id);
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'awareness_content_frameworks_updated', category: 'training', targetType: 'awareness_content',
+      targetId: id, targetName: content.title, outcome: 'success', severity: 'info', source: 'backend',
+      notes: `Recorded ${updatedFrameworks.length} framework link${updatedFrameworks.length === 1 ? '' : 's'}.`,
+    }));
 
     const response: ApiResponse<string[]> = {
       data: updatedFrameworks,

@@ -1,5 +1,5 @@
 import { AwarenessContent, CreateAwarenessContentInput, AwarenessContentType } from '../types/models';
-import { query } from '../db';
+import { pool, query } from '../db';
 
 export interface AwarenessContentFilter {
   type?: AwarenessContentType;
@@ -97,7 +97,7 @@ export async function createAwarenessContent(
 
     // Set frameworks if provided
     if (input.frameworkCodes && input.frameworkCodes.length > 0) {
-      await setAwarenessContentFrameworks(id, input.frameworkCodes);
+      await setAwarenessContentFrameworks(workspaceId, id, input.frameworkCodes);
     }
 
     const content = rowToAwarenessContent(result.rows[0]);
@@ -162,12 +162,16 @@ export async function updateAwarenessContent(
 
       content = result.rows.length > 0 ? rowToAwarenessContent(result.rows[0]) : null;
     } else {
-      content = await getAwarenessContentById(workspaceId, id);
+      const result = await query<any>(
+        'SELECT * FROM awareness_content WHERE id = $1 AND workspace_id = $2',
+        [id, workspaceId],
+      );
+      content = result.rows.length > 0 ? rowToAwarenessContent(result.rows[0]) : null;
     }
 
     // Update frameworks if provided
     if (content && input.frameworkCodes !== undefined) {
-      await setAwarenessContentFrameworks(id, input.frameworkCodes);
+      await setAwarenessContentFrameworks(workspaceId, id, input.frameworkCodes);
       content.frameworkCodes = input.frameworkCodes;
     }
 
@@ -210,12 +214,23 @@ export async function getAwarenessContentFrameworks(contentId: string): Promise<
 }
 
 export async function setAwarenessContentFrameworks(
+  workspaceId: string | null,
   contentId: string,
   frameworkCodes: string[]
-): Promise<void> {
+): Promise<boolean> {
+  const client = await pool.connect();
   try {
-    // First, delete existing mappings
-    await query(
+    await client.query('BEGIN');
+    const ownedContent = await client.query(
+      'SELECT id FROM awareness_content WHERE id = $1 AND workspace_id IS NOT DISTINCT FROM $2 FOR UPDATE',
+      [contentId, workspaceId],
+    );
+    if (ownedContent.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+
+    await client.query(
       'DELETE FROM awareness_content_frameworks WHERE content_id = $1',
       [contentId]
     );
@@ -227,13 +242,18 @@ export async function setAwarenessContentFrameworks(
         return `('${id}', $1, $${idx + 2})`;
       }).join(', ');
 
-      await query(
+      await client.query(
         `INSERT INTO awareness_content_frameworks (id, content_id, framework_code) VALUES ${values}`,
         [contentId, ...frameworkCodes]
       );
     }
+    await client.query('COMMIT');
+    return true;
   } catch (error) {
+    await client.query('ROLLBACK');
     console.error('Error setting awareness content frameworks:', error);
     throw error;
+  } finally {
+    client.release();
   }
 }

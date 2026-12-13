@@ -133,6 +133,15 @@ test('training assignment UI uses reviewed real-record selection', () => {
   assert.match(awarenessLibrary, /onClick=\{requestClose\} disabled=\{isSubmitting\}/);
   assert.match(awarenessLibrary, /role="alert"/);
   assert.match(awarenessLibrary, /repeat\(auto-fit, minmax\(220px, 1fr\)\)/);
+  assert.match(awarenessLibrary, /hasPermission\('Training', 'create'\)/);
+  assert.match(awarenessLibrary, /hasPermission\('Training', 'edit'\)/);
+  assert.match(awarenessLibrary, /hasPermission\('Training', 'delete'\)/);
+  assert.match(awarenessLibrary, /editingItem\.workspaceId !== currentWorkspace\.id/);
+  assert.match(awarenessLibrary, /archiveItem\.workspaceId !== currentWorkspace\.id/);
+  assert.match(awarenessLibrary, /Shared · read only/);
+  assert.match(awarenessLibrary, /title="Remove library item"/);
+  assert.match(awarenessLibrary, /method: 'PATCH'/);
+  assert.match(awarenessLibrary, /method: 'DELETE'/);
   for (const guardedEntry of [courseModal, kpiPage]) {
     assert.match(guardedEntry, /onClose=\{requestClose\}/);
     assert.match(guardedEntry, /aria-busy=\{isSubmitting\}/);
@@ -144,4 +153,25 @@ test('training assignment UI uses reviewed real-record selection', () => {
   assert.equal((kpiPage.match(/htmlFor="training-kpi-/g) || []).length, 5);
   assert.match(operations, /className="training-operations__table"/);
   assert.doesNotMatch(modal, /sample|placeholder learner/i);
+});
+
+test('awareness library mutations preserve exact workspace ownership and permissions', () => {
+  const routes = read('src/routes/awareness-content.ts');
+  const repository = read('src/repositories/awarenessContentRepo.ts');
+
+  assert.match(routes, /router\.post\('\/', requirePermission\('Training', 'create'\)/);
+  assert.match(routes, /router\.patch\('\/:id', requirePermission\('Training', 'edit'\)/);
+  assert.match(routes, /router\.delete\('\/:id', requirePermission\('Training', 'delete'\)/);
+  assert.match(routes, /router\.put\('\/:id\/frameworks', requirePermission\('Training', 'edit'\)/);
+  assert.match(routes, /content\.workspaceId !== workspaceId/);
+  assert.match(routes, /setAwarenessContentFrameworks\(workspaceId, id, frameworkCodes\)/);
+  assert.match(routes, /awareness_content_created/);
+  assert.match(routes, /awareness_content_updated/);
+  assert.match(routes, /awareness_content_removed/);
+  assert.match(routes, /awareness_content_frameworks_updated/);
+  assert.match(repository, /workspace_id IS NOT DISTINCT FROM \$2 FOR UPDATE/);
+  assert.match(repository, /await client\.query\('BEGIN'\)/);
+  assert.match(repository, /await client\.query\('COMMIT'\)/);
+  assert.match(repository, /await client\.query\('ROLLBACK'\)/);
+  assert.doesNotMatch(repository, /setAwarenessContentFrameworks\(id,/);
 });
