@@ -90,6 +90,15 @@ test('workflow controls consume static and source-module effective permissions',
   assert.match(page, /disabled=\{workflowPending\|\|!canDecideAssignment\|\|decisionComments/);
 });
 
+test('workflow initiation only exposes templates with source view and create permission', () => {
+  assert.match(page, /const creatableTemplates = state\.templates\.filter\(item=>item\.status==='active'&&hasPermission\(item\.sourceModule,'view'\)&&hasPermission\(item\.sourceModule,'create'\)\)/);
+  assert.match(page, /disabled=\{workflowPending\|\|\(!showWorkflowForm&&!creatableTemplates\.length\)\}/);
+  assert.match(page, /No active workflow template is available with source view and create permission\./);
+  assert.match(page, /\{creatableTemplates\.map\(item=>/);
+  assert.match(routes, /initiation-options\/:templateId[\s\S]*template\.sourceModule, 'view'/);
+  assert.match(routes, /router\.post\('\/'[\s\S]*template\.sourceModule, 'create'/);
+});
+
 test('workflow transfer and cancellation are governed, audited and operable', () => {
   assert.match(repository, /Assignment is already assigned to this workspace member/);
   assert.match(repository, /client\.query\('BEGIN'\)[\s\S]*workflow_cancelled[\s\S]*client\.query\('COMMIT'\)/);
