@@ -1,5 +1,7 @@
 name: LAFLO Codex coordination (controlled)
-# Manual-only rollout. No automatic executions until reviewed.
+run-name: LAFLO Codex coordination / ${{ inputs.task_id }}
+
+# Manual-only rollout. Automatic issue triggers are intentionally absent.
 on:
   workflow_dispatch:
     inputs:
@@ -9,23 +11,83 @@ on:
         required: true
         options:
           - coordination-smoke
+      task_id:
+        description: Unique ID, for example LAFLO-CODEX-SMOKE-20261214-A1B2C3
+        type: string
+        required: true
+      expected_sha:
+        description: Exact main commit approved for this smoke run
+        type: string
+        required: true
+      cost_approved:
+        description: Confirm the separately approved API and Actions spending cap is active
+        type: boolean
+        required: true
+        default: false
+
 permissions:
   contents: read
+
 concurrency:
-  group: laflo-codex-coordination
+  group: laflo-codex-coordination-${{ inputs.task_id }}
   cancel-in-progress: false
+
 jobs:
   codex:
-    if: github.actor == 'dejavoo21' && github.repository == 'dejavoo21/Enterprise-GRC-Tool'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.actor == 'dejavoo21' &&
+      github.repository == 'dejavoo21/Enterprise-GRC-Tool' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.expected_sha == github.sha
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     permissions:
+      actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v5
+      - name: Check out the approved main commit without credentials
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.0.0
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 1
+
+      - name: Validate trusted dispatch contract
+        env:
+          LAFLO_ACTOR: ${{ github.actor }}
+          LAFLO_REPOSITORY: ${{ github.repository }}
+          LAFLO_EVENT_NAME: ${{ github.event_name }}
+          LAFLO_REF: ${{ github.ref }}
+          LAFLO_SHA: ${{ github.sha }}
+          LAFLO_TASK: ${{ inputs.task }}
+          LAFLO_TASK_ID: ${{ inputs.task_id }}
+          LAFLO_EXPECTED_SHA: ${{ inputs.expected_sha }}
+          LAFLO_COST_APPROVED: ${{ inputs.cost_approved }}
+          LAFLO_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node .github/codex/validate-coordination-dispatch.cjs
+
+      - name: Reject duplicate task IDs
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+        with:
+          script: |
+            const title = `LAFLO Codex coordination / ${process.env.TASK_ID}`;
+            const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'laflo-codex-coordination.yml',
+              event: 'workflow_dispatch',
+              per_page: 100,
+            });
+            const duplicates = runs.filter((run) =>
+              run.id !== context.runId && run.display_title === title
+            );
+            if (duplicates.length > 0) {
+              core.setFailed(`Task ID ${process.env.TASK_ID} has already been used.`);
+            }
+
       - name: Check required credential
         env:
           KEY_PRESENT: ${{ secrets.OPENAI_API_KEY != '' }}
@@ -34,35 +96,55 @@ jobs:
             echo '::error::Configure OPENAI_API_KEY as a GitHub Actions secret before running Codex.'
             exit 1
           fi
-      # The prompt is deliberately limited to non-sensitive repository metadata.
+
       - name: Execute read-only Codex smoke task
-        id: execute
-        uses: openai/codex-action@v1
+        uses: openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114 # v1 reviewed 2026-12-14
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           permission-profile: ':read-only'
           safety-strategy: drop-sudo
+          allow-users: dejavoo21
+          codex-version: 0.177.4
+          model: gpt-5.3-codex
+          effort: low
           prompt-file: .github/codex/prompts/coordination-readonly.md
+          output-schema-file: .github/codex/schemas/coordination-smoke-output.schema.json
+
   report:
     needs: codex
-    if: always() && github.actor == 'dejavoo21' && needs.codex.result != 'skipped'
+    if: >-
+      always() &&
+      github.actor == 'dejavoo21' &&
+      github.repository == 'dejavoo21/Enterprise-GRC-Tool' &&
+      github.ref == 'refs/heads/main' &&
+      needs.codex.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
     steps:
-      - name: Report result to Issue 4
-        uses: actions/github-script@v7
+      - name: Report status-only result to Issue 4
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         env:
           RUN_RESULT: ${{ needs.codex.result }}
+          TASK_ID: ${{ inputs.task_id }}
           TASK_NAME: ${{ inputs.task }}
         with:
           script: |
-            const body = ['### Automated coordination report (read-only)',
-              '- Task: ' + process.env.TASK_NAME,
-              '- Result: ' + process.env.RUN_RESULT,
-              '- Run: ' + context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
-              '- Commit: ' + context.sha,
+            const body = [
+              '### Automated coordination report (read-only)',
+              `- Task ID: ${process.env.TASK_ID}`,
+              `- Task: ${process.env.TASK_NAME}`,
+              `- Result: ${process.env.RUN_RESULT}`,
+              `- Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              `- Commit: ${context.sha}`,
               '- No release, migration or deployment authorised.',
-              '', 'Codex output is intentionally not posted to this public issue. See the Actions run for validation.'].join('\n');
-            await github.rest.issues.createComment({owner: context.repo.owner,repo: context.repo.repo,issue_number:4,body});
+              '',
+              'Codex output is intentionally not posted to this public issue. The smoke output is limited to non-sensitive filename-presence results in the Actions log.',
+            ].join('\n');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: 4,
+              body,
+            });

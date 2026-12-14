@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "verified_filename_presence", "runner", "next"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["PASS", "BLOCKED"]
+    },
+    "verified_filename_presence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "AGENTS.md",
+        "docs/development/LAFLO_TASK_QUEUE.md",
+        ".github/workflows/enterprise-release-validation.yml"
+      ],
+      "properties": {
+        "AGENTS.md": { "type": "boolean" },
+        "docs/development/LAFLO_TASK_QUEUE.md": { "type": "boolean" },
+        ".github/workflows/enterprise-release-validation.yml": { "type": "boolean" }
+      }
+    },
+    "runner": {
+      "const": "GitHub Actions read-only smoke test"
+    },
+    "next": {
+      "const": "Human review of the run and security gates before enabling further tasks"
+    }
+  }
+}
