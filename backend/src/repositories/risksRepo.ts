@@ -363,13 +363,3 @@ export async function transferRisk(workspaceId: string, id: string, rationale: s
     client.release();
   }
 }
-
-export async function deleteRisk(workspaceId: string, id: string): Promise<boolean> {
-  try {
-    const result = await query('DELETE FROM risks WHERE id = $1 AND workspace_id = $2', [id, workspaceId]);
-    return result.rowCount ? result.rowCount > 0 : false;
-  } catch (error) {
-    console.error('Error deleting risk:', error);
-    throw error;
-  }
-}

@@ -225,13 +225,3 @@ export async function archiveEvidenceUsage(workspaceId:string,evidenceId:string,
   const result=await query(`UPDATE evidence_usage_links SET status='archived',archived_at=NOW() WHERE workspace_id=$1 AND evidence_id=$2 AND id=$3 RETURNING id`,[workspaceId,evidenceId,linkId]);
   return Boolean(result.rowCount);
 }
-
-export async function deleteEvidence(workspaceId: string, id: string): Promise<boolean> {
-  try {
-    const result = await query('DELETE FROM evidence WHERE id = $1 AND workspace_id = $2', [id, workspaceId]);
-    return result.rowCount ? result.rowCount > 0 : false;
-  } catch (error) {
-    console.error('Error deleting evidence:', error);
-    throw error;
-  }
-}

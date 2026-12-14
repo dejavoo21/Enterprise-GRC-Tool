@@ -216,11 +216,6 @@ export async function updateVendor(workspaceId: string, id: string, input: Parti
   return rowToVendor(result.rows[0]);
 }
 
-export async function deleteVendor(workspaceId: string, id: string): Promise<boolean> {
-  const result = await query('DELETE FROM vendors WHERE id = $1 AND workspace_id = $2', [id, workspaceId]);
-  return result.rowCount ? result.rowCount > 0 : false;
-}
-
 export async function transitionVendor(workspaceId: string, id: string, nextStatus: SupplierStatus, actorId: string, reason?: string): Promise<Vendor | null> {
   const reasonError = validateSupplierLifecycleReason(reason);
   if (reasonError) throw new Error(reasonError);

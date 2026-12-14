@@ -885,8 +885,3 @@ export async function bulkUpdateAssets(workspaceId: string, input: BulkAssetUpda
   }
   return updated;
 }
-
-export async function deleteAsset(workspaceId: string, id: string): Promise<boolean> {
-  const result = await query('DELETE FROM assets WHERE id = $1 AND workspace_id = $2', [id, workspaceId]);
-  return Boolean(result.rowCount && result.rowCount > 0);
-}

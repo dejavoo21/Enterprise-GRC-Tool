@@ -148,16 +148,6 @@ export async function updateControl(workspaceId: string, id: string, input: Part
   }
 }
 
-export async function deleteControl(workspaceId: string, id: string): Promise<boolean> {
-  try {
-    const result = await query('DELETE FROM controls WHERE id = $1 AND workspace_id = $2', [id, workspaceId]);
-    return result.rowCount ? result.rowCount > 0 : false;
-  } catch (error) {
-    console.error('Error deleting control:', error);
-    throw error;
-  }
-}
-
 export async function archiveControl(workspaceId: string, id: string): Promise<{ control: Control | null; dependencies: { evidence: number; treatments: number } }> {
   const evidence = await query<{ count: string }>('SELECT COUNT(*)::text AS count FROM evidence WHERE workspace_id=$1 AND control_id=$2', [workspaceId, id]);
   const treatments = await query<{ count: string }>(`SELECT COUNT(*)::text AS count FROM risk_treatment_plan_controls WHERE workspace_id=$1 AND control_id=$2`, [workspaceId, id]);
