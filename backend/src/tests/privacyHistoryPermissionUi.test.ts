@@ -65,3 +65,13 @@ test('Privacy history routes retain the permissions represented by the UI', () =
     /router\.get\('\/compliance-programs\/:id\/history', requirePermission\('Reports', 'view'\), requirePermission\('Evidence', 'view'\)/,
   );
 });
+
+test('Privacy framework history rejects stale workspace and closed-dialog responses', () => {
+  assert.match(page, /const frameworkHistoryRequestSequence = useRef\(0\)/);
+  assert.match(page, /frameworkHistoryRequestSequence\.current\+\+;[\s\S]{0,800}setFrameworkHistoryRecord\(null\)/);
+  assert.match(page, /const sequence = \+\+frameworkHistoryRequestSequence\.current;[\s\S]{0,120}const workspaceId = currentWorkspace\.id/);
+  assert.match(page, /sequence === frameworkHistoryRequestSequence\.current && workspaceId === currentWorkspaceIdRef\.current/);
+  assert.match(page, /const closeFrameworkHistory = \(\) => \{[\s\S]{0,300}frameworkHistoryRequestSequence\.current\+\+/);
+  assert.match(page, /isOpen=\{Boolean\(frameworkHistoryRecord\)\} onClose=\{closeFrameworkHistory\}/);
+  assert.match(page, /onClick=\{closeFrameworkHistory\}>Close<\/Button>/);
+});

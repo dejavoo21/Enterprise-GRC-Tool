@@ -220,6 +220,7 @@ export function PrivacyDataGovernance() {
   const ropaHistoryRequestSequence = useRef(0);
   const complianceHistoryRequestSequence = useRef(0);
   const consentHistoryRequestSequence = useRef(0);
+  const frameworkHistoryRequestSequence = useRef(0);
   const currentWorkspaceIdRef = useRef(currentWorkspace.id);
   const stateWorkspaceIdRef = useRef('');
   const selectedInventoryIdRef = useRef<string | null>(null);
@@ -493,6 +494,7 @@ export function PrivacyDataGovernance() {
     ropaHistoryRequestSequence.current++;
     consentHistoryRequestSequence.current++;
     complianceHistoryRequestSequence.current++;
+    frameworkHistoryRequestSequence.current++;
     setRopaTransition(null); setRopaRationale(''); setRopaEvidence(''); setRopaAcknowledged(false); setHistoryRopa(null); setRopaHistory([]); setRopaHistoryLoading(false); setRopaHistoryError(null);
     setComplianceAssessment(null); setComplianceRationale(''); setComplianceEvidence([]); setComplianceAcknowledged(false); setHistoryCompliance(null); setComplianceHistory([]); setComplianceHistoryLoading(false); setComplianceHistoryError(null);
     setFrameworkManagerOpen(false); setFrameworkCatalog([]); setFrameworkCatalogError(null); setFrameworkCode(''); setFrameworkRationale(''); setFrameworkAdoptionAcknowledged(false); setFrameworkDecision(null); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); setFrameworkHistoryRecord(null); setFrameworkHistory([]); setFrameworkHistoryError(null);
@@ -1202,10 +1204,24 @@ export function PrivacyDataGovernance() {
     await handleAction(`framework-${frameworkDecision.action}`, () => decidePrivacyFramework(frameworkDecision.record.id, { action: frameworkDecision.action, rationale: frameworkDecisionRationale.trim() }), () => { setFrameworkDecision(null); setFrameworkDecisionRationale(''); setFrameworkDecisionAcknowledged(false); });
   };
   const openFrameworkHistory = async (record: PrivacyFrameworkRecord) => {
+    const sequence = ++frameworkHistoryRequestSequence.current;
+    const workspaceId = currentWorkspace.id;
     setFrameworkHistoryRecord(record); setFrameworkHistory([]); setFrameworkHistoryError(null); setFrameworkHistoryLoading(true);
-    try { setFrameworkHistory(await fetchPrivacyFrameworkHistory(record.id)); }
-    catch (err) { setFrameworkHistoryError(err instanceof Error ? err.message : 'Unable to load framework history'); }
-    finally { setFrameworkHistoryLoading(false); }
+    try {
+      const history = await fetchPrivacyFrameworkHistory(record.id);
+      if (sequence === frameworkHistoryRequestSequence.current && workspaceId === currentWorkspaceIdRef.current) setFrameworkHistory(history);
+    } catch (err) {
+      if (sequence === frameworkHistoryRequestSequence.current && workspaceId === currentWorkspaceIdRef.current) setFrameworkHistoryError(err instanceof Error ? err.message : 'Unable to load framework history');
+    } finally {
+      if (sequence === frameworkHistoryRequestSequence.current && workspaceId === currentWorkspaceIdRef.current) setFrameworkHistoryLoading(false);
+    }
+  };
+  const closeFrameworkHistory = () => {
+    frameworkHistoryRequestSequence.current++;
+    setFrameworkHistoryRecord(null);
+    setFrameworkHistory([]);
+    setFrameworkHistoryLoading(false);
+    setFrameworkHistoryError(null);
   };
   const closeComplianceAssessment = () => { if (!working) setComplianceAssessment(null); };
   const confirmComplianceAssessment = async () => {
@@ -1909,7 +1925,7 @@ export function PrivacyDataGovernance() {
       <Modal accessibleDialog isOpen={Boolean(frameworkDecision)} onClose={() => { if (!working) setFrameworkDecision(null); }} title={`${frameworkDecision?.action || 'Framework'} Privacy framework`} width="620px" footer={<><Button variant="secondary" onClick={() => setFrameworkDecision(null)} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmFrameworkDecision()} disabled={Boolean(working) || !can('Policies', 'approve') || frameworkDecisionRationale.trim().length < 10 || !frameworkDecisionAcknowledged} title={!can('Policies', 'approve') ? permissionTitle : undefined}>{working ? 'Saving...' : 'Record decision'}</Button></>}>
         <fieldset disabled={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}><strong>{frameworkDecision?.record.name}</strong> is currently {frameworkDecision?.record.status}. The original adopter cannot approve this decision.</p><label style={{ display: 'grid', gap: theme.spacing[1] }}>Decision rationale<textarea minLength={10} maxLength={1000} rows={4} value={frameworkDecisionRationale} onChange={(event) => setFrameworkDecisionRationale(event.target.value)} required /></label><label style={{ display: 'flex', gap: theme.spacing[2], alignItems: 'flex-start' }}><input type="checkbox" checked={frameworkDecisionAcknowledged} onChange={(event) => setFrameworkDecisionAcknowledged(event.target.checked)} /><span>I confirm this lifecycle decision is independently reviewed and does not assert certification.</span></label></fieldset>
       </Modal>
-      <Modal accessibleDialog isOpen={Boolean(frameworkHistoryRecord)} onClose={() => setFrameworkHistoryRecord(null)} title="Privacy framework history" width="680px" footer={<Button variant="secondary" onClick={() => setFrameworkHistoryRecord(null)}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[2] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable lifecycle for <strong>{frameworkHistoryRecord?.name}</strong>.</p>{frameworkHistoryLoading ? <div role="status">Loading framework history...</div> : null}{frameworkHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{frameworkHistoryError}</div> : null}{frameworkHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3] }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div>{event.fromStatus || 'not adopted'} to {event.toStatus}</div><div style={{ marginTop: theme.spacing[1] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId}</div></Card>)}</div></Modal>
+      <Modal accessibleDialog isOpen={Boolean(frameworkHistoryRecord)} onClose={closeFrameworkHistory} title="Privacy framework history" width="680px" footer={<Button variant="secondary" onClick={closeFrameworkHistory}>Close</Button>}><div style={{ display: 'grid', gap: theme.spacing[2] }}><p style={{ margin: 0, color: theme.colors.text.secondary }}>Immutable lifecycle for <strong>{frameworkHistoryRecord?.name}</strong>.</p>{frameworkHistoryLoading ? <div role="status">Loading framework history...</div> : null}{frameworkHistoryError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{frameworkHistoryError}</div> : null}{frameworkHistory.map((event) => <Card key={event.id} style={{ padding: theme.spacing[3] }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2] }}><strong>{event.action}</strong><span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>{formatDate(event.createdAt)}</span></div><div>{event.fromStatus || 'not adopted'} to {event.toStatus}</div><div style={{ marginTop: theme.spacing[1] }}>{event.rationale}</div><div style={{ marginTop: theme.spacing[1], color: theme.colors.text.secondary, fontSize: theme.typography.sizes.xs }}>Actor: {event.actorId}</div></Card>)}</div></Modal>
       <Modal accessibleDialog isOpen={Boolean(complianceAssessment)} onClose={closeComplianceAssessment} title={complianceAssessment === 'new' ? 'Record privacy compliance assessment' : 'Reassess privacy compliance'} width="780px" footer={<><Button variant="secondary" onClick={closeComplianceAssessment} disabled={Boolean(working)}>Cancel</Button><Button variant="primary" onClick={() => void confirmComplianceAssessment()} disabled={Boolean(working) || !can('Reports', 'edit') || !can('Evidence', 'view') || !complianceAcknowledged || complianceRationale.trim().length < 10 || complianceEvidence.length === 0 || !complianceDraft.frameworkCode.trim()} title={!can('Reports', 'edit') || !can('Evidence', 'view') ? permissionTitle : undefined}>{working ? 'Saving...' : 'Record assessment'}</Button></>}>
         <fieldset disabled={Boolean(working)} aria-busy={Boolean(working)} style={{ margin: 0, padding: 0, border: 0, display: 'grid', gap: theme.spacing[3] }}>
           <p style={{ margin: 0, color: theme.colors.text.secondary }}>Record reviewed assessment facts and evidence references. LAFLO derives the status from the supplied score, target and gaps; this does not independently certify legal or framework compliance.</p>
