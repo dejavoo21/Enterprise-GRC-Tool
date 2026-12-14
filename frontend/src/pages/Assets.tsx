@@ -634,9 +634,6 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
       const payload: CaptureAssetLocationInput = {
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
-        capturedAt: new Date().toISOString(),
-        source: 'browser_geolocation',
-        device: navigator.userAgent,
       };
       await apiCall<ApiResponse<{ asset: Asset; location: AssetLocationHistoryEntry }>>(`${API_BASE}/${selectedAsset.asset.id}/location`, {
         method: 'POST',

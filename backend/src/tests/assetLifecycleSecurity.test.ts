@@ -60,6 +60,25 @@ test('asset review identity and completion metadata are server owned', () => {
   assert.match(page, /Reviewer identity and completion time are recorded from your signed-in approver account/);
 });
 
+test('asset location capture is atomic and server owns provenance metadata', () => {
+  const repository = read('src/repositories/assetsRepo.ts');
+  const routes = read('src/routes/assets.ts');
+  const page = read('../frontend/src/pages/Assets.tsx');
+  const location = repository.slice(repository.indexOf('export async function createAssetLocation'), repository.indexOf('export async function getAssetLocationHistory'));
+  assert.match(location, /SELECT id FROM assets WHERE id=\$1 AND workspace_id=\$2 FOR UPDATE/);
+  assert.match(location, /INSERT INTO asset_location_history/);
+  assert.match(location, /UPDATE assets/);
+  assert.match(location, /await client\.query\('COMMIT'\)/);
+  assert.match(location, /await client\.query\('ROLLBACK'\)/);
+  assert.match(routes, /capturedAt = new Date\(\)\.toISOString\(\)/);
+  assert.match(routes, /source: 'browser_geolocation'/);
+  assert.match(routes, /device = req\.get\('user-agent'\)/);
+  assert.doesNotMatch(routes, /source: typeof req\.body\?\.source/);
+  assert.doesNotMatch(page, /capturedAt: new Date\(\)\.toISOString\(\)/);
+  assert.doesNotMatch(page, /source: 'browser_geolocation'/);
+  assert.doesNotMatch(page, /device: navigator\.userAgent/);
+});
+
 test('asset risk linking uses a reviewed accessible dialog', () => {
   const page = read('../frontend/src/pages/Assets.tsx');
   assert.doesNotMatch(page, /window\.(prompt|alert|confirm)/);

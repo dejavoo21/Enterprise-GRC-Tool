@@ -668,49 +668,67 @@ export async function regenerateAssetBarcode(workspaceId: string, assetId: strin
 
 export async function createAssetLocation(workspaceId: string, assetId: string, input: CreateAssetLocationInput): Promise<AssetLocationHistoryEntry> {
   const capturedAt = input.capturedAt || new Date().toISOString();
-  const result = await query<any>(
-    `INSERT INTO asset_location_history (
-      id, workspace_id, asset_id, latitude, longitude, captured_at, address, building, floor, room, rack, captured_by_user_id, captured_by_email, device, source, notes
-    ) VALUES (
-      $1,$2,$3,$4,$5,$6::timestamptz,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16
-    ) RETURNING *`,
-    [
-      uuidv4(),
-      workspaceId,
-      assetId,
-      input.latitude,
-      input.longitude,
-      capturedAt,
-      input.address || null,
-      input.building || null,
-      input.floor || null,
-      input.room || null,
-      input.rack || null,
-      input.capturedByUserId || null,
-      input.capturedByEmail || null,
-      input.device || null,
-      input.source || 'browser_geolocation',
-      input.notes || null,
-    ],
-  );
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const asset = await client.query<{ id: string }>(
+      'SELECT id FROM assets WHERE id=$1 AND workspace_id=$2 FOR UPDATE',
+      [assetId, workspaceId],
+    );
+    if (!asset.rows[0]) {
+      throw Object.assign(new Error('Asset not found in this workspace.'), { code: 'ASSET_NOT_FOUND' });
+    }
 
-  await query(
-    `UPDATE assets
-       SET last_known_latitude = $3,
-           last_known_longitude = $4,
-           last_known_location_at = $5::timestamptz,
-           last_known_location_address = $6,
-           last_known_building = $7,
-           last_known_floor = $8,
-           last_known_room = $9,
-           last_known_rack = $10,
-           location = COALESCE($6, location),
-           updated_at = NOW()
-     WHERE id = $1 AND workspace_id = $2`,
-    [assetId, workspaceId, input.latitude, input.longitude, capturedAt, input.address || null, input.building || null, input.floor || null, input.room || null, input.rack || null],
-  );
+    const result = await client.query<any>(
+      `INSERT INTO asset_location_history (
+        id, workspace_id, asset_id, latitude, longitude, captured_at, address, building, floor, room, rack, captured_by_user_id, captured_by_email, device, source, notes
+      ) VALUES (
+        $1,$2,$3,$4,$5,$6::timestamptz,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16
+      ) RETURNING *`,
+      [
+        uuidv4(),
+        workspaceId,
+        assetId,
+        input.latitude,
+        input.longitude,
+        capturedAt,
+        input.address || null,
+        input.building || null,
+        input.floor || null,
+        input.room || null,
+        input.rack || null,
+        input.capturedByUserId || null,
+        input.capturedByEmail || null,
+        input.device || null,
+        input.source || 'browser_geolocation',
+        input.notes || null,
+      ],
+    );
 
-  return rowToAssetLocation(result.rows[0]);
+    await client.query(
+      `UPDATE assets
+         SET last_known_latitude = $3,
+             last_known_longitude = $4,
+             last_known_location_at = $5::timestamptz,
+             last_known_location_address = $6,
+             last_known_building = $7,
+             last_known_floor = $8,
+             last_known_room = $9,
+             last_known_rack = $10,
+             location = COALESCE($6, location),
+             updated_at = NOW()
+       WHERE id = $1 AND workspace_id = $2`,
+      [assetId, workspaceId, input.latitude, input.longitude, capturedAt, input.address || null, input.building || null, input.floor || null, input.room || null, input.rack || null],
+    );
+
+    await client.query('COMMIT');
+    return rowToAssetLocation(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function getAssetLocationHistory(workspaceId: string, assetId: string): Promise<AssetLocationHistoryEntry[]> {

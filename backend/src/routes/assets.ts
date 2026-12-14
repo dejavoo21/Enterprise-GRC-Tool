@@ -450,8 +450,17 @@ router.post('/:id/location', requirePermission('Controls', 'edit'), async (req, 
   try {
     const workspaceId = getWorkspaceId(req);
     const { latitude, longitude } = req.body || {};
-    if (typeof latitude !== 'number' || typeof longitude !== 'number') {
-      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Latitude and longitude are required' } });
+    if (
+      typeof latitude !== 'number'
+      || !Number.isFinite(latitude)
+      || latitude < -90
+      || latitude > 90
+      || typeof longitude !== 'number'
+      || !Number.isFinite(longitude)
+      || longitude < -180
+      || longitude > 180
+    ) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Valid latitude and longitude are required' } });
     }
 
     const asset = await assetsRepo.getAssetById(workspaceId, req.params.id);
@@ -459,29 +468,40 @@ router.post('/:id/location', requirePermission('Controls', 'edit'), async (req, 
       return res.status(404).json({ data: null, error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } });
     }
 
-    const location = await assetsRepo.createAssetLocation(workspaceId, asset.id, {
-      ...req.body,
+    const capturedAt = new Date().toISOString();
+    const device = req.get('user-agent');
+    const locationInput = {
+      latitude,
+      longitude,
+      capturedAt,
+      address: typeof req.body?.address === 'string' ? req.body.address : undefined,
+      building: typeof req.body?.building === 'string' ? req.body.building : undefined,
+      floor: typeof req.body?.floor === 'string' ? req.body.floor : undefined,
+      room: typeof req.body?.room === 'string' ? req.body.room : undefined,
+      rack: typeof req.body?.rack === 'string' ? req.body.rack : undefined,
+      notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
       capturedByUserId: req.authUser?.userId,
       capturedByEmail: req.authUser?.email,
-      device: typeof req.body?.device === 'string' ? req.body.device : req.get('user-agent'),
-      source: typeof req.body?.source === 'string' ? req.body.source : 'browser_geolocation',
-    });
+      device,
+      source: 'browser_geolocation',
+    };
+    const location = await assetsRepo.createAssetLocation(workspaceId, asset.id, locationInput);
 
     await assetsRepo.createAssetEvent(workspaceId, asset.id, {
       eventType: 'location_updated',
       summary: `${req.authUser?.email || 'Unknown user'} updated location for ${asset.assetTag}`,
-      notes: req.body?.notes,
+      notes: locationInput.notes,
       actorUserId: req.authUser?.userId,
       actorEmail: req.authUser?.email,
-      device: typeof req.body?.device === 'string' ? req.body.device : req.get('user-agent'),
+      device,
       ipAddress: getClientIp(req),
       latitude,
       longitude,
-      address: req.body?.address,
-      building: req.body?.building,
-      floor: req.body?.floor,
-      room: req.body?.room,
-      rack: req.body?.rack,
+      address: locationInput.address,
+      building: locationInput.building,
+      floor: locationInput.floor,
+      room: locationInput.room,
+      rack: locationInput.rack,
     });
 
     if (req.authUser) {
@@ -490,7 +510,7 @@ router.post('/:id/location', requirePermission('Controls', 'edit'), async (req, 
         entityId: asset.id,
         action: 'update',
         summary: `${req.authUser.email} updated location for ${asset.assetTag}`,
-        details: req.body || {},
+        details: locationInput,
       }));
     }
 

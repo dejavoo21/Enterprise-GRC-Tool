@@ -249,15 +249,12 @@ export type UpdateAssetInput = Partial<CreateAssetInput>;
 export interface CaptureAssetLocationInput {
   latitude: number;
   longitude: number;
-  capturedAt?: string;
   address?: string;
   building?: string;
   floor?: string;
   room?: string;
   rack?: string;
   notes?: string;
-  device?: string;
-  source?: string;
 }
 
 export interface BulkAssetUpdateInput {
