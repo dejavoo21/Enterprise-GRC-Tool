@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import { filterWorkflowStateByPermissions } from '../services/enterpriseWorkflowVisibility.js';
 import type { EnterpriseWorkflowState, WorkflowInstance, WorkflowTemplate } from '../types/enterpriseWorkflow.js';
@@ -74,4 +76,15 @@ test('workflow state fails closed when no source module is visible', () => {
   assert.equal(filtered.notifications.length, 0);
   assert.equal(filtered.history.length, 0);
   assert.deepEqual(filtered.summary, { active: 0, awaitingApproval: 0, overdue: 0, escalated: 0, completed: 0, rejected: 0 });
+});
+
+test('source workflow mutations require visibility as well as the requested action', () => {
+  const routes = readFileSync(resolve(process.cwd(), 'src/routes/enterpriseWorkflows.ts'), 'utf8');
+
+  assert.match(routes, /const requireView = requirePermission\(moduleName, 'view'\)/);
+  assert.match(routes, /if \(action === 'view'\) return requireView\(req, res, next\)/);
+  assert.match(routes, /requireView\(req, res, \(\) => requirePermission\(moduleName, action\)\(req, res, next\)\)/);
+  assert.match(routes, /template\.sourceModule, 'create'/);
+  assert.match(routes, /workflow\.sourceModule, 'edit'/);
+  assert.match(routes, /workflow\.sourceModule, 'approve'/);
 });

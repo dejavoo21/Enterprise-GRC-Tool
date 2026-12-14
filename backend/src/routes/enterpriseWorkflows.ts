@@ -14,7 +14,9 @@ const router = Router();
 const sourceLinks: Record<string, WorkspaceLinkType> = { risk: 'risks', treatment: 'riskTreatments', control: 'controls', evidence: 'evidence', policy: 'policies', supplier: 'vendors', vendor: 'vendors', ai_system: 'aiSystems', finding: 'findings', asset: 'assets' };
 
 async function requireSourcePermission(req: Request, res: Response, next: NextFunction, moduleName: PermissionModule, action: PermissionAction) {
-  return requirePermission(moduleName, action)(req, res, next);
+  const requireView = requirePermission(moduleName, 'view');
+  if (action === 'view') return requireView(req, res, next);
+  return requireView(req, res, () => requirePermission(moduleName, action)(req, res, next));
 }
 
 router.get('/state', requirePermission('Dashboard', 'view'), async (req, res) => {
