@@ -50,3 +50,21 @@ test('aggregate session activity is actionable without claiming an exact record 
   assert.match(page, /sessionsSectionRef\.current\?\.focus\(\)/);
   assert.match(page, /does not identify an individual session/);
 });
+
+test('training content and review task activities open guarded exact-record views', () => {
+  const root = resolve(process.cwd(), '..');
+  const resolver = readFileSync(join(root, 'frontend', 'src', 'lib', 'activityTarget.ts'), 'utf8');
+  const awareness = readFileSync(join(root, 'frontend', 'src', 'pages', 'AwarenessLibrary.tsx'), 'utf8');
+  const reviews = readFileSync(join(root, 'frontend', 'src', 'pages', 'ReviewTasks.tsx'), 'utf8');
+
+  assert.match(resolver, /targetType === 'awareness_content'.*'awareness-library'.*`record=\$\{id\}`/);
+  assert.match(resolver, /targetType === 'review_task'.*'review-tasks'.*`record=\$\{id\}`/);
+  assert.match(awareness, /requestedItemId = searchParams\.get\('record'\)/);
+  assert.match(awareness, /content\.find\(\(item\) => item\.id === requestedItemId\)/);
+  assert.match(awareness, /sequence !== contentRequestSequence\.current \|\| workspaceId !== workspaceIdRef\.current/);
+  assert.match(awareness, /requested library item is unavailable in the active workspace/);
+  assert.match(reviews, /requestedTaskId = searchParams\.get\('record'\)/);
+  assert.match(reviews, /tasks\.some\(\(task\) => task\.id === requestedTaskId\)/);
+  assert.match(reviews, /setTasks\(\[\]\)/);
+  assert.match(reviews, /initialSearch=\{requestedTaskId\}/);
+});

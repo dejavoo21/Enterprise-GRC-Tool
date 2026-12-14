@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button, EmptyStatePanel, Modal, PageHeader, PageSectionCard, PageToolbar, SummaryMetricStrip } from '../components';
 import { DataTable } from '../components/DataTable';
 import { useAuth } from '../context/AuthContext';
@@ -404,6 +405,8 @@ function CompleteTaskModal({
 }
 
 export function ReviewTasks() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTaskId = searchParams.get('record') || '';
   const { hasPermission } = useAuth();
   const canCreateTask = hasPermission('Policies', 'create');
   const canEditTask = hasPermission('Policies', 'edit');
@@ -415,6 +418,7 @@ export function ReviewTasks() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
+  const [directTaskError, setDirectTaskError] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCompleteModalOpen, setIsCompleteModalOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<ReviewTask | null>(null);
@@ -425,6 +429,16 @@ export function ReviewTasks() {
   const [selectedStatus, setSelectedStatus] = useState<ReviewTaskStatus | ''>('');
   const taskRequestSequence = useRef(0);
   const documentRequestSequence = useRef(0);
+
+  useEffect(() => {
+    taskRequestSequence.current++;
+    documentRequestSequence.current++;
+    setTasks([]);
+    setDocuments([]);
+    setSelectedTask(null);
+    setDirectTaskError(null);
+    setMutationError(null);
+  }, [currentWorkspace.id]);
 
   const fetchTasks = useCallback(async () => {
     const sequence = ++taskRequestSequence.current;
@@ -482,6 +496,21 @@ export function ReviewTasks() {
     setCancellationTask(null);
     setCancellationRationale('');
   }, [currentWorkspace.id]);
+
+  useEffect(() => {
+    if (loading || !requestedTaskId) {
+      setDirectTaskError(null);
+      return;
+    }
+    setDirectTaskError(tasks.some((task) => task.id === requestedTaskId) ? null : 'The requested review task is unavailable in the active workspace.');
+  }, [loading, requestedTaskId, tasks]);
+
+  const clearRequestedTask = () => {
+    if (!requestedTaskId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    setSearchParams(next, { replace: true });
+  };
 
   const handleCreateTask = async (input: CreateReviewTaskInput) => {
     if (!canCreateTask) return;
@@ -773,6 +802,13 @@ export function ReviewTasks() {
         </div>
       ) : null}
 
+      {directTaskError ? (
+        <div role="status" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing[3], flexWrap: 'wrap', padding: theme.spacing[3], border: `1px solid ${theme.colors.semantic.warning}`, borderRadius: theme.borderRadius.md, backgroundColor: theme.colors.semantic.warningLight }}>
+          <span>{directTaskError}</span>
+          <Button variant="outline" size="sm" onClick={clearRequestedTask}>Return to review queue</Button>
+        </div>
+      ) : null}
+
       <SummaryMetricStrip metrics={metrics} />
 
       <div
@@ -854,9 +890,11 @@ export function ReviewTasks() {
           subtitle="Compact operational view of document review assignments, assignees, and due dates."
         >
           <DataTable
+            key={requestedTaskId || 'review-task-register'}
             data={tasks}
             columns={columns}
             searchPlaceholder="Search tasks..."
+            initialSearch={requestedTaskId}
           />
         </PageSectionCard>
       )}

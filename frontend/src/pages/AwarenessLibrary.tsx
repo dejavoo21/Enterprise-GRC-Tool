@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { theme } from '../theme';
 import { PageHeader, Card, Button, Modal } from '../components';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -358,6 +359,8 @@ function ContentModal({
 }
 
 export function AwarenessLibrary() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedItemId = searchParams.get('record') || '';
   const { currentWorkspace } = useWorkspace();
   const { frameworks, getFrameworkName, getFrameworkColor } = useFrameworks();
   const { hasPermission } = useAuth();
@@ -372,11 +375,25 @@ export function AwarenessLibrary() {
   const [archiveItem, setArchiveItem] = useState<AwarenessContent | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const archiveLock = useRef(false);
+  const contentRequestSequence = useRef(0);
+  const workspaceIdRef = useRef(currentWorkspace.id);
+  workspaceIdRef.current = currentWorkspace.id;
   const [typeFilter, setTypeFilter] = useState<AwarenessContentType | ''>('');
   const [frameworkFilter, setFrameworkFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
+  const requestedItemRef = useRef<HTMLDivElement | null>(null);
+  const requestedItem = requestedItemId ? content.find((item) => item.id === requestedItemId) : null;
+
+  const clearRequestedItem = useCallback(() => {
+    if (!requestedItemId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('record');
+    setSearchParams(next, { replace: true });
+  }, [requestedItemId, searchParams, setSearchParams]);
 
   const fetchContent = useCallback(async () => {
+    const sequence = ++contentRequestSequence.current;
+    const workspaceId = currentWorkspace.id;
     try {
       setLoading(true);
       setError(null);
@@ -388,20 +405,40 @@ export function AwarenessLibrary() {
 
       const url = `${API_BASE}/awareness-content${params.toString() ? `?${params.toString()}` : ''}`;
       const result = await apiCall<ApiResponse<AwarenessContent[]>>(url, {
-        headers: { 'X-Workspace-Id': currentWorkspace.id },
+        headers: { 'X-Workspace-Id': workspaceId },
       });
 
-      if (result.data) setContent(result.data);
+      if (sequence !== contentRequestSequence.current || workspaceId !== workspaceIdRef.current) return;
+      if (result.error) throw new Error(result.error.message);
+      setContent(result.data || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch content');
+      if (sequence === contentRequestSequence.current && workspaceId === workspaceIdRef.current) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch content');
+      }
     } finally {
-      setLoading(false);
+      if (sequence === contentRequestSequence.current && workspaceId === workspaceIdRef.current) setLoading(false);
     }
   }, [currentWorkspace.id, typeFilter, frameworkFilter, searchQuery]);
 
   useEffect(() => {
-    fetchContent();
+    contentRequestSequence.current++;
+    setContent([]);
+    setEditingItem(null);
+    setArchiveItem(null);
+    setError(null);
+  }, [currentWorkspace.id]);
+
+  useEffect(() => {
+    const requestSequence = contentRequestSequence;
+    void fetchContent();
+    return () => { requestSequence.current++; };
   }, [fetchContent]);
+
+  useEffect(() => {
+    if (!requestedItem || !requestedItemRef.current) return;
+    requestedItemRef.current.scrollIntoView({ block: 'center' });
+    requestedItemRef.current.focus();
+  }, [requestedItem]);
 
   const handleCreateContent = async (input: CreateAwarenessContentInput) => {
     if (!canCreate) throw new Error('Training.create permission is required.');
@@ -663,6 +700,15 @@ export function AwarenessLibrary() {
         </Card>
       )}
 
+      {!loading && requestedItemId && !requestedItem ? (
+        <Card style={{ marginBottom: theme.spacing[4], borderLeft: `3px solid ${theme.colors.semantic.warning}` }}>
+          <div role="status" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing[3], flexWrap: 'wrap' }}>
+            <span>The requested library item is unavailable in the active workspace or current filters.</span>
+            <Button variant="outline" size="sm" onClick={clearRequestedItem}>Return to library</Button>
+          </div>
+        </Card>
+      ) : null}
+
       {content.length === 0 ? (
         <Card>
           <div
@@ -681,7 +727,14 @@ export function AwarenessLibrary() {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: theme.spacing[4] }}>
           {content.map((item) => (
-            <Card key={item.id} hover>
+            <div
+              key={item.id}
+              ref={item.id === requestedItemId ? requestedItemRef : undefined}
+              tabIndex={item.id === requestedItemId ? -1 : undefined}
+              aria-label={item.id === requestedItemId ? `Requested awareness library item: ${item.title}` : undefined}
+              style={item.id === requestedItemId ? { borderRadius: theme.borderRadius.lg, outline: `3px solid ${theme.colors.primaryLight}`, outlineOffset: '2px' } : undefined}
+            >
+              <Card hover>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: theme.spacing[3] }}>
                 <TypeBadge type={item.type} />
                 {item.source && <SourceBadge source={item.source} />}
@@ -766,7 +819,8 @@ export function AwarenessLibrary() {
                 ) : <span style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Shared · read only</span>}
                 </div>
               </div>
-            </Card>
+              </Card>
+            </div>
           ))}
         </div>
       )}
