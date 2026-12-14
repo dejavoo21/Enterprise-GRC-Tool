@@ -8,8 +8,7 @@ on:
         type: choice
         required: true
         options:
-          - coordination-feasibility
-          - release-review-readiness
+          - coordination-smoke
 permissions:
   contents: read
 concurrency:
@@ -22,13 +21,11 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    outputs:
-      final_message: ${{ steps.execute.outputs.final-message }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Check required credential
         env:
           KEY_PRESENT: ${{ secrets.OPENAI_API_KEY != '' }}
@@ -37,7 +34,8 @@ jobs:
             echo '::error::Configure OPENAI_API_KEY as a GitHub Actions secret before running Codex.'
             exit 1
           fi
-      - name: Execute read-only Codex task
+      # The prompt is deliberately limited to non-sensitive repository metadata.
+      - name: Execute read-only Codex smoke task
         id: execute
         uses: openai/codex-action@v1
         with:
