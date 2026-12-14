@@ -325,10 +325,10 @@ For each completed task, append or update its row with:
 
 ### Completed Offline: Activity Target Coverage Guard
 
-- Status: implemented and offline validated in `6d05c8f` (`Guard activity target coverage`).
-- Scope: a server-free contract scans route/middleware activity emitters and fails when a statically emitted canonical target lacks a shared resolver destination. Explicit ledger-only targets must remain emitted and separately justified.
-- Current invariant: every static emitted target is actionable. Aggregate `session` activity resolves only to the Active Sessions section, and all five session emitters remain verified to omit a stable `targetId`. Dynamic target families remain covered by their focused module tests.
-- Validation: focused activity traceability suite PASS (8/8); whitespace check PASS.
+- Status: implemented in `6d05c8f` and strengthened through `dee4a77499045088ca52b44598996643e39e0ddc` (`Cover service activity targets`).
+- Scope: a server-free contract scans route, middleware and service activity emitters and fails when a statically emitted canonical target lacks a shared resolver destination. Explicit ledger-only targets must remain emitted and separately justified.
+- Current invariant: all 110 static emitted target types are actionable. Aggregate `session` activity resolves only to the Active Sessions section, and all five session emitters remain verified to omit a stable `targetId`. Dynamic target families remain covered by their focused module tests.
+- Validation: backend TypeScript PASS; focused Activity/Workflow navigation suite PASS (12/12); whitespace and scoped credential checks PASS.
 - Remaining: runtime/browser verification remains module-specific. No source push, deployment, migration or production operation performed.
 
 ### Completed Offline: Awareness And Review Activity Navigation
