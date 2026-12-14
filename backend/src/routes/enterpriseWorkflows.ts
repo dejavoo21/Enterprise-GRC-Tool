@@ -2,12 +2,13 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { getWorkspaceMembership } from '../repositories/authRepo.js';
 import * as workflowRepo from '../repositories/enterpriseWorkflowRepo.js';
 import { resolveResponsibility } from '../repositories/governanceApplicabilityRepo.js';
-import { requirePermission } from '../middleware/permissionMiddleware.js';
+import { listRequestPermissionKeys, requirePermission } from '../middleware/permissionMiddleware.js';
 import type { PermissionAction, PermissionModule } from '../types/accessGovernance.js';
 import type { WorkflowStageDefinition } from '../types/enterpriseWorkflow.js';
 import { assertWorkspaceLinks, type WorkspaceLinkType } from '../services/workspaceLinkValidation.js';
 import { recordActivity, buildActivityFromRequest } from '../services/activityLedger/activityLedger.js';
 import { validateDecisionPayload, validateTemplateConfiguration } from '../services/enterpriseWorkflowRules.js';
+import { filterWorkflowStateByPermissions } from '../services/enterpriseWorkflowVisibility.js';
 
 const router = Router();
 const sourceLinks: Record<string, WorkspaceLinkType> = { risk: 'risks', treatment: 'riskTreatments', control: 'controls', evidence: 'evidence', policy: 'policies', supplier: 'vendors', vendor: 'vendors', ai_system: 'aiSystems', finding: 'findings', asset: 'assets' };
@@ -17,12 +18,24 @@ async function requireSourcePermission(req: Request, res: Response, next: NextFu
 }
 
 router.get('/state', requirePermission('Dashboard', 'view'), async (req, res) => {
-  try { res.json({ data: await workflowRepo.getState(req.authUser!.workspaceId, req.authUser!.userId, req.enterpriseRoleId || null), error: null }); }
+  try {
+    const [state, permissionKeys] = await Promise.all([
+      workflowRepo.getState(req.authUser!.workspaceId, req.authUser!.userId, req.enterpriseRoleId || null),
+      listRequestPermissionKeys(req),
+    ]);
+    res.json({ data: filterWorkflowStateByPermissions(state, permissionKeys), error: null });
+  }
   catch (error) { res.status(500).json({ data: null, error: { code: 'WORKFLOW_STATE_FAILED', message: error instanceof Error ? error.message : 'Failed to load workflows' } }); }
 });
 
 router.get('/my', requirePermission('Dashboard', 'view'), async (req, res) => {
-  try { res.json({ data: await workflowRepo.getState(req.authUser!.workspaceId, req.authUser!.userId, req.enterpriseRoleId || null), error: null }); }
+  try {
+    const [state, permissionKeys] = await Promise.all([
+      workflowRepo.getState(req.authUser!.workspaceId, req.authUser!.userId, req.enterpriseRoleId || null),
+      listRequestPermissionKeys(req),
+    ]);
+    res.json({ data: filterWorkflowStateByPermissions(state, permissionKeys), error: null });
+  }
   catch (error) { res.status(500).json({ data: null, error: { code: 'MY_WORKFLOWS_FAILED', message: error instanceof Error ? error.message : 'Failed to load personal workflows' } }); }
 });
 
