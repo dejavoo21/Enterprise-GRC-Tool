@@ -60,6 +60,18 @@ test('asset review identity and completion metadata are server owned', () => {
   assert.match(page, /Reviewer identity and completion time are recorded from your signed-in approver account/);
 });
 
+test('asset auxiliary mutations validate exact supported values before persistence', () => {
+  const routes = read('src/routes/assets.ts');
+  assert.match(routes, /assetReviewTypes = new Set\(\['quarterly', 'annual', 'ad_hoc'\]\)/);
+  assert.match(routes, /assetRelationshipTypes = new Set\(\['risk', 'control', 'evidence', 'policy', 'vendor', 'issue', 'audit'\]\)/);
+  assert.match(routes, /assetBarcodeTypes = new Set\(\['code128', 'code39', 'ean13'\]\)/);
+  assert.match(routes, /Review validation fields must be boolean values/);
+  assert.match(routes, /Review notes must be a string no longer than 4000 characters/);
+  assert.match(routes, /targetId: targetId\.trim\(\)/);
+  assert.match(routes, /A supported barcodeType is required/);
+  assert.doesNotMatch(routes, /const reviewInput = \{\s*\.\.\.req\.body/);
+});
+
 test('asset location capture is atomic and server owns provenance metadata', () => {
   const repository = read('src/repositories/assetsRepo.ts');
   const routes = read('src/routes/assets.ts');

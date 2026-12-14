@@ -19,6 +19,10 @@ import { requirePermission } from '../middleware/permissionMiddleware.js';
 const router = Router();
 router.use(requirePermission('Controls', 'view'));
 
+const assetReviewTypes = new Set(['quarterly', 'annual', 'ad_hoc']);
+const assetRelationshipTypes = new Set(['risk', 'control', 'evidence', 'policy', 'vendor', 'issue', 'audit']);
+const assetBarcodeTypes = new Set(['code128', 'code39', 'ean13']);
+
 type AssetDetailResponse = {
   asset: Asset;
   events: AssetLifecycleEvent[];
@@ -568,12 +572,24 @@ router.post('/:id/reviews', requirePermission('Controls', 'approve'), async (req
       return res.status(404).json({ data: null, error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } });
     }
 
-    if (!req.body?.reviewType) {
-      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'reviewType is required' } });
+    const { reviewType, ownerConfirmed, classificationValidated, riskValidated, locationValidated, notes } = req.body || {};
+    if (typeof reviewType !== 'string' || !assetReviewTypes.has(reviewType)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A supported reviewType is required' } });
+    }
+    if ([ownerConfirmed, classificationValidated, riskValidated, locationValidated].some((value) => value !== undefined && typeof value !== 'boolean')) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Review validation fields must be boolean values' } });
+    }
+    if (notes !== undefined && (typeof notes !== 'string' || notes.length > 4000)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'Review notes must be a string no longer than 4000 characters' } });
     }
 
     const reviewInput = {
-      ...req.body,
+      reviewType: reviewType as AssetReviewRecord['reviewType'],
+      ownerConfirmed: ownerConfirmed ?? false,
+      classificationValidated: classificationValidated ?? false,
+      riskValidated: riskValidated ?? false,
+      locationValidated: locationValidated ?? false,
+      notes,
       reviewer: req.authUser!.email,
       status: 'completed' as const,
       completedAt: new Date().toISOString(),
@@ -602,11 +618,14 @@ router.post('/:id/relationships', requirePermission('Controls', 'edit'), async (
       return res.status(404).json({ data: null, error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } });
     }
     const { relationshipType, targetId } = req.body || {};
-    if (!relationshipType || !targetId) {
-      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'relationshipType and targetId are required' } });
+    if (typeof relationshipType !== 'string' || !assetRelationshipTypes.has(relationshipType) || typeof targetId !== 'string' || !targetId.trim() || targetId.length > 200) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A supported relationshipType and targetId are required' } });
     }
 
-    const relationship = await assetsRepo.createAssetRelationship(workspaceId, asset.id, { relationshipType, targetId });
+    const relationship = await assetsRepo.createAssetRelationship(workspaceId, asset.id, {
+      relationshipType: relationshipType as AssetRelationship['relationshipType'],
+      targetId: targetId.trim(),
+    });
     await assetsRepo.createAssetEvent(workspaceId, asset.id, {
       eventType: relationshipType === 'risk' ? 'linked_to_risk' : 'updated',
       summary: `${req.authUser?.email || 'Unknown user'} linked ${asset.assetTag} to ${relationship.targetName}`,
@@ -647,7 +666,11 @@ router.post('/:id/qrcode/regenerate', requirePermission('Controls', 'edit'), asy
 router.post('/:id/barcode/regenerate', requirePermission('Controls', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
-    const asset = await assetsRepo.regenerateAssetBarcode(workspaceId, req.params.id, req.body?.barcodeType);
+    const barcodeType = req.body?.barcodeType ?? 'code128';
+    if (typeof barcodeType !== 'string' || !assetBarcodeTypes.has(barcodeType)) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'A supported barcodeType is required' } });
+    }
+    const asset = await assetsRepo.regenerateAssetBarcode(workspaceId, req.params.id, barcodeType as Asset['barcodeType']);
     if (!asset) {
       return res.status(404).json({ data: null, error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } });
     }
