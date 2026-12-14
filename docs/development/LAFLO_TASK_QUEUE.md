@@ -331,6 +331,14 @@ For each completed task, append or update its row with:
 - Validation: focused activity traceability suite PASS (8/8); whitespace check PASS.
 - Remaining: runtime/browser verification remains module-specific. No source push, deployment, migration or production operation performed.
 
+### Completed Offline: Awareness And Review Activity Navigation
+
+- Status: implemented and offline validated in `287431619f69d3e24a8c1cfd897b96f10d071a31` (`Make activity targets actionable`).
+- Scope: canonical `awareness_content` activity opens and focuses the exact active-workspace Awareness Library item; canonical `review_task` activity opens the Review Tasks register filtered to the exact active-workspace task.
+- Integrity: both destinations validate route intent against records returned for the authenticated workspace and report unavailable or foreign targets without exposing metadata. Awareness Library reads are sequence- and workspace-guarded and cannot repopulate stale content after workspace or filter changes.
+- Validation: backend TypeScript PASS; frontend production build PASS (257 modules); scoped frontend ESLint PASS; 17/17 focused Activity/Training/Review tests PASS; whitespace and scoped credential checks PASS.
+- Remaining: authenticated navigation/focus, PostgreSQL Activity Ledger retrieval, workspace-switch races and responsive browser verification. No source push, deployment, migration or production operation performed.
+
 ### Completed Offline: Aggregate Session Activity Navigation
 
 - Status: implemented and offline validated in `2c53342` (`Link session security activity`).
