@@ -1,5 +1,16 @@
 import type { PermissionModule } from '../types/accessGovernance.js';
-import type { EnterpriseWorkflowState, WorkflowInstance } from '../types/enterpriseWorkflow.js';
+import type { EnterpriseWorkflowState, WorkflowInstance, WorkflowSourceModule } from '../types/enterpriseWorkflow.js';
+
+const workflowSourceModules: WorkflowSourceModule[] = ['Risks', 'Controls', 'Evidence', 'Policies', 'Vendors', 'Assets', 'Audits'];
+
+export function workflowPermissionModuleForSource(sourceModule: WorkflowSourceModule): PermissionModule {
+  return sourceModule === 'Assets' ? 'Controls' : sourceModule;
+}
+
+export function visibleWorkflowSourceModules(permissionKeys: string[]): WorkflowSourceModule[] {
+  const permissionSet = new Set(permissionKeys);
+  return workflowSourceModules.filter((sourceModule) => permissionSet.has(`${workflowPermissionModuleForSource(sourceModule)}.view`));
+}
 
 function summarize(workflows: WorkflowInstance[]): EnterpriseWorkflowState['summary'] {
   return {
@@ -16,11 +27,7 @@ export function filterWorkflowStateByPermissions(
   state: EnterpriseWorkflowState,
   permissionKeys: string[],
 ): EnterpriseWorkflowState {
-  const visibleModules = new Set(
-    permissionKeys
-      .filter((key) => key.endsWith('.view'))
-      .map((key) => key.slice(0, -'.view'.length) as PermissionModule),
-  );
+  const visibleModules = new Set(visibleWorkflowSourceModules(permissionKeys));
   const templates = state.templates.filter((template) => visibleModules.has(template.sourceModule));
   const workflows = state.workflows.filter((workflow) => visibleModules.has(workflow.sourceModule));
   const visibleWorkflowIds = new Set(workflows.map((workflow) => workflow.id));

@@ -3,17 +3,18 @@ import { getWorkspaceMembership } from '../repositories/authRepo.js';
 import * as workflowRepo from '../repositories/enterpriseWorkflowRepo.js';
 import { resolveResponsibility } from '../repositories/governanceApplicabilityRepo.js';
 import { listRequestPermissionKeys, requirePermission } from '../middleware/permissionMiddleware.js';
-import type { PermissionAction, PermissionModule } from '../types/accessGovernance.js';
-import type { WorkflowStageDefinition } from '../types/enterpriseWorkflow.js';
+import type { PermissionAction } from '../types/accessGovernance.js';
+import type { WorkflowSourceModule, WorkflowStageDefinition } from '../types/enterpriseWorkflow.js';
 import { assertWorkspaceLinks, type WorkspaceLinkType } from '../services/workspaceLinkValidation.js';
 import { recordActivity, buildActivityFromRequest } from '../services/activityLedger/activityLedger.js';
-import { validateDecisionPayload, validateTemplateConfiguration } from '../services/enterpriseWorkflowRules.js';
-import { filterWorkflowStateByPermissions } from '../services/enterpriseWorkflowVisibility.js';
+import { validateDecisionPayload, validateTemplateConfiguration, validateTemplateSource } from '../services/enterpriseWorkflowRules.js';
+import { filterWorkflowStateByPermissions, visibleWorkflowSourceModules, workflowPermissionModuleForSource } from '../services/enterpriseWorkflowVisibility.js';
 
 const router = Router();
 const sourceLinks: Record<string, WorkspaceLinkType> = { risk: 'risks', treatment: 'riskTreatments', control: 'controls', evidence: 'evidence', policy: 'policies', supplier: 'vendors', vendor: 'vendors', ai_system: 'aiSystems', finding: 'findings', asset: 'assets' };
 
-async function requireSourcePermission(req: Request, res: Response, next: NextFunction, moduleName: PermissionModule, action: PermissionAction) {
+async function requireSourcePermission(req: Request, res: Response, next: NextFunction, sourceModule: WorkflowSourceModule, action: PermissionAction) {
+  const moduleName = workflowPermissionModuleForSource(sourceModule);
   const requireView = requirePermission(moduleName, 'view');
   if (action === 'view') return requireView(req, res, next);
   return requireView(req, res, () => requirePermission(moduleName, action)(req, res, next));
@@ -68,12 +69,20 @@ router.patch('/notifications/:notificationId', requirePermission('Dashboard', 'e
   } catch (error) { res.status(409).json({ data: null, error: { code: 'NOTIFICATION_UPDATE_REJECTED', message: error instanceof Error ? error.message : 'Notification update rejected' } }); }
 });
 
-router.post('/templates', requirePermission('Settings', 'configure'), async (req, res) => {
+router.post('/templates', requirePermission('Settings', 'configure'), (req, res, next) => {
+  try {
+    const sourceModule = req.body?.sourceModule as WorkflowSourceModule;
+    validateTemplateSource(sourceModule, String(req.body?.sourceRecordType || ''));
+    return requireSourcePermission(req, res, next, sourceModule, 'view');
+  } catch (error) {
+    return res.status(400).json({ data: null, error: { code: 'WORKFLOW_TEMPLATE_INVALID', message: error instanceof Error ? error.message : 'Invalid workflow template' } });
+  }
+}, async (req, res) => {
   try {
     const stages = Array.isArray(req.body?.stages) ? req.body.stages as WorkflowStageDefinition[] : [];
     const escalationRules = Array.isArray(req.body?.escalationRules) ? req.body.escalationRules : [];
     const notificationEvents = Array.isArray(req.body?.notificationEvents) ? req.body.notificationEvents : [];
-    const sourceModule = req.body?.sourceModule as PermissionModule;
+    const sourceModule = req.body?.sourceModule as WorkflowSourceModule;
     const sourceRecordType = String(req.body?.sourceRecordType || '');
     validateTemplateConfiguration({ sourceModule, sourceRecordType, stages, escalationRules, notificationEvents });
     for (const userId of stages.flatMap((stage) => stage.assignedUserIds || [])) if (!await getWorkspaceMembership(userId, req.authUser!.workspaceId)) return res.status(400).json({ data: null, error: { code: 'INVALID_ASSIGNEE', message: 'One or more assigned reviewers are unavailable in this workspace' } });
@@ -84,7 +93,11 @@ router.post('/templates', requirePermission('Settings', 'configure'), async (req
   } catch (error) { res.status(400).json({ data: null, error: { code: 'WORKFLOW_TEMPLATE_INVALID', message: error instanceof Error ? error.message : 'Invalid workflow template' } }); }
 });
 
-router.patch('/templates/:templateId/status', requirePermission('Settings', 'configure'), async (req, res) => {
+router.patch('/templates/:templateId/status', requirePermission('Settings', 'configure'), async (req, res, next) => {
+  const template = await workflowRepo.getTemplate(req.authUser!.workspaceId, req.params.templateId);
+  if (!template) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Workflow template not found' } });
+  return requireSourcePermission(req, res, next, template.sourceModule, 'view');
+}, async (req, res) => {
   try {
     const status = String(req.body?.status || '');
     if (!['active', 'inactive'].includes(status)) return res.status(400).json({ data: null, error: { code: 'INVALID_TEMPLATE_STATUS', message: 'Template status must be active or inactive' } });
@@ -195,7 +208,10 @@ router.post('/:workflowId/publish-source', requirePermission('Policies', 'approv
 });
 
 router.post('/escalations/evaluate', requirePermission('Settings', 'configure'), async (req, res) => {
-  try { res.json({ data: await workflowRepo.escalateOverdue(req.authUser!.workspaceId, req.authUser!.userId), error: null }); }
+  try {
+    const sourceModules = visibleWorkflowSourceModules(await listRequestPermissionKeys(req));
+    res.json({ data: await workflowRepo.escalateOverdue(req.authUser!.workspaceId, req.authUser!.userId, sourceModules), error: null });
+  }
   catch (error) { res.status(409).json({ data: null, error: { code: 'ESCALATION_FAILED', message: error instanceof Error ? error.message : 'Escalation evaluation failed' } }); }
 });
 

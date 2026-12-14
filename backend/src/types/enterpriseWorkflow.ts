@@ -1,10 +1,9 @@
-import type { PermissionModule } from './accessGovernance.js';
-
 export type WorkflowMode = 'sequential' | 'parallel' | 'single';
 export type WorkflowStatus = 'draft' | 'submitted' | 'awaiting_review' | 'changes_requested' | 'rejected' | 'approved' | 'completed' | 'overdue' | 'escalated' | 'cancelled';
 export type AssignmentStatus = 'pending' | 'awaiting_acknowledgement' | 'acknowledged' | 'approved' | 'rejected' | 'changes_requested' | 'delegated' | 'cancelled';
 export type WorkflowDecision = 'approve' | 'reject' | 'request_changes';
 export type WorkflowNotificationStatus = 'active' | 'read' | 'archived';
+export type WorkflowSourceModule = 'Risks' | 'Controls' | 'Evidence' | 'Policies' | 'Vendors' | 'Assets' | 'Audits';
 
 export interface WorkflowStageDefinition {
   id: string;
@@ -24,7 +23,7 @@ export interface WorkflowTemplate {
   id: string;
   workspaceId: string;
   name: string;
-  sourceModule: PermissionModule;
+  sourceModule: WorkflowSourceModule;
   sourceRecordType: string;
   version: number;
   stages: WorkflowStageDefinition[];
@@ -42,7 +41,7 @@ export interface WorkflowInstance {
   templateId: string;
   templateVersion: number;
   name: string;
-  sourceModule: PermissionModule;
+  sourceModule: WorkflowSourceModule;
   sourceRecordType: string;
   sourceRecordId: string;
   sourceRecordReference?: string;

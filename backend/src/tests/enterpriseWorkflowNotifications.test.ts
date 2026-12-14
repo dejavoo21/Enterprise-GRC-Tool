@@ -80,9 +80,9 @@ test('workflow controls consume static and source-module effective permissions',
   assert.match(page, /hasPermission\('Dashboard', 'edit'\)/);
   assert.match(page, /hasPermission\('Dashboard', 'delete'\)/);
   assert.match(page, /hasPermission\('Policies', 'approve'\)/);
-  assert.match(page, /hasPermission\(draftTemplate\.sourceModule,'create'\)/);
-  assert.match(page, /hasPermission\(item\.sourceModule,'edit'\)/);
-  assert.match(page, /hasPermission\(assignmentWorkflow\.sourceModule,'approve'\)/);
+  assert.match(page, /hasSourcePermission\(draftTemplate\.sourceModule,'create'\)/);
+  assert.match(page, /hasSourcePermission\(item\.sourceModule,'edit'\)/);
+  assert.match(page, /hasSourcePermission\(assignmentWorkflow\.sourceModule,'approve'\)/);
   assert.match(page, /if\(!canConfigureWorkflows\)\{setError\('Settings\.configure permission is required/);
   assert.match(page, /if\(!canEditDashboard\)\{setError\('Dashboard\.edit permission is required/);
   assert.match(page, /if\(!canDeleteDashboard\)\{setError\('Dashboard\.delete permission is required/);
@@ -91,7 +91,7 @@ test('workflow controls consume static and source-module effective permissions',
 });
 
 test('workflow initiation only exposes templates with source view and create permission', () => {
-  assert.match(page, /const creatableTemplates = state\.templates\.filter\(item=>item\.status==='active'&&hasPermission\(item\.sourceModule,'view'\)&&hasPermission\(item\.sourceModule,'create'\)\)/);
+  assert.match(page, /const creatableTemplates = state\.templates\.filter\(item=>item\.status==='active'&&hasSourcePermission\(item\.sourceModule,'view'\)&&hasSourcePermission\(item\.sourceModule,'create'\)\)/);
   assert.match(page, /disabled=\{workflowPending\|\|\(!showWorkflowForm&&!creatableTemplates\.length\)\}/);
   assert.match(page, /No active workflow template is available with source view and create permission\./);
   assert.match(page, /\{creatableTemplates\.map\(item=>/);

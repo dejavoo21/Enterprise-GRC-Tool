@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { filterWorkflowStateByPermissions } from '../services/enterpriseWorkflowVisibility.js';
+import { filterWorkflowStateByPermissions, visibleWorkflowSourceModules, workflowPermissionModuleForSource } from '../services/enterpriseWorkflowVisibility.js';
 import type { EnterpriseWorkflowState, WorkflowInstance, WorkflowTemplate } from '../types/enterpriseWorkflow.js';
 
 const workflow = (id: string, sourceModule: 'Risks' | 'Policies', status: WorkflowInstance['status']): WorkflowInstance => ({
@@ -78,9 +78,19 @@ test('workflow state fails closed when no source module is visible', () => {
   assert.deepEqual(filtered.summary, { active: 0, awaitingApproval: 0, overdue: 0, escalated: 0, completed: 0, rejected: 0 });
 });
 
+test('visible workflow source modules are derived only from effective view permissions', () => {
+  assert.deepEqual(
+    visibleWorkflowSourceModules(['Dashboard.view', 'Risks.view', 'Policies.edit', 'Risks.view']),
+    ['Risks'],
+  );
+  assert.deepEqual(visibleWorkflowSourceModules(['Controls.view']), ['Controls', 'Assets']);
+  assert.equal(workflowPermissionModuleForSource('Assets'), 'Controls');
+});
+
 test('source workflow mutations require visibility as well as the requested action', () => {
   const routes = readFileSync(resolve(process.cwd(), 'src/routes/enterpriseWorkflows.ts'), 'utf8');
   const repository = readFileSync(resolve(process.cwd(), 'src/repositories/enterpriseWorkflowRepo.ts'), 'utf8');
+  const page = readFileSync(resolve(process.cwd(), '../frontend/src/pages/WorkflowManagement.tsx'), 'utf8');
 
   assert.match(routes, /const requireView = requirePermission\(moduleName, 'view'\)/);
   assert.match(routes, /if \(action === 'view'\) return requireView\(req, res, next\)/);
@@ -95,4 +105,15 @@ test('source workflow mutations require visibility as well as the requested acti
   assert.match(routes, /assignments\/:assignmentId\/:operation\(delegate\|reassign\)'[\s\S]*getWorkflowForAssignment[\s\S]*workflow\.sourceModule, 'view'/);
   assert.match(routes, /:workflowId\/cancel'[\s\S]*getWorkflow\(req\.authUser!\.workspaceId[\s\S]*workflow\.sourceModule, 'view'/);
   assert.match(routes, /:workflowId\/publish-source'[\s\S]*getWorkflow\(req\.authUser!\.workspaceId[\s\S]*workflow\.sourceModule, 'view'/);
+  assert.match(routes, /router\.post\('\/templates'[\s\S]*validateTemplateSource\(sourceModule[\s\S]*sourceModule, 'view'/);
+  assert.match(routes, /templates\/:templateId\/status'[\s\S]*getTemplate\(req\.authUser!\.workspaceId[\s\S]*template\.sourceModule, 'view'/);
+  assert.match(routes, /escalations\/evaluate'[\s\S]*visibleWorkflowSourceModules\(await listRequestPermissionKeys\(req\)\)[\s\S]*escalateOverdue[\s\S]*sourceModules/);
+  assert.match(repository, /escalateOverdue\(workspaceId: string, actorUserId: string, sourceModules: WorkflowSourceModule\[\]\)/);
+  assert.equal((repository.match(/w\.source_module=ANY\(\$[23]::text\[\]\)/g) || []).length, 4);
+  assert.match(page, /workflowPermissionModule = \(sourceModule:string\) => sourceModule === 'Assets' \? 'Controls' : sourceModule/);
+  assert.match(page, /visibleTemplateSourceModules = Object\.keys\(templateSources\)\.filter\(moduleName => hasSourcePermission\(moduleName, 'view'\)\)/);
+  assert.match(page, /TemplateBuilder[^>]*sourceModules=\{visibleTemplateSourceModules\}/);
+  assert.match(page, /\{sourceModules\.map\(value=><option key=\{value\}>\{value\}<\/option>\)\}/);
+  assert.match(page, /if\(!hasSourcePermission\(input\.sourceModule,'view'\)\)/);
+  assert.match(page, /if \(!visibleTemplateSourceModules\.length\)/);
 });

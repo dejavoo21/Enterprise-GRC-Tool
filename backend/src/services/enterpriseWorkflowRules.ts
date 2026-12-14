@@ -1,5 +1,4 @@
-import type { WorkflowAssignment, WorkflowDecision, WorkflowStageDefinition, WorkflowStatus } from '../types/enterpriseWorkflow.js';
-import type { PermissionModule } from '../types/accessGovernance.js';
+import type { WorkflowAssignment, WorkflowDecision, WorkflowSourceModule, WorkflowStageDefinition, WorkflowStatus } from '../types/enterpriseWorkflow.js';
 import type { WorkspaceRole } from '../types/models.js';
 
 export class WorkflowRuleError extends Error {}
@@ -20,7 +19,7 @@ function isWorkflowAssignmentRole(value: string): value is WorkspaceRole {
   return workflowAssignmentRoles.includes(value as WorkspaceRole);
 }
 
-export function validateTemplateSource(sourceModule: PermissionModule, sourceRecordType: string) {
+export function validateTemplateSource(sourceModule: WorkflowSourceModule, sourceRecordType: string) {
   if (!templateSources[sourceModule]?.includes(sourceRecordType)) throw new WorkflowRuleError('Workflow template source module and record type are not supported');
 }
 
@@ -48,7 +47,7 @@ export function validateStages(stages: WorkflowStageDefinition[]) {
   return [...stages].sort((a, b) => a.order - b.order);
 }
 
-export function validateTemplateConfiguration(input: { sourceModule: PermissionModule; sourceRecordType: string; stages: WorkflowStageDefinition[]; escalationRules: Array<{ afterDays: number; targetRole?: string; targetUserId?: string }>; notificationEvents: string[] }) {
+export function validateTemplateConfiguration(input: { sourceModule: WorkflowSourceModule; sourceRecordType: string; stages: WorkflowStageDefinition[]; escalationRules: Array<{ afterDays: number; targetRole?: string; targetUserId?: string }>; notificationEvents: string[] }) {
   validateTemplateSource(input.sourceModule, input.sourceRecordType);
   validateStages(input.stages);
   for (const rule of input.escalationRules) {

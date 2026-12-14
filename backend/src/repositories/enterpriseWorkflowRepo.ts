@@ -1,5 +1,5 @@
 import { generateId, pool, query } from '../db.js';
-import type { EnterpriseWorkflowState, WorkflowAssignment, WorkflowDecision, WorkflowInstance, WorkflowNotificationStatus, WorkflowSourceOption, WorkflowStageDefinition, WorkflowTemplate } from '../types/enterpriseWorkflow.js';
+import type { EnterpriseWorkflowState, WorkflowAssignment, WorkflowDecision, WorkflowInstance, WorkflowNotificationStatus, WorkflowSourceModule, WorkflowSourceOption, WorkflowStageDefinition, WorkflowTemplate } from '../types/enterpriseWorkflow.js';
 import { assertDecisionAllowed, assertSequentialTurn, escalationEligibleAt, nextWorkflowStatus, notificationKey, stageSatisfied, validateCancellationRationale, validateDecisionPayload, validateStages, validateTemplateConfiguration } from '../services/enterpriseWorkflowRules.js';
 import { assertPolicyCanBePublished, policyStatusForWorkflowOutcome, type PolicyWorkflowOutcome } from '../services/policyWorkflowRules.js';
 
@@ -262,28 +262,29 @@ export async function cancelWorkflow(workspaceId: string, workflowId: string, ac
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
 }
 
-export async function escalateOverdue(workspaceId: string, actorUserId: string) {
-  const dueSoon = (await query(`SELECT a.id FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.id=a.workflow_id AND w.workspace_id=a.workspace_id WHERE a.workspace_id=$1 AND a.due_date>=NOW() AND a.due_date<=NOW()+INTERVAL '24 hours' AND a.decision IS NULL AND a.status NOT IN ('cancelled','delegated') AND a.stage_order=w.current_stage_order AND w.status NOT IN ('completed','cancelled','approved','rejected','changes_requested')`, [workspaceId])).rows;
+export async function escalateOverdue(workspaceId: string, actorUserId: string, sourceModules: WorkflowSourceModule[]) {
+  if (!sourceModules.length) return { evaluated: 0, created: 0, dueSoonEvaluated: 0, dueSoonNotified: 0, overdueNotified: 0 };
+  const dueSoon = (await query(`SELECT a.id FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.id=a.workflow_id AND w.workspace_id=a.workspace_id WHERE a.workspace_id=$1 AND w.source_module=ANY($2::text[]) AND a.due_date>=NOW() AND a.due_date<=NOW()+INTERVAL '24 hours' AND a.decision IS NULL AND a.status NOT IN ('cancelled','delegated') AND a.stage_order=w.current_stage_order AND w.status NOT IN ('completed','cancelled','approved','rejected','changes_requested')`, [workspaceId, sourceModules])).rows;
   let dueSoonNotified = 0;
   for (const candidate of dueSoon) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const row = (await client.query(`SELECT a.*,w.template_id FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.id=a.workflow_id AND w.workspace_id=a.workspace_id WHERE a.workspace_id=$1 AND a.id=$2 AND a.due_date>=NOW() AND a.due_date<=NOW()+INTERVAL '24 hours' AND a.decision IS NULL AND a.status NOT IN ('cancelled','delegated') AND a.stage_order=w.current_stage_order AND w.status NOT IN ('completed','cancelled','approved','rejected','changes_requested') FOR SHARE OF a,w`, [workspaceId, candidate.id])).rows[0];
+      const row = (await client.query(`SELECT a.*,w.template_id FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.id=a.workflow_id AND w.workspace_id=a.workspace_id WHERE a.workspace_id=$1 AND a.id=$2 AND w.source_module=ANY($3::text[]) AND a.due_date>=NOW() AND a.due_date<=NOW()+INTERVAL '24 hours' AND a.decision IS NULL AND a.status NOT IN ('cancelled','delegated') AND a.stage_order=w.current_stage_order AND w.status NOT IN ('completed','cancelled','approved','rejected','changes_requested') FOR SHARE OF a,w`, [workspaceId, candidate.id, sourceModules])).rows[0];
       if (!row) { await client.query('ROLLBACK'); continue; }
       const templateRow = (await client.query(`SELECT * FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND id=$2 FOR SHARE`, [workspaceId, row.template_id])).rows[0];
       if (templateRow && await createConfiguredNotification(client, mapTemplate(templateRow), { event:'due_date_approaching', workflowId:row.workflow_id, assignmentId:row.id, recipientUserId:row.assigned_user_id || undefined, recipientRole:row.assigned_role || undefined })) dueSoonNotified += 1;
       await client.query('COMMIT');
     } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
   }
-  const overdue = (await query(`SELECT a.id FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.id=a.workflow_id AND w.workspace_id=a.workspace_id WHERE a.workspace_id=$1 AND a.due_date<NOW() AND a.decision IS NULL AND a.status NOT IN ('cancelled','delegated') AND a.stage_order=w.current_stage_order AND w.status NOT IN ('completed','cancelled','approved','rejected','changes_requested')`, [workspaceId])).rows;
+  const overdue = (await query(`SELECT a.id FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.id=a.workflow_id AND w.workspace_id=a.workspace_id WHERE a.workspace_id=$1 AND w.source_module=ANY($2::text[]) AND a.due_date<NOW() AND a.decision IS NULL AND a.status NOT IN ('cancelled','delegated') AND a.stage_order=w.current_stage_order AND w.status NOT IN ('completed','cancelled','approved','rejected','changes_requested')`, [workspaceId, sourceModules])).rows;
   let created = 0;
   let overdueNotified = 0;
   for (const candidate of overdue) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const row = (await client.query(`SELECT a.*,w.template_id FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.id=a.workflow_id AND w.workspace_id=a.workspace_id WHERE a.workspace_id=$1 AND a.id=$2 AND a.decision IS NULL AND a.status NOT IN ('cancelled','delegated') AND a.stage_order=w.current_stage_order AND w.status NOT IN ('completed','cancelled','approved','rejected','changes_requested') FOR UPDATE OF a,w`, [workspaceId, candidate.id])).rows[0];
+      const row = (await client.query(`SELECT a.*,w.template_id FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.id=a.workflow_id AND w.workspace_id=a.workspace_id WHERE a.workspace_id=$1 AND a.id=$2 AND w.source_module=ANY($3::text[]) AND a.decision IS NULL AND a.status NOT IN ('cancelled','delegated') AND a.stage_order=w.current_stage_order AND w.status NOT IN ('completed','cancelled','approved','rejected','changes_requested') FOR UPDATE OF a,w`, [workspaceId, candidate.id, sourceModules])).rows[0];
       if (!row) { await client.query('ROLLBACK'); continue; }
       const templateRow = (await client.query(`SELECT * FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND id=$2 FOR SHARE`, [workspaceId, row.template_id])).rows[0];
       const template = templateRow ? mapTemplate(templateRow) : null;
