@@ -11,7 +11,7 @@ import * as assetsRepo from '../repositories/assetsRepo.js';
 import type { CreateAssetInput, UpdateAssetInput } from '../repositories/assetsRepo.js';
 import { getWorkspaceId } from '../workspace.js';
 import { buildLogInputFromRequest, logActivity } from '../services/activityLogService.js';
-import { AssetMutationValidationError, normalizeAssetLifecycleFields, normalizeAssetSelection } from '../lib/assetMutationValidation.js';
+import { AssetMutationValidationError, normalizeAssetLifecycleFields, normalizeAssetMutationInput, normalizeAssetSelection } from '../lib/assetMutationValidation.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
@@ -330,14 +330,7 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', requirePermission('Controls', 'create'), async (req, res) => {
   try {
-    const input = normalizeAssetLifecycleFields(req.body || {}, { defaultStatus: 'requested' }) as CreateAssetInput;
-    const { name, type, owner, criticality } = input;
-    if (!name || !type || !owner || !criticality) {
-      return res.status(400).json({
-        data: null,
-        error: { code: 'VALIDATION_ERROR', message: 'Missing required fields: name, type, owner, criticality' },
-      });
-    }
+    const input = normalizeAssetMutationInput(req.body, { mode: 'create' }) as CreateAssetInput;
 
     const workspaceId = getWorkspaceId(req);
     await assertWorkspaceLinks(workspaceId, {
@@ -403,7 +396,7 @@ router.post('/', requirePermission('Controls', 'create'), async (req, res) => {
 router.patch('/:id', requirePermission('Controls', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
-    const updates = normalizeAssetLifecycleFields(req.body || {}) as UpdateAssetInput;
+    const updates = normalizeAssetMutationInput(req.body, { mode: 'update' }) as UpdateAssetInput;
     await assertWorkspaceLinks(workspaceId, {
       risks: updates.linkedRiskIds,
       controls: updates.linkedControlIds,

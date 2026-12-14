@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { normalizeAssetLifecycleFields, normalizeAssetSelection } from '../lib/assetMutationValidation.js';
+import { normalizeAssetLifecycleFields, normalizeAssetMutationInput, normalizeAssetSelection } from '../lib/assetMutationValidation.js';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -27,6 +27,24 @@ test('asset bulk selection is bounded, unique and normalized', () => {
   assert.throws(() => normalizeAssetSelection([]), /Select at least one asset/);
   assert.throws(() => normalizeAssetSelection(['asset-1', 'asset-1']), /must not contain duplicates/);
   assert.throws(() => normalizeAssetSelection(Array.from({ length: 201 }, (_, index) => `asset-${index}`)), /No more than 200/);
+});
+
+test('asset create and update inputs are canonical and bounded', () => {
+  assert.deepEqual(normalizeAssetMutationInput({
+    name: '  Core service  ', type: 'application', owner: ' Platform ', criticality: 'high', linkedRiskIds: [' risk-1 '],
+  }, { mode: 'create' }), {
+    name: 'Core service', type: 'application', owner: 'Platform', criticality: 'high', linkedRiskIds: ['risk-1'], status: 'requested', lifecycleStatus: 'requested',
+  });
+  assert.deepEqual(normalizeAssetMutationInput({ description: ' Updated context ' }, { mode: 'update' }), { description: 'Updated context' });
+  assert.throws(() => normalizeAssetMutationInput({}, { mode: 'update' }), /At least one asset change/);
+  assert.throws(() => normalizeAssetMutationInput({ type: 'application', owner: 'B', criticality: 'high' }, { mode: 'create' }), /name is required/);
+  assert.throws(() => normalizeAssetMutationInput({ name: 'A', type: 'application', criticality: 'high' }, { mode: 'create' }), /owner is required/);
+  assert.throws(() => normalizeAssetMutationInput({ name: 'A', type: 'invented', owner: 'B', criticality: 'high' }, { mode: 'create' }), /type is invalid/);
+  assert.throws(() => normalizeAssetMutationInput({ name: 'A', type: 'application', owner: 'B', criticality: 'urgent' }, { mode: 'create' }), /criticality is invalid/);
+  assert.throws(() => normalizeAssetMutationInput({ unexpected: true }, { mode: 'update' }), /Unsupported asset fields/);
+  assert.throws(() => normalizeAssetMutationInput({ vulnerabilities: -1 }, { mode: 'update' }), /integer from 0/);
+  assert.throws(() => normalizeAssetMutationInput({ purchaseDate: 'not-a-date' }, { mode: 'update' }), /valid date/);
+  assert.throws(() => normalizeAssetMutationInput({ linkedRiskIds: ['risk-1', 'risk-1'] }, { mode: 'update' }), /must not contain duplicates/);
 });
 
 test('asset bulk persistence is exact-workspace, locked and atomic', () => {
