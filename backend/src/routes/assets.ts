@@ -201,12 +201,12 @@ router.post('/bulk', requirePermission('Controls', 'edit'), async (req, res) => 
 router.post('/scan', requirePermission('Controls', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
-    const { code, device } = req.body;
+    const { code } = req.body || {};
 
-    if (!code || typeof code !== 'string') {
+    if (typeof code !== 'string' || !code.trim() || code.length > 2048) {
       return res.status(400).json({
         data: null,
-        error: { code: 'VALIDATION_ERROR', message: 'Scan payload is required' },
+        error: { code: 'VALIDATION_ERROR', message: 'A scan payload no longer than 2048 characters is required' },
       });
     }
 
@@ -226,12 +226,13 @@ router.post('/scan', requirePermission('Controls', 'edit'), async (req, res) => 
       });
     }
 
+    const device = req.get('user-agent');
     await assetsRepo.createAssetEvent(workspaceId, asset.id, {
       eventType: 'scanned',
       summary: `${req.authUser?.email || 'Unknown user'} scanned ${asset.assetTag}`,
       actorUserId: req.authUser?.userId,
       actorEmail: req.authUser?.email,
-      device: typeof device === 'string' ? device : req.get('user-agent'),
+      device,
       ipAddress: getClientIp(req),
     });
 
@@ -241,12 +242,12 @@ router.post('/scan', requirePermission('Controls', 'edit'), async (req, res) => 
         entityId: asset.id,
         action: 'other',
         summary: `${req.authUser.email} scanned asset ${asset.assetTag}`,
-        details: { assetTag: asset.assetTag, device: typeof device === 'string' ? device : req.get('user-agent') },
+        details: { assetTag: asset.assetTag, device },
       }));
     }
 
     await logAssetLedger(req, asset, 'asset.scanned', 'Asset scanned via QR or barcode.', {
-      device: typeof device === 'string' ? device : req.get('user-agent'),
+      device,
     });
 
     const response: ApiResponse<AssetDetailResponse> = {

@@ -72,6 +72,15 @@ test('asset auxiliary mutations validate exact supported values before persisten
   assert.doesNotMatch(routes, /const reviewInput = \{\s*\.\.\.req\.body/);
 });
 
+test('asset scan provenance is request-owned and the payload is bounded', () => {
+  const routes = read('src/routes/assets.ts');
+  const scan = routes.slice(routes.indexOf("router.post('/scan'"), routes.indexOf("router.get('/:id/events'"));
+  assert.match(scan, /code\.length > 2048/);
+  assert.match(scan, /const device = req\.get\('user-agent'\)/);
+  assert.doesNotMatch(scan, /const \{ code, device \} = req\.body/);
+  assert.doesNotMatch(scan, /typeof device === 'string'/);
+});
+
 test('asset location capture is atomic and server owns provenance metadata', () => {
   const repository = read('src/repositories/assetsRepo.ts');
   const routes = read('src/routes/assets.ts');
