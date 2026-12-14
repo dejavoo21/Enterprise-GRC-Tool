@@ -115,6 +115,22 @@ test('asset location capture reports browser and persistence outcomes truthfully
   assert.match(page, /sequence !== locationCaptureSequence\.current/);
 });
 
+test('asset detail actions lock duplicate requests and report outcomes', () => {
+  const page = read('../frontend/src/pages/Assets.tsx');
+  assert.match(page, /const runDetailAction = async/);
+  assert.match(page, /const detailActionLock = useRef\(false\)/);
+  assert.match(page, /if \(detailActionLock\.current\) return/);
+  assert.match(page, /detailActionLock\.current = true/);
+  assert.match(page, /detailActionLock\.current = false/);
+  assert.match(page, /const detailActionSequence = useRef\(0\)/);
+  assert.match(page, /Unable to \$\{action\}/);
+  assert.match(page, /Asset verification recorded/);
+  assert.match(page, /QR code regenerated/);
+  assert.match(page, /Barcode regenerated/);
+  assert.match(page, /Asset retired/);
+  assert.match(page, /Asset disposed/);
+});
+
 test('asset risk linking uses a reviewed accessible dialog', () => {
   const page = read('../frontend/src/pages/Assets.tsx');
   assert.doesNotMatch(page, /window\.(prompt|alert|confirm)/);
@@ -164,7 +180,7 @@ test('asset mutations synchronously lock captured values during persistence', ()
   assert.match(page, /const reviewedPayload = \{ \.\.\.formData/);
   assert.match(page, /const reviewedNotes = notes;/);
   assert.match(page, /const reviewedRiskId = riskId\.trim\(\);/);
-  assert.equal((page.match(/role="alert"/g) || []).length, 7);
+  assert.equal((page.match(/role="alert"/g) || []).length, 8);
 });
 
 test('asset bulk updates require a selection and at least one reviewed change', () => {

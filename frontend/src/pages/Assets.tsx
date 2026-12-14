@@ -510,6 +510,9 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   const [locationCaptureState, setLocationCaptureState] = useState<'idle' | 'capturing' | 'saving'>('idle');
   const [locationCaptureError, setLocationCaptureError] = useState<string | null>(null);
   const [locationCaptureMessage, setLocationCaptureMessage] = useState<string | null>(null);
+  const [detailAction, setDetailAction] = useState<string | null>(null);
+  const [detailActionError, setDetailActionError] = useState<string | null>(null);
+  const [detailActionMessage, setDetailActionMessage] = useState<string | null>(null);
   const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const routeSearchRef = useRef(searchParams.get('search') || '');
   const [typeFilter, setTypeFilter] = useState<string>('');
@@ -519,6 +522,8 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   const routeRecordId = searchParams.get('record') || '';
   const requestSequence = useRef(0);
   const locationCaptureSequence = useRef(0);
+  const detailActionSequence = useRef(0);
+  const detailActionLock = useRef(false);
   const workspaceRef = useRef(currentWorkspace.id);
   workspaceRef.current = currentWorkspace.id;
 
@@ -591,9 +596,14 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
 
   useEffect(() => {
     locationCaptureSequence.current += 1;
+    detailActionSequence.current += 1;
+    detailActionLock.current = false;
     setLocationCaptureState('idle');
     setLocationCaptureError(null);
     setLocationCaptureMessage(null);
+    setDetailAction(null);
+    setDetailActionError(null);
+    setDetailActionMessage(null);
   }, [currentWorkspace.id, selectedAssetId]);
 
   const selectAsset = async (assetId: string) => {
@@ -638,6 +648,26 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
       body: JSON.stringify(payload),
     });
     await fetchAssets();
+  };
+
+  const runDetailAction = async (action: string, successMessage: string, operation: () => Promise<void>) => {
+    if (detailActionLock.current) return;
+    const sequence = ++detailActionSequence.current;
+    detailActionLock.current = true;
+    setDetailAction(action);
+    setDetailActionError(null);
+    setDetailActionMessage(null);
+    try {
+      await operation();
+      if (sequence === detailActionSequence.current) setDetailActionMessage(successMessage);
+    } catch (cause) {
+      if (sequence === detailActionSequence.current) setDetailActionError(cause instanceof Error ? cause.message : `Unable to ${action}.`);
+    } finally {
+      if (sequence === detailActionSequence.current) {
+        detailActionLock.current = false;
+        setDetailAction(null);
+      }
+    }
   };
 
   const captureLocation = () => {
@@ -954,7 +984,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
                         <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[3], justifyItems: 'start' }}>
                           <img src={selectedAsset.asset.qrCodeDataUrl} alt={selectedAsset.asset.assetTag} style={{ width: 170, height: 170, borderRadius: theme.borderRadius.md, border: `1px solid ${theme.colors.border}` }} />
                           <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                            <Button variant="secondary" onClick={regenerateQr} disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined}>Generate QR</Button>
+                            <Button variant="secondary" onClick={() => void runDetailAction('regenerate QR', 'QR code regenerated.', regenerateQr)} disabled={!canEdit || Boolean(detailAction)} title={!canEdit ? 'Requires Controls.edit permission.' : undefined}>{detailAction === 'regenerate QR' ? 'Generating...' : 'Generate QR'}</Button>
                             <Button variant="outline" onClick={() => window.open(selectedAsset.asset.qrCodeDataUrl, '_blank')}>Download QR</Button>
                           </div>
                         </div>
@@ -966,7 +996,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
                         <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[3], justifyItems: 'start' }}>
                           <img src={selectedAsset.asset.barcodeDataUrl} alt={selectedAsset.asset.assetTag} style={{ width: '100%', maxWidth: 260, height: 100, objectFit: 'contain', borderRadius: theme.borderRadius.md, border: `1px solid ${theme.colors.border}` }} />
                           <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                            <Button variant="secondary" onClick={regenerateBarcode} disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined}>Generate Barcode</Button>
+                            <Button variant="secondary" onClick={() => void runDetailAction('regenerate barcode', 'Barcode regenerated.', regenerateBarcode)} disabled={!canEdit || Boolean(detailAction)} title={!canEdit ? 'Requires Controls.edit permission.' : undefined}>{detailAction === 'regenerate barcode' ? 'Generating...' : 'Generate Barcode'}</Button>
                             <Button variant="outline" onClick={() => window.open(selectedAsset.asset.barcodeDataUrl, '_blank')}>Print Barcode</Button>
                           </div>
                         </div>
@@ -975,7 +1005,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
                   </div>
 
                   <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
-                    <Button variant="primary" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'assigned', status: 'assigned' })}>Assign</Button>
+                    <Button variant="primary" disabled={!canEdit || Boolean(detailAction)} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void runDetailAction('assign asset', 'Asset assigned.', () => updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'assigned', status: 'assigned' }))}>{detailAction === 'assign asset' ? 'Assigning...' : 'Assign'}</Button>
                     <Button
                       variant="secondary"
                       disabled={!canEdit || !geolocationAvailable || locationCaptureState !== 'idle'}
@@ -984,12 +1014,14 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
                     >
                       {locationCaptureState === 'capturing' ? 'Locating...' : locationCaptureState === 'saving' ? 'Saving...' : 'Capture Location'}
                     </Button>
-                    <Button variant="secondary" disabled={!canApprove} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={verifyAsset}>Verify Asset</Button>
+                    <Button variant="secondary" disabled={!canApprove || Boolean(detailAction)} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={() => void runDetailAction('verify asset', 'Asset verification recorded.', verifyAsset)}>{detailAction === 'verify asset' ? 'Verifying...' : 'Verify Asset'}</Button>
                     <Button variant="outline" disabled={!canApprove} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={() => { if (canApprove) setIsReviewModalOpen(true); }}>Complete Review</Button>
                     <Button variant="outline" disabled={!canEdit || !canViewRisks} title={!canEdit ? 'Requires Controls.edit permission.' : !canViewRisks ? 'Requires Risks.view permission.' : undefined} onClick={() => { if (canEdit && canViewRisks) setIsLinkRiskModalOpen(true); }}>Link Risk</Button>
-                    <Button variant="outline" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'retired', status: 'retired' })}>Retire</Button>
-                    <Button variant="outline" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'disposed', status: 'disposed' })}>Dispose</Button>
+                    <Button variant="outline" disabled={!canEdit || Boolean(detailAction)} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void runDetailAction('retire asset', 'Asset retired.', () => updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'retired', status: 'retired' }))}>{detailAction === 'retire asset' ? 'Retiring...' : 'Retire'}</Button>
+                    <Button variant="outline" disabled={!canEdit || Boolean(detailAction)} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void runDetailAction('dispose asset', 'Asset disposed.', () => updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'disposed', status: 'disposed' }))}>{detailAction === 'dispose asset' ? 'Disposing...' : 'Dispose'}</Button>
                   </div>
+                  {detailActionError ? <div role="alert" style={{ color: theme.colors.semantic.danger, fontSize: theme.typography.sizes.sm }}>{detailActionError}</div> : null}
+                  {detailActionMessage ? <div role="status" style={{ color: theme.colors.semantic.success, fontSize: theme.typography.sizes.sm }}>{detailActionMessage}</div> : null}
                   {locationCaptureError ? <div role="alert" style={{ color: theme.colors.semantic.danger, fontSize: theme.typography.sizes.sm }}>{locationCaptureError}</div> : null}
                   {locationCaptureMessage ? <div role="status" style={{ color: theme.colors.semantic.success, fontSize: theme.typography.sizes.sm }}>{locationCaptureMessage}</div> : null}
 
