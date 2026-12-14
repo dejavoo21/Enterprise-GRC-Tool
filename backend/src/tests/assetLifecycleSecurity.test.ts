@@ -49,6 +49,17 @@ test('asset reviews commit the review, posture date and lifecycle event atomical
   assert.match(review, /await client\.query\('ROLLBACK'\)/);
 });
 
+test('asset review identity and completion metadata are server owned', () => {
+  const routes = read('src/routes/assets.ts');
+  const page = read('../frontend/src/pages/Assets.tsx');
+  assert.match(routes, /reviewer: req\.authUser!\.email/);
+  assert.match(routes, /status: 'completed' as const/);
+  assert.match(routes, /completedAt: new Date\(\)\.toISOString\(\)/);
+  assert.doesNotMatch(routes, /reviewType \|\| !req\.body\?\.reviewer/);
+  assert.doesNotMatch(page, />Reviewer<input/);
+  assert.match(page, /Reviewer identity and completion time are recorded from your signed-in approver account/);
+});
+
 test('asset risk linking uses a reviewed accessible dialog', () => {
   const page = read('../frontend/src/pages/Assets.tsx');
   assert.doesNotMatch(page, /window\.(prompt|alert|confirm)/);
@@ -73,7 +84,7 @@ test('asset mutation workflows use labelled accessible dialogs', () => {
   assert.match(page, />Asset name<input/);
   assert.match(page, />Platform owner<input/);
   assert.match(page, />Lifecycle status<select/);
-  assert.match(page, />Reviewer<input/);
+  assert.match(page, /Reviewer identity and completion time are recorded from your signed-in approver account/);
   assert.match(page, /if \(submitLock\.current \|\| !formData\.name\.trim\(\) \|\| !formData\.owner\.trim\(\)\) return;/);
   assert.match(page, /disabled=\{submitting \|\| !formData\.name\.trim\(\) \|\| !formData\.owner\.trim\(\)\}/);
   assert.doesNotMatch(page, /position: 'fixed', inset: 0/);
@@ -96,7 +107,7 @@ test('asset mutations synchronously lock captured values during persistence', ()
   assert.match(page, /\{submitting \? 'Updating\.\.\.' : 'Apply Changes'\}/);
   assert.match(page, /\{submitting \? 'Saving\.\.\.' : 'Complete Review'\}/);
   assert.match(page, /const reviewedPayload = \{ \.\.\.formData/);
-  assert.match(page, /const reviewedReviewer = reviewer;/);
+  assert.match(page, /const reviewedNotes = notes;/);
   assert.match(page, /const reviewedRiskId = riskId\.trim\(\);/);
   assert.equal((page.match(/role="alert"/g) || []).length, 6);
 });

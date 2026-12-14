@@ -548,14 +548,20 @@ router.post('/:id/reviews', requirePermission('Controls', 'approve'), async (req
       return res.status(404).json({ data: null, error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } });
     }
 
-    if (!req.body?.reviewType || !req.body?.reviewer) {
-      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'reviewType and reviewer are required' } });
+    if (!req.body?.reviewType) {
+      return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: 'reviewType is required' } });
     }
 
-    const review = await assetsRepo.createAssetReview(workspaceId, asset.id, req.body, {
+    const reviewInput = {
+      ...req.body,
+      reviewer: req.authUser!.email,
+      status: 'completed' as const,
+      completedAt: new Date().toISOString(),
+    };
+    const review = await assetsRepo.createAssetReview(workspaceId, asset.id, reviewInput, {
       eventType: 'review_completed',
-      summary: `${req.authUser?.email || req.body.reviewer} completed ${req.body.reviewType} review for ${asset.assetTag}`,
-      notes: req.body.notes,
+      summary: `${req.authUser!.email} completed ${reviewInput.reviewType} review for ${asset.assetTag}`,
+      notes: reviewInput.notes,
       actorUserId: req.authUser?.userId,
       actorEmail: req.authUser?.email,
       device: req.get('user-agent'),

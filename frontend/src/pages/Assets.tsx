@@ -329,9 +329,8 @@ function ReviewModal({
 }: {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (payload: CreateAssetReviewInput) => Promise<void>;
+  onSubmit: (payload: Omit<CreateAssetReviewInput, 'reviewer' | 'status' | 'completedAt'>) => Promise<void>;
 }) {
-  const [reviewer, setReviewer] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
@@ -351,7 +350,6 @@ function ReviewModal({
     event.preventDefault();
     if (submitLock.current) return;
     const submission = ++submitSequence.current;
-    const reviewedReviewer = reviewer;
     const reviewedNotes = notes;
     submitLock.current = true;
     setSubmitting(true);
@@ -359,13 +357,10 @@ function ReviewModal({
     try {
       await onSubmit({
         reviewType: 'quarterly',
-        reviewer: reviewedReviewer,
-        status: 'completed',
         ownerConfirmed: true,
         classificationValidated: true,
         riskValidated: true,
         locationValidated: true,
-        completedAt: new Date().toISOString(),
         notes: reviewedNotes,
       });
       if (submission !== submitSequence.current) return;
@@ -385,7 +380,9 @@ function ReviewModal({
     <Modal accessibleDialog isOpen={isOpen} onClose={() => { if (!submitting && !submitLock.current) onClose(); }} title="Complete Asset Review" width="520px">
         <form onSubmit={handleSubmit} aria-busy={submitting} style={{ display: 'grid', gap: theme.spacing[3] }}>
           <fieldset disabled={submitting} style={{ display: 'contents' }}>
-          <label style={assetLabelStyle}>Reviewer<input value={reviewer} onChange={(e) => setReviewer(e.target.value)} required style={assetFieldStyle} /></label>
+          <div role="note" style={{ fontSize: theme.typography.sizes.sm, color: theme.colors.text.secondary }}>
+            Reviewer identity and completion time are recorded from your signed-in approver account.
+          </div>
           <label style={assetLabelStyle}>Review notes<textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} style={assetFieldStyle} /></label>
           {submitError ? <div role="alert" style={{ color: theme.colors.semantic.danger }}>{submitError}</div> : null}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: theme.spacing[3] }}>
@@ -650,7 +647,7 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
     });
   };
 
-  const completeReview = async (payload: CreateAssetReviewInput) => {
+  const completeReview = async (payload: Omit<CreateAssetReviewInput, 'reviewer' | 'status' | 'completedAt'>) => {
     if (!canApprove || !selectedAsset) return;
     await apiCall<ApiResponse<AssetReviewRecord>>(`${API_BASE}/${selectedAsset.asset.id}/reviews`, {
       method: 'POST',
