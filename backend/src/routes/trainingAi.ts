@@ -13,7 +13,7 @@ const router = Router();
 
 // GET /api/v1/ai/training-engagements/:id/proposal
 // Generates an AI-powered training proposal for the engagement
-router.get('/:id/proposal', async (req, res) => {
+router.get('/:id/proposal', requirePermission('Training', 'view'), async (req, res) => {
   if (!aiAssistantService.isAIServiceAvailable(process.env.AI_TRAINING_MODE || 'auto')) {
     return res.status(503).json({
       data: null,

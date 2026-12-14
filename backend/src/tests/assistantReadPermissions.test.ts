@@ -13,6 +13,7 @@ test('non-persistent assistant computations require report and training view per
   assert.match(index, /requireModulePermissions\('Reports', \{ POST: 'view' \}\), boardReportsAiRouter/);
   assert.match(index, /requireModulePermissions\('Training', \{ POST: 'view' \}\), trainingAiRouter/);
   assert.match(boardReport, /router\.post\('\/generate', requirePermission\('Reports', 'view'\)/);
+  assert.match(training, /router\.get\('\/:id\/proposal', requirePermission\('Training', 'view'\)/);
   assert.match(training, /router\.post\('\/:id\/ask', requirePermission\('Training', 'view'\)/);
   assert.doesNotMatch(boardReport, /INSERT|UPDATE|DELETE/i);
   assert.doesNotMatch(training, /INSERT|UPDATE|DELETE/i);
