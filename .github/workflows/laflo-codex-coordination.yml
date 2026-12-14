@@ -60,12 +60,11 @@ jobs:
           TASK_NAME: ${{ inputs.task }}
         with:
           script: |
-            const details = (process.env.CODEX_RESULT || 'No result; inspect run logs.').slice(0, 12000).replace(/<!--[\s\S]*?-->/g, '[omitted]');
             const body = ['### Automated coordination report (read-only)',
               '- Task: ' + process.env.TASK_NAME,
               '- Result: ' + process.env.RUN_RESULT,
               '- Run: ' + context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
               '- Commit: ' + context.sha,
               '- No release, migration or deployment authorised.',
-              '', '#### Codex report', details].join('\n');
+              '', 'Codex output is intentionally not posted to this public issue. See the Actions run for validation.'].join('\n');
             await github.rest.issues.createComment({owner: context.repo.owner,repo: context.repo.repo,issue_number:4,body});
