@@ -1,0 +1,72 @@
+name: LAFLO Codex coordination (controlled)
+# Manual-only rollout. No automatic executions until reviewed.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Approved read-only task
+        type: choice
+        required: true
+        options:
+          - coordination-feasibility
+          - release-review-readiness
+permissions:
+  contents: read
+concurrency:
+  group: laflo-codex-coordination
+  cancel-in-progress: false
+jobs:
+  codex:
+    if: github.actor == 'dejavoo21' && github.repository == 'dejavoo21/Enterprise-GRC-Tool'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      final_message: ${{ steps.execute.outputs.final-message }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check required credential
+        env:
+          KEY_PRESENT: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: |
+          if [ "$KEY_PRESENT" != "true" ]; then
+            echo '::error::Configure OPENAI_API_KEY as a GitHub Actions secret before running Codex.'
+            exit 1
+          fi
+      - name: Execute read-only Codex task
+        id: execute
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ':read-only'
+          safety-strategy: drop-sudo
+          prompt-file: .github/codex/prompts/coordination-readonly.md
+  report:
+    needs: codex
+    if: always() && github.actor == 'dejavoo21' && needs.codex.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Report result to Issue 4
+        uses: actions/github-script@v7
+        env:
+          RUN_RESULT: ${{ needs.codex.result }}
+          CODEX_RESULT: ${{ needs.codex.outputs.final_message }}
+          TASK_NAME: ${{ inputs.task }}
+        with:
+          script: |
+            const details = (process.env.CODEX_RESULT || 'No result; inspect run logs.').slice(0, 12000).replace(/<!--[\s\S]*?-->/g, '[omitted]');
+            const body = ['### Automated coordination report (read-only)',
+              '- Task: ' + process.env.TASK_NAME,
+              '- Result: ' + process.env.RUN_RESULT,
+              '- Run: ' + context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
+              '- Commit: ' + context.sha,
+              '- No release, migration or deployment authorised.',
+              '', '#### Codex report', details].join('\n');
+            await github.rest.issues.createComment({owner: context.repo.owner,repo: context.repo.repo,issue_number:4,body});
