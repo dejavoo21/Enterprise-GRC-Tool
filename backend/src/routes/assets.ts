@@ -8,8 +8,10 @@ import type {
   AssetReviewRecord,
 } from '../types/models.js';
 import * as assetsRepo from '../repositories/assetsRepo.js';
+import type { CreateAssetInput, UpdateAssetInput } from '../repositories/assetsRepo.js';
 import { getWorkspaceId } from '../workspace.js';
 import { buildLogInputFromRequest, logActivity } from '../services/activityLogService.js';
+import { AssetMutationValidationError, normalizeAssetLifecycleFields, normalizeAssetSelection } from '../lib/assetMutationValidation.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
@@ -143,22 +145,17 @@ router.get('/', async (req, res) => {
 router.post('/bulk', requirePermission('Controls', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
-    const { assetIds, owner, location, classification, lifecycleStatus, status } = req.body || {};
-
-    if (!Array.isArray(assetIds) || assetIds.length === 0) {
-      return res.status(400).json({
-        data: null,
-        error: { code: 'VALIDATION_ERROR', message: 'assetIds is required for bulk operations' },
-      });
-    }
+    const { assetIds: rawAssetIds, owner, location, classification, lifecycleStatus, status } = req.body || {};
+    const assetIds = normalizeAssetSelection(rawAssetIds);
+    const lifecycle = normalizeAssetLifecycleFields({ lifecycleStatus, status });
 
     const updated = await assetsRepo.bulkUpdateAssets(workspaceId, {
       assetIds,
       owner,
       location,
       classification,
-      lifecycleStatus,
-      status,
+      lifecycleStatus: lifecycle.lifecycleStatus,
+      status: lifecycle.status,
     });
 
     if (req.authUser) {
@@ -167,7 +164,7 @@ router.post('/bulk', requirePermission('Controls', 'edit'), async (req, res) => 
         entityId: assetIds.join(','),
         action: 'update',
         summary: `${req.authUser.email} ran a bulk asset update`,
-        details: { owner, location, classification, lifecycleStatus, status, count: updated.length },
+        details: { owner, location, classification, lifecycleStatus: lifecycle.lifecycleStatus, status: lifecycle.status, count: updated.length },
       }));
     }
 
@@ -176,14 +173,17 @@ router.post('/bulk', requirePermission('Controls', 'edit'), async (req, res) => 
         owner,
         location,
         classification,
-        lifecycleStatus,
-        status,
+        lifecycleStatus: lifecycle.lifecycleStatus,
+        status: lifecycle.status,
       });
     }
 
     const response: ApiResponse<Asset[]> = { data: updated, error: null };
     res.json(response);
   } catch (error) {
+    if (error instanceof AssetMutationValidationError || (error as { code?: string }).code === 'INVALID_ASSET_SELECTION') {
+      return res.status(400).json({ data: null, error: { code: (error as { code?: string }).code || 'INVALID_ASSET_MUTATION', message: (error as Error).message } });
+    }
     res.status(500).json({
       data: null,
       error: {
@@ -325,7 +325,8 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', requirePermission('Controls', 'create'), async (req, res) => {
   try {
-    const { name, type, owner, criticality } = req.body || {};
+    const input = normalizeAssetLifecycleFields(req.body || {}, { defaultStatus: 'requested' }) as CreateAssetInput;
+    const { name, type, owner, criticality } = input;
     if (!name || !type || !owner || !criticality) {
       return res.status(400).json({
         data: null,
@@ -335,11 +336,11 @@ router.post('/', requirePermission('Controls', 'create'), async (req, res) => {
 
     const workspaceId = getWorkspaceId(req);
     await assertWorkspaceLinks(workspaceId, {
-      risks: req.body?.linkedRiskIds,
-      controls: req.body?.linkedControlIds,
-      evidence: req.body?.linkedEvidenceIds,
+      risks: input.linkedRiskIds,
+      controls: input.linkedControlIds,
+      evidence: input.linkedEvidenceIds,
     });
-    const asset = await assetsRepo.createAsset(workspaceId, req.body);
+    const asset = await assetsRepo.createAsset(workspaceId, input);
 
     await assetsRepo.createAssetEvent(workspaceId, asset.id, {
       eventType: 'created',
@@ -388,6 +389,7 @@ router.post('/', requirePermission('Controls', 'create'), async (req, res) => {
     const response: ApiResponse<AssetDetailResponse> = { data: await buildAssetDetail(workspaceId, asset), error: null };
     res.status(201).json(response);
   } catch (error) {
+    if (error instanceof AssetMutationValidationError) return res.status(400).json({ data: null, error: { code: error.code, message: error.message } });
     if (error instanceof WorkspaceLinkValidationError) return res.status(400).json({ data: null, error: { code: 'INVALID_LINK_TARGET', message: error.message } });
     res.status(500).json({ data: null, error: { code: 'CREATE_ASSET_ERROR', message: error instanceof Error ? error.message : 'Failed to create asset' } });
   }
@@ -396,26 +398,27 @@ router.post('/', requirePermission('Controls', 'create'), async (req, res) => {
 router.patch('/:id', requirePermission('Controls', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
+    const updates = normalizeAssetLifecycleFields(req.body || {}) as UpdateAssetInput;
     await assertWorkspaceLinks(workspaceId, {
-      risks: req.body?.linkedRiskIds,
-      controls: req.body?.linkedControlIds,
-      evidence: req.body?.linkedEvidenceIds,
+      risks: updates.linkedRiskIds,
+      controls: updates.linkedControlIds,
+      evidence: updates.linkedEvidenceIds,
     });
     const existingAsset = await assetsRepo.getAssetById(workspaceId, req.params.id);
     if (!existingAsset) {
       return res.status(404).json({ data: null, error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } });
     }
 
-    const updatedAsset = await assetsRepo.updateAsset(workspaceId, req.params.id, req.body || {});
+    const updatedAsset = await assetsRepo.updateAsset(workspaceId, req.params.id, updates);
     if (!updatedAsset) {
       return res.status(404).json({ data: null, error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } });
     }
 
-    const lifecycleEvent = getEventTypeForLifecycleStatus(req.body?.lifecycleStatus || req.body?.status);
+    const lifecycleEvent = getEventTypeForLifecycleStatus(updates.lifecycleStatus || updates.status);
     await assetsRepo.createAssetEvent(workspaceId, updatedAsset.id, {
       eventType: lifecycleEvent,
       summary: `${req.authUser?.email || 'Unknown user'} updated ${updatedAsset.assetTag}`,
-      notes: req.body?.notes,
+      notes: typeof updates.notes === 'string' ? updates.notes : undefined,
       actorUserId: req.authUser?.userId,
       actorEmail: req.authUser?.email,
       device: req.get('user-agent'),
@@ -428,7 +431,7 @@ router.patch('/:id', requirePermission('Controls', 'edit'), async (req, res) => 
         entityId: updatedAsset.id,
         action: 'update',
         summary: `${req.authUser.email} updated asset ${updatedAsset.assetTag}`,
-        details: req.body || {},
+        details: updates,
       }));
     }
 
@@ -437,6 +440,7 @@ router.patch('/:id', requirePermission('Controls', 'edit'), async (req, res) => 
     const response: ApiResponse<AssetDetailResponse> = { data: await buildAssetDetail(workspaceId, updatedAsset), error: null };
     res.json(response);
   } catch (error) {
+    if (error instanceof AssetMutationValidationError) return res.status(400).json({ data: null, error: { code: error.code, message: error.message } });
     if (error instanceof WorkspaceLinkValidationError) return res.status(400).json({ data: null, error: { code: 'INVALID_LINK_TARGET', message: error.message } });
     res.status(500).json({ data: null, error: { code: 'UPDATE_ASSET_ERROR', message: error instanceof Error ? error.message : 'Failed to update asset' } });
   }

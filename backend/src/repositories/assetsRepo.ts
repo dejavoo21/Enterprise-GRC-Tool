@@ -872,16 +872,42 @@ export async function getAssetDashboard(workspaceId: string) {
 
 export async function bulkUpdateAssets(workspaceId: string, input: BulkAssetUpdateInput): Promise<Asset[]> {
   if (!input.assetIds.length) return [];
-  const updated: Asset[] = [];
-  for (const assetId of input.assetIds) {
-    const asset = await updateAsset(workspaceId, assetId, {
-      owner: input.owner,
-      location: input.location,
-      classification: input.classification,
-      lifecycleStatus: input.lifecycleStatus,
-      status: input.status,
-    });
-    if (asset) updated.push(asset);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const selected = await client.query<{ id: string }>(
+      'SELECT id FROM assets WHERE workspace_id=$1 AND id=ANY($2::text[]) FOR UPDATE',
+      [workspaceId, input.assetIds],
+    );
+    if (selected.rows.length !== input.assetIds.length) {
+      throw Object.assign(new Error('One or more selected assets are unavailable in this workspace.'), { code: 'INVALID_ASSET_SELECTION' });
+    }
+
+    const fields: string[] = [];
+    const params: unknown[] = [workspaceId, input.assetIds];
+    const addField = (column: string, value: unknown) => {
+      if (value === undefined) return;
+      params.push(value);
+      fields.push(`${column}=$${params.length}`);
+    };
+    addField('owner', input.owner);
+    addField('location', input.location);
+    addField('classification', input.classification);
+    addField('lifecycle_status', input.lifecycleStatus);
+    addField('status', input.status);
+    if (!fields.length) throw Object.assign(new Error('At least one asset change is required.'), { code: 'INVALID_ASSET_SELECTION' });
+
+    fields.push('updated_at=NOW()');
+    const result = await client.query<AssetRow>(
+      `UPDATE assets SET ${fields.join(',')} WHERE workspace_id=$1 AND id=ANY($2::text[]) RETURNING *`,
+      params,
+    );
+    await client.query('COMMIT');
+    return Promise.all(result.rows.map(rowToAsset));
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  return updated;
 }
