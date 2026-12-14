@@ -159,6 +159,18 @@ export async function updateTrainingEngagement(
       return null;
     }
 
+    const currentStartDate = current.rows[0].start_date
+      ? new Date(current.rows[0].start_date).toISOString().split('T')[0]
+      : undefined;
+    const currentEndDate = current.rows[0].end_date
+      ? new Date(current.rows[0].end_date).toISOString().split('T')[0]
+      : undefined;
+    const nextStartDate = input.startDate !== undefined ? input.startDate || undefined : currentStartDate;
+    const nextEndDate = input.endDate !== undefined ? input.endDate || undefined : currentEndDate;
+    if (nextStartDate && nextEndDate && nextEndDate < nextStartDate) {
+      throw Object.assign(new Error('End date cannot be before start date.'), { code: 'INVALID_ENGAGEMENT_DATES' });
+    }
+
     const updates: string[] = [];
     const params: any[] = [id, workspaceId];
     let paramIndex = 3;

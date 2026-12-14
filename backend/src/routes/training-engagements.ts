@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import type { ApiResponse, TrainingEngagement } from '../types/models.js';
+import type { ApiResponse, CreateTrainingEngagementInput, TrainingEngagement } from '../types/models.js';
 import * as trainingEngagementsRepo from '../repositories/trainingEngagementsRepo.js';
 import { getWorkspaceId } from '../workspace.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
 import { isTrainingEngagementStatus } from '../lib/trainingAssignmentLifecycle.js';
 import { buildLogInputFromRequest, logActivity } from '../services/activityLogService.js';
+import { normalizeTrainingEngagementInput, TrainingEngagementInputError } from '../lib/trainingEngagementInput.js';
 
 const router = Router();
 
@@ -139,36 +140,11 @@ router.get('/:id', requirePermission('Training', 'view'), async (req, res) => {
 router.post('/', requirePermission('Training', 'create'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
-    const input = req.body;
-
-    // Basic validation
-    if (!input.title || !input.engagementType) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Title and engagementType are required',
-        },
-      };
-      return res.status(400).json(response);
-    }
-
-    if (input.status !== undefined && input.status !== 'draft') {
+    if (req.body?.status !== undefined && req.body.status !== 'draft') {
       return res.status(400).json({ data: null, error: { code: 'CONTROLLED_TRANSITION_REQUIRED', message: 'New training engagements must begin in Draft.' } });
     }
-
-    // Validate engagement type
-    const validTypes = ['one_off', 'ongoing_program', 'managed_service', 'retainer'];
-    if (!validTypes.includes(input.engagementType)) {
-      const response: ApiResponse<null> = {
-        data: null,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: `Invalid engagement type. Must be one of: ${validTypes.join(', ')}`,
-        },
-      };
-      return res.status(400).json(response);
-    }
+    const { status: _status, frameworkCodes, ...rawInput } = req.body ?? {};
+    const input = normalizeTrainingEngagementInput(rawInput) as CreateTrainingEngagementInput;
 
     const newEngagement = await trainingEngagementsRepo.createTrainingEngagement(workspaceId, {
       title: input.title,
@@ -182,7 +158,7 @@ router.post('/', requirePermission('Training', 'create'), async (req, res) => {
       primaryContact: input.primaryContact,
       proposalUrl: input.proposalUrl,
       sowUrl: input.sowUrl,
-      frameworkCodes: input.frameworkCodes,
+      frameworkCodes,
     });
 
     if (req.authUser) {
@@ -206,6 +182,9 @@ router.post('/', requirePermission('Training', 'create'), async (req, res) => {
 
     res.status(201).json(response);
   } catch (error) {
+    if (error instanceof TrainingEngagementInputError) {
+      return res.status(400).json({ data: null, error: { code: error.code, message: error.message } });
+    }
     if ((error as { code?: string }).code === 'INVALID_PRICING_MODEL') {
       return res.status(400).json({ data: null, error: { code: 'INVALID_PRICING_MODEL', message: (error as Error).message } });
     }
@@ -257,11 +236,13 @@ router.patch('/:id', requirePermission('Training', 'edit'), async (req, res) => 
   try {
     const workspaceId = getWorkspaceId(req);
     const { id } = req.params;
-    const updates = req.body;
-
-    if (updates.status !== undefined) {
+    if (req.body?.status !== undefined) {
       return res.status(400).json({ data: null, error: { code: 'CONTROLLED_TRANSITION_REQUIRED', message: 'Use the engagement status transition action to change lifecycle state.' } });
     }
+    if (req.body?.frameworkCodes !== undefined) {
+      return res.status(400).json({ data: null, error: { code: 'CONTROLLED_RELATIONSHIP_REQUIRED', message: 'Use the framework mapping action to change framework relationships.' } });
+    }
+    const updates = normalizeTrainingEngagementInput(req.body, { partial: true });
 
     const updatedEngagement = await trainingEngagementsRepo.updateTrainingEngagement(workspaceId, id, updates);
 
@@ -293,6 +274,12 @@ router.patch('/:id', requirePermission('Training', 'edit'), async (req, res) => 
 
     res.json(response);
   } catch (error) {
+    if (error instanceof TrainingEngagementInputError) {
+      return res.status(400).json({ data: null, error: { code: error.code, message: error.message } });
+    }
+    if ((error as { code?: string }).code === 'INVALID_ENGAGEMENT_DATES') {
+      return res.status(400).json({ data: null, error: { code: 'INVALID_ENGAGEMENT_DATES', message: (error as Error).message } });
+    }
     if ((error as { code?: string }).code === 'INVALID_PRICING_MODEL') {
       return res.status(400).json({ data: null, error: { code: 'INVALID_PRICING_MODEL', message: (error as Error).message } });
     }

@@ -45,6 +45,15 @@ test('training engagement mutations emit activity ledger events', () => {
   assert.equal((routes.match(/entityType: 'training_engagement'/g) || []).length, 4);
 });
 
+test('training engagement partial edits preserve a valid stored date range', () => {
+  const routes = read('src/routes/training-engagements.ts');
+  const repository = read('src/repositories/trainingEngagementsRepo.ts');
+  assert.match(repository, /const nextStartDate = input\.startDate !== undefined/);
+  assert.match(repository, /const nextEndDate = input\.endDate !== undefined/);
+  assert.match(repository, /nextEndDate < nextStartDate/);
+  assert.match(routes, /INVALID_ENGAGEMENT_DATES/);
+});
+
 test('training assignment mutations enforce workspace membership, permissions and audit history', () => {
   const routes = read('src/routes/training.ts');
   const repository = read('src/repositories/trainingCoursesRepo.ts');
