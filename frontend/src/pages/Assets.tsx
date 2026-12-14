@@ -507,13 +507,18 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isLinkRiskModalOpen, setIsLinkRiskModalOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [locationCaptureState, setLocationCaptureState] = useState<'idle' | 'capturing' | 'saving'>('idle');
+  const [locationCaptureError, setLocationCaptureError] = useState<string | null>(null);
+  const [locationCaptureMessage, setLocationCaptureMessage] = useState<string | null>(null);
   const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const routeSearchRef = useRef(searchParams.get('search') || '');
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const selectedAssetId = selectedAsset?.asset.id;
+  const geolocationAvailable = typeof navigator !== 'undefined' && Boolean(navigator.geolocation);
   const routeRecordId = searchParams.get('record') || '';
   const requestSequence = useRef(0);
+  const locationCaptureSequence = useRef(0);
   const workspaceRef = useRef(currentWorkspace.id);
   workspaceRef.current = currentWorkspace.id;
 
@@ -584,6 +589,13 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
     return () => { sequenceRef.current++; };
   }, [fetchAssets]);
 
+  useEffect(() => {
+    locationCaptureSequence.current += 1;
+    setLocationCaptureState('idle');
+    setLocationCaptureError(null);
+    setLocationCaptureMessage(null);
+  }, [currentWorkspace.id, selectedAssetId]);
+
   const selectAsset = async (assetId: string) => {
     const detail = await apiCall<ApiResponse<AssetDetailResponse>>(`${API_BASE}/${assetId}`);
     setSelectedAsset(detail.data);
@@ -628,20 +640,45 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
     await fetchAssets();
   };
 
-  const captureLocation = async () => {
-    if (!canEdit || !selectedAsset || !navigator.geolocation) return;
+  const captureLocation = () => {
+    if (!canEdit || !selectedAsset || !geolocationAvailable || locationCaptureState !== 'idle') return;
+    const assetId = selectedAsset.asset.id;
+    const sequence = ++locationCaptureSequence.current;
+    setLocationCaptureState('capturing');
+    setLocationCaptureError(null);
+    setLocationCaptureMessage(null);
     navigator.geolocation.getCurrentPosition(async (position) => {
-      const payload: CaptureAssetLocationInput = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      };
-      await apiCall<ApiResponse<{ asset: Asset; location: AssetLocationHistoryEntry }>>(`${API_BASE}/${selectedAsset.asset.id}/location`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      await fetchAssets();
-    });
+      if (sequence !== locationCaptureSequence.current) return;
+      setLocationCaptureState('saving');
+      try {
+        const payload: CaptureAssetLocationInput = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        };
+        await apiCall<ApiResponse<{ asset: Asset; location: AssetLocationHistoryEntry }>>(`${API_BASE}/${assetId}/location`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (sequence !== locationCaptureSequence.current) return;
+        await fetchAssets();
+        if (sequence !== locationCaptureSequence.current) return;
+        setLocationCaptureMessage('Location captured successfully.');
+      } catch (cause) {
+        if (sequence === locationCaptureSequence.current) setLocationCaptureError(cause instanceof Error ? cause.message : 'Unable to save the captured location.');
+      } finally {
+        if (sequence === locationCaptureSequence.current) setLocationCaptureState('idle');
+      }
+    }, (cause) => {
+      if (sequence !== locationCaptureSequence.current) return;
+      const message = cause.code === cause.PERMISSION_DENIED
+        ? 'Location permission was denied. Allow location access in the browser to capture this asset position.'
+        : cause.code === cause.TIMEOUT
+          ? 'Location capture timed out. Check the device location service and try again.'
+          : 'The browser could not determine the current location.';
+      setLocationCaptureError(message);
+      setLocationCaptureState('idle');
+    }, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 0 });
   };
 
   const completeReview = async (payload: Omit<CreateAssetReviewInput, 'reviewer' | 'status' | 'completedAt'>) => {
@@ -939,13 +976,22 @@ export function Assets({ onNavigate }: { onNavigate?: (key: string) => void } = 
 
                   <div style={{ display: 'flex', gap: theme.spacing[2], flexWrap: 'wrap' }}>
                     <Button variant="primary" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'assigned', status: 'assigned' })}>Assign</Button>
-                    <Button variant="secondary" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={captureLocation}>Capture Location</Button>
+                    <Button
+                      variant="secondary"
+                      disabled={!canEdit || !geolocationAvailable || locationCaptureState !== 'idle'}
+                      title={!canEdit ? 'Requires Controls.edit permission.' : !geolocationAvailable ? 'Location capture is unavailable in this browser.' : undefined}
+                      onClick={captureLocation}
+                    >
+                      {locationCaptureState === 'capturing' ? 'Locating...' : locationCaptureState === 'saving' ? 'Saving...' : 'Capture Location'}
+                    </Button>
                     <Button variant="secondary" disabled={!canApprove} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={verifyAsset}>Verify Asset</Button>
                     <Button variant="outline" disabled={!canApprove} title={!canApprove ? 'Requires Controls.approve permission.' : undefined} onClick={() => { if (canApprove) setIsReviewModalOpen(true); }}>Complete Review</Button>
                     <Button variant="outline" disabled={!canEdit || !canViewRisks} title={!canEdit ? 'Requires Controls.edit permission.' : !canViewRisks ? 'Requires Risks.view permission.' : undefined} onClick={() => { if (canEdit && canViewRisks) setIsLinkRiskModalOpen(true); }}>Link Risk</Button>
                     <Button variant="outline" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'retired', status: 'retired' })}>Retire</Button>
                     <Button variant="outline" disabled={!canEdit} title={!canEdit ? 'Requires Controls.edit permission.' : undefined} onClick={() => void updateAsset(selectedAsset.asset.id, { lifecycleStatus: 'disposed', status: 'disposed' })}>Dispose</Button>
                   </div>
+                  {locationCaptureError ? <div role="alert" style={{ color: theme.colors.semantic.danger, fontSize: theme.typography.sizes.sm }}>{locationCaptureError}</div> : null}
+                  {locationCaptureMessage ? <div role="status" style={{ color: theme.colors.semantic.success, fontSize: theme.typography.sizes.sm }}>{locationCaptureMessage}</div> : null}
 
                   <Card style={{ padding: theme.spacing[4], minWidth: 0 }}>
                     <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase' }}>Map / Location Panel</div>
