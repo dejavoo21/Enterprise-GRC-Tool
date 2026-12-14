@@ -15,6 +15,7 @@ test('all statically emitted activity targets are actionable or explicitly ledge
   const emitterFiles = [
     ...typescriptFiles(join(root, 'backend', 'src', 'routes')),
     ...typescriptFiles(join(root, 'backend', 'src', 'middleware')),
+    ...typescriptFiles(join(root, 'backend', 'src', 'services')),
   ];
   const emitted = new Set<string>();
   for (const file of emitterFiles) {
