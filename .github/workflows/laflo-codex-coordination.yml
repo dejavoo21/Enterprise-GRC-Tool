@@ -57,7 +57,6 @@ jobs:
         uses: actions/github-script@v7
         env:
           RUN_RESULT: ${{ needs.codex.result }}
-          CODEX_RESULT: ${{ needs.codex.outputs.final_message }}
           TASK_NAME: ${{ inputs.task }}
         with:
           script: |
