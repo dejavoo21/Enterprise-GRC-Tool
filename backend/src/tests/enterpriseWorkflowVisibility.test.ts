@@ -80,6 +80,7 @@ test('workflow state fails closed when no source module is visible', () => {
 
 test('source workflow mutations require visibility as well as the requested action', () => {
   const routes = readFileSync(resolve(process.cwd(), 'src/routes/enterpriseWorkflows.ts'), 'utf8');
+  const repository = readFileSync(resolve(process.cwd(), 'src/repositories/enterpriseWorkflowRepo.ts'), 'utf8');
 
   assert.match(routes, /const requireView = requirePermission\(moduleName, 'view'\)/);
   assert.match(routes, /if \(action === 'view'\) return requireView\(req, res, next\)/);
@@ -87,4 +88,11 @@ test('source workflow mutations require visibility as well as the requested acti
   assert.match(routes, /template\.sourceModule, 'create'/);
   assert.match(routes, /workflow\.sourceModule, 'edit'/);
   assert.match(routes, /workflow\.sourceModule, 'approve'/);
+  assert.match(repository, /getWorkflowForAssignment[\s\S]*a\.workspace_id=\$1 AND a\.id=\$2/);
+  assert.match(repository, /getWorkflowForNotification[\s\S]*n\.workspace_id=\$1 AND n\.id=\$2[\s\S]*recipient_user_id=\$3/);
+  assert.match(routes, /notifications\/:notificationId'[\s\S]*getWorkflowForNotification[\s\S]*workflow\.sourceModule, 'view'/);
+  assert.match(routes, /assignments\/:assignmentId\/acknowledge'[\s\S]*getWorkflowForAssignment[\s\S]*workflow\.sourceModule, 'view'/);
+  assert.match(routes, /assignments\/:assignmentId\/:operation\(delegate\|reassign\)'[\s\S]*getWorkflowForAssignment[\s\S]*workflow\.sourceModule, 'view'/);
+  assert.match(routes, /:workflowId\/cancel'[\s\S]*getWorkflow\(req\.authUser!\.workspaceId[\s\S]*workflow\.sourceModule, 'view'/);
+  assert.match(routes, /:workflowId\/publish-source'[\s\S]*getWorkflow\(req\.authUser!\.workspaceId[\s\S]*workflow\.sourceModule, 'view'/);
 });

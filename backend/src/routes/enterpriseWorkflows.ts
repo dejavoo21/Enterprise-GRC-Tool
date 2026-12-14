@@ -54,7 +54,11 @@ router.get('/initiation-options/:templateId', async (req, res, next) => {
   } catch (error) { res.status(400).json({ data: null, error: { code: 'WORKFLOW_OPTIONS_FAILED', message: error instanceof Error ? error.message : 'Workflow source records could not be loaded' } }); }
 });
 
-router.patch('/notifications/:notificationId', requirePermission('Dashboard', 'edit'), async (req, res) => {
+router.patch('/notifications/:notificationId', requirePermission('Dashboard', 'edit'), async (req, res, next) => {
+  const workflow = await workflowRepo.getWorkflowForNotification(req.authUser!.workspaceId, req.params.notificationId, req.authUser!.userId, req.enterpriseRoleId || null);
+  if (!workflow) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Workflow notification not found' } });
+  return requireSourcePermission(req, res, next, workflow.sourceModule, 'view');
+}, async (req, res) => {
   try {
     const status = String(req.body?.status || '');
     if (!['read', 'archived'].includes(status)) return res.status(400).json({ data: null, error: { code: 'INVALID_NOTIFICATION_STATUS', message: 'Notification status must be read or archived' } });
@@ -128,9 +132,7 @@ router.post('/:workflowId/submit', async (req, res, next) => {
 });
 
 router.post('/assignments/:assignmentId/decision', async (req, res, next) => {
-  const state = await workflowRepo.getState(req.authUser!.workspaceId);
-  const assignment = state.assignments.find((item) => item.id === req.params.assignmentId);
-  const workflow = assignment ? state.workflows.find((item) => item.id === assignment.workflowId) : undefined;
+  const workflow = await workflowRepo.getWorkflowForAssignment(req.authUser!.workspaceId, req.params.assignmentId);
   if (!workflow) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Workflow assignment not found' } });
   return requireSourcePermission(req, res, next, workflow.sourceModule, 'approve');
 }, async (req, res) => {
@@ -143,12 +145,20 @@ router.post('/assignments/:assignmentId/decision', async (req, res, next) => {
   } catch (error) { res.status(409).json({ data: null, error: { code: 'WORKFLOW_DECISION_REJECTED', message: error instanceof Error ? error.message : 'Decision rejected' } }); }
 });
 
-router.post('/assignments/:assignmentId/acknowledge', requirePermission('Dashboard', 'edit'), async (req, res) => {
+router.post('/assignments/:assignmentId/acknowledge', requirePermission('Dashboard', 'edit'), async (req, res, next) => {
+  const workflow = await workflowRepo.getWorkflowForAssignment(req.authUser!.workspaceId, req.params.assignmentId);
+  if (!workflow) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Workflow assignment not found' } });
+  return requireSourcePermission(req, res, next, workflow.sourceModule, 'view');
+}, async (req, res) => {
   try { res.json({ data: await workflowRepo.acknowledgeAssignment(req.authUser!.workspaceId, req.params.assignmentId, req.authUser!.userId, req.enterpriseRoleId || null), error: null }); }
   catch (error) { res.status(409).json({ data: null, error: { code: 'ACKNOWLEDGEMENT_REJECTED', message: error instanceof Error ? error.message : 'Acknowledgement rejected' } }); }
 });
 
-router.post('/assignments/:assignmentId/:operation(delegate|reassign)', requirePermission('Settings', 'configure'), async (req, res) => {
+router.post('/assignments/:assignmentId/:operation(delegate|reassign)', requirePermission('Settings', 'configure'), async (req, res, next) => {
+  const workflow = await workflowRepo.getWorkflowForAssignment(req.authUser!.workspaceId, req.params.assignmentId);
+  if (!workflow) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Workflow assignment not found' } });
+  return requireSourcePermission(req, res, next, workflow.sourceModule, 'view');
+}, async (req, res) => {
   try {
     const targetUserId = String(req.body?.targetUserId || '');
     if (!await getWorkspaceMembership(targetUserId, req.authUser!.workspaceId)) return res.status(400).json({ data: null, error: { code: 'INVALID_ASSIGNEE', message: 'Target user is unavailable in this workspace' } });
@@ -158,7 +168,11 @@ router.post('/assignments/:assignmentId/:operation(delegate|reassign)', requireP
   } catch (error) { res.status(409).json({ data: null, error: { code: 'ASSIGNMENT_UPDATE_REJECTED', message: error instanceof Error ? error.message : 'Assignment update rejected' } }); }
 });
 
-router.post('/:workflowId/cancel', requirePermission('Dashboard', 'delete'), async (req, res) => {
+router.post('/:workflowId/cancel', requirePermission('Dashboard', 'delete'), async (req, res, next) => {
+  const workflow = await workflowRepo.getWorkflow(req.authUser!.workspaceId, req.params.workflowId);
+  if (!workflow) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Workflow not found' } });
+  return requireSourcePermission(req, res, next, workflow.sourceModule, 'view');
+}, async (req, res) => {
   try {
     const rationale = String(req.body?.rationale || '');
     const data = await workflowRepo.cancelWorkflow(req.authUser!.workspaceId, req.params.workflowId, req.authUser!.userId, rationale);
@@ -168,7 +182,11 @@ router.post('/:workflowId/cancel', requirePermission('Dashboard', 'delete'), asy
   catch (error) { res.status(409).json({ data: null, error: { code: 'WORKFLOW_CANCEL_REJECTED', message: error instanceof Error ? error.message : 'Cancellation rejected' } }); }
 });
 
-router.post('/:workflowId/publish-source', requirePermission('Policies', 'approve'), async (req, res) => {
+router.post('/:workflowId/publish-source', requirePermission('Policies', 'approve'), async (req, res, next) => {
+  const workflow = await workflowRepo.getWorkflow(req.authUser!.workspaceId, req.params.workflowId);
+  if (!workflow) return res.status(404).json({ data: null, error: { code: 'NOT_FOUND', message: 'Workflow not found' } });
+  return requireSourcePermission(req, res, next, workflow.sourceModule, 'view');
+}, async (req, res) => {
   try {
     const result = await workflowRepo.publishApprovedPolicy(req.authUser!.workspaceId, req.params.workflowId, req.authUser!.userId);
     if (result.changed) await recordActivity(buildActivityFromRequest(req, { action: 'policy_published', category: 'policy', targetType: 'governance_document', targetId: result.documentId, outcome: 'success', severity: 'high', source: 'backend', notes: `Published through approved workflow ${result.workflowId}` }));

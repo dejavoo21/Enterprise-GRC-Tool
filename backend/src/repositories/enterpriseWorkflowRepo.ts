@@ -30,6 +30,14 @@ export async function listTemplates(workspaceId: string) { return (await query(`
 export async function getTemplate(workspaceId: string, templateId: string) { const row = (await query(`SELECT * FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND id=$2`, [workspaceId, templateId])).rows[0]; return row ? mapTemplate(row) : null; }
 export async function listWorkflows(workspaceId: string) { return (await query(`SELECT * FROM enterprise_workflows WHERE workspace_id=$1 ORDER BY updated_at DESC`, [workspaceId])).rows.map(mapWorkflow); }
 export async function getWorkflow(workspaceId: string, workflowId: string) { const row = (await query(`SELECT * FROM enterprise_workflows WHERE workspace_id=$1 AND id=$2`, [workspaceId, workflowId])).rows[0]; return row ? mapWorkflow(row) : null; }
+export async function getWorkflowForAssignment(workspaceId: string, assignmentId: string) {
+  const row = (await query(`SELECT w.* FROM enterprise_workflow_assignments a JOIN enterprise_workflows w ON w.workspace_id=a.workspace_id AND w.id=a.workflow_id WHERE a.workspace_id=$1 AND a.id=$2`, [workspaceId, assignmentId])).rows[0];
+  return row ? mapWorkflow(row) : null;
+}
+export async function getWorkflowForNotification(workspaceId: string, notificationId: string, actorUserId: string, actorRoleId: string | null) {
+  const row = (await query(`SELECT w.* FROM enterprise_workflow_notifications n JOIN enterprise_workflows w ON w.workspace_id=n.workspace_id AND w.id=n.workflow_id WHERE n.workspace_id=$1 AND n.id=$2 AND (n.recipient_user_id=$3 OR (n.recipient_user_id IS NULL AND n.recipient_role=$4))`, [workspaceId, notificationId, actorUserId, actorRoleId])).rows[0];
+  return row ? mapWorkflow(row) : null;
+}
 
 const sourceOptionQueries: Record<string, string> = {
   risk: `SELECT id,COALESCE(risk_ref,id) AS reference,title AS label FROM risks WHERE workspace_id=$1`,
