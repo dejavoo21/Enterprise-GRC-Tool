@@ -1,4 +1,4 @@
-import type { CreateAssetInput, UpdateAssetInput } from '../repositories/assetsRepo.js';
+import type { BulkAssetUpdateInput, CreateAssetInput, UpdateAssetInput } from '../repositories/assetsRepo.js';
 import type { AssetClassification, AssetCriticality, AssetRiskRating, AssetStatus, AssetType } from '../types/models.js';
 
 const ASSET_STATUSES = new Set<AssetStatus>([
@@ -81,6 +81,36 @@ export function normalizeAssetSelection(value: unknown): string[] {
   });
   if (new Set(ids).size !== ids.length) throw new AssetMutationValidationError('Asset selection must not contain duplicates.');
   return ids;
+}
+
+export function normalizeAssetBulkUpdateInput(value: unknown): BulkAssetUpdateInput {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new AssetMutationValidationError('Asset bulk mutation payload must be an object.');
+  }
+  const input = value as Record<string, unknown>;
+  const supported = new Set(['assetIds', 'owner', 'location', 'classification', 'lifecycleStatus', 'status']);
+  const unsupported = Object.keys(input).filter((field) => !supported.has(field));
+  if (unsupported.length) throw new AssetMutationValidationError(`Unsupported bulk asset fields: ${unsupported.join(', ')}.`);
+
+  const assetIds = normalizeAssetSelection(input.assetIds);
+  const lifecycle = normalizeAssetLifecycleFields({ lifecycleStatus: input.lifecycleStatus, status: input.status });
+  const owner = normalizeString(input.owner, 'owner', 300, input.owner !== undefined);
+  const location = normalizeString(input.location, 'location', 300);
+  const classification = input.classification;
+  if (classification !== undefined && (typeof classification !== 'string' || !ASSET_CLASSIFICATIONS.has(classification as AssetClassification))) {
+    throw new AssetMutationValidationError('Asset classification is invalid.');
+  }
+  if (owner === undefined && location === undefined && classification === undefined && lifecycle.status === undefined) {
+    throw new AssetMutationValidationError('At least one bulk asset change is required.');
+  }
+  return {
+    assetIds,
+    owner,
+    location,
+    classification: classification as AssetClassification | undefined,
+    lifecycleStatus: lifecycle.lifecycleStatus,
+    status: lifecycle.status,
+  };
 }
 
 function normalizeString(value: unknown, field: string, maxLength: number, required = false): string | undefined {

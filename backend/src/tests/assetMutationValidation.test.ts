@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { normalizeAssetLifecycleFields, normalizeAssetMutationInput, normalizeAssetSelection } from '../lib/assetMutationValidation.js';
+import { normalizeAssetBulkUpdateInput, normalizeAssetLifecycleFields, normalizeAssetMutationInput, normalizeAssetSelection } from '../lib/assetMutationValidation.js';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -27,6 +27,16 @@ test('asset bulk selection is bounded, unique and normalized', () => {
   assert.throws(() => normalizeAssetSelection([]), /Select at least one asset/);
   assert.throws(() => normalizeAssetSelection(['asset-1', 'asset-1']), /must not contain duplicates/);
   assert.throws(() => normalizeAssetSelection(Array.from({ length: 201 }, (_, index) => `asset-${index}`)), /No more than 200/);
+});
+
+test('asset bulk mutation input is exact and bounded', () => {
+  assert.deepEqual(normalizeAssetBulkUpdateInput({ assetIds: [' asset-1 '], owner: ' Platform ', status: 'active' }), {
+    assetIds: ['asset-1'], owner: 'Platform', location: undefined, classification: undefined, status: 'active', lifecycleStatus: 'active',
+  });
+  assert.throws(() => normalizeAssetBulkUpdateInput({ assetIds: ['asset-1'] }), /At least one bulk asset change/);
+  assert.throws(() => normalizeAssetBulkUpdateInput({ assetIds: ['asset-1'], owner: '   ' }), /owner is required/);
+  assert.throws(() => normalizeAssetBulkUpdateInput({ assetIds: ['asset-1'], classification: 'Secret' }), /classification is invalid/);
+  assert.throws(() => normalizeAssetBulkUpdateInput({ assetIds: ['asset-1'], owner: 'A', unexpected: true }), /Unsupported bulk asset fields/);
 });
 
 test('asset create and update inputs are canonical and bounded', () => {

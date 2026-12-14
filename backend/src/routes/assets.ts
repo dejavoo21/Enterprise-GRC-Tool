@@ -11,7 +11,7 @@ import * as assetsRepo from '../repositories/assetsRepo.js';
 import type { CreateAssetInput, UpdateAssetInput } from '../repositories/assetsRepo.js';
 import { getWorkspaceId } from '../workspace.js';
 import { buildLogInputFromRequest, logActivity } from '../services/activityLogService.js';
-import { AssetMutationValidationError, normalizeAssetLifecycleFields, normalizeAssetMutationInput, normalizeAssetSelection } from '../lib/assetMutationValidation.js';
+import { AssetMutationValidationError, normalizeAssetBulkUpdateInput, normalizeAssetMutationInput } from '../lib/assetMutationValidation.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { assertWorkspaceLinks, WorkspaceLinkValidationError } from '../services/workspaceLinkValidation.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
@@ -149,36 +149,26 @@ router.get('/', async (req, res) => {
 router.post('/bulk', requirePermission('Controls', 'edit'), async (req, res) => {
   try {
     const workspaceId = getWorkspaceId(req);
-    const { assetIds: rawAssetIds, owner, location, classification, lifecycleStatus, status } = req.body || {};
-    const assetIds = normalizeAssetSelection(rawAssetIds);
-    const lifecycle = normalizeAssetLifecycleFields({ lifecycleStatus, status });
-
-    const updated = await assetsRepo.bulkUpdateAssets(workspaceId, {
-      assetIds,
-      owner,
-      location,
-      classification,
-      lifecycleStatus: lifecycle.lifecycleStatus,
-      status: lifecycle.status,
-    });
+    const input = normalizeAssetBulkUpdateInput(req.body);
+    const updated = await assetsRepo.bulkUpdateAssets(workspaceId, input);
 
     if (req.authUser) {
       await logActivity(buildLogInputFromRequest(req, {
         entityType: 'asset',
-        entityId: assetIds.join(','),
+        entityId: input.assetIds.join(','),
         action: 'update',
         summary: `${req.authUser.email} ran a bulk asset update`,
-        details: { owner, location, classification, lifecycleStatus: lifecycle.lifecycleStatus, status: lifecycle.status, count: updated.length },
+        details: { ...input, assetIds: undefined, count: updated.length },
       }));
     }
 
     for (const asset of updated) {
       await logAssetLedger(req, asset, 'asset.bulk_updated', 'Asset updated through bulk operation.', {
-        owner,
-        location,
-        classification,
-        lifecycleStatus: lifecycle.lifecycleStatus,
-        status: lifecycle.status,
+        owner: input.owner,
+        location: input.location,
+        classification: input.classification,
+        lifecycleStatus: input.lifecycleStatus,
+        status: input.status,
       });
     }
 
