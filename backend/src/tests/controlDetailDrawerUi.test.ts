@@ -13,6 +13,9 @@ test('control details use an accessible non-modal drawer', async () => {
   assert.match(panel, /event\.key === 'Escape' && !showLinkDocModal && !showLinkCourseModal/);
   assert.match(panel, /aria-label="Close control details"/);
   assert.match(panel, /previous instanceof HTMLElement && previous\.isConnected/);
+  assert.match(panel, /className="controlDetailPanel"/);
+  assert.match(panel, /\.controlDetailPanel :is\(button, a, input, select, textarea, summary, \[tabindex\]\):focus-visible/);
+  assert.match(panel, /outline: 3px solid \$\{theme\.colors\.primary\} !important/);
 });
 
 test('control details use the authenticated workspace client and reject stale reads', async () => {

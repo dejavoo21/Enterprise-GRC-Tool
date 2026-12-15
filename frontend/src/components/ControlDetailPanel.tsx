@@ -443,6 +443,7 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
 
   return (
     <div
+      className="controlDetailPanel"
       ref={drawerRef}
       role="dialog"
       aria-modal="false"
@@ -1357,6 +1358,11 @@ export function ControlDetailPanel({ control, onClose, onEdit, onArchive }: Cont
       </LinkModal>
 
       <style>{`
+        .controlDetailPanel:focus-visible,
+        .controlDetailPanel :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+          outline: 3px solid ${theme.colors.primary} !important;
+          outline-offset: 2px;
+        }
         @keyframes slideIn {
           from {
             transform: translateX(100%);
