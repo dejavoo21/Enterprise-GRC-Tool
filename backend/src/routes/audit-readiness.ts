@@ -8,7 +8,7 @@ import {
 } from '../services/auditManagementService.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
-import { AuditWorkpaperValidationError, normalizeAuditWorkpaperInput } from '../services/auditWorkpaperRules.js';
+import { AuditWorkpaperValidationError, normalizeAuditWorkpaperInput, normalizeWorkpaperReviewRationale } from '../services/auditWorkpaperRules.js';
 
 const router = Router();
 
@@ -133,7 +133,7 @@ router.post('/workpapers', requirePermission('Audits','edit'), async (req, res) 
     throw error;
   }
   if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === input.engagementId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createWorkpaper(workspaceId, input));
+  const created = await createWithValidParent(res, () => auditRepo.createWorkpaper(workspaceId, req.authUser!.userId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.workpaper_added',
@@ -148,6 +148,40 @@ router.post('/workpapers', requirePermission('Audits','edit'), async (req, res) 
     notes: 'Audit workpaper added.',
   }));
   return res.status(201).json({ data: created, error: null });
+});
+
+router.get('/workpapers/:id/history', requirePermission('Audits','view'), async (req, res) => {
+  const workspaceId = requireWorkspace(req, res); if (!workspaceId) return;
+  return res.json({ data: await auditRepo.listWorkpaperReviewHistory(workspaceId, req.params.id), error: null });
+});
+
+router.post('/workpapers/:id/submit', requirePermission('Audits','edit'), async (req, res) => {
+  const workspaceId = requireWorkspace(req, res); if (!workspaceId) return;
+  try {
+    const rationale = normalizeWorkpaperReviewRationale(req.body?.rationale);
+    const data = await auditRepo.submitWorkpaperForReview(workspaceId, req.params.id, req.authUser!.userId, rationale);
+    await recordActivity(buildActivityFromRequest(req,{action:'audit.workpaper_submitted',category:'audit',targetType:'audit_workpaper',targetId:data.id,targetName:data.title,newValue:data,outcome:'success',severity:'medium',source:'backend',notes:rationale}));
+    return res.json({ data, error: null });
+  } catch (error) {
+    if (error instanceof AuditWorkpaperValidationError) return res.status(409).json({data:null,error:{code:'INVALID_WORKPAPER_TRANSITION',message:error.message}});
+    if (error instanceof auditRepo.AuditParentUnavailableError) return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});
+    throw error;
+  }
+});
+
+router.post('/workpapers/:id/decision', requirePermission('Audits','approve'), async (req, res) => {
+  const workspaceId = requireWorkspace(req, res); if (!workspaceId) return;
+  try {
+    if (req.body?.decision !== 'approved' && req.body?.decision !== 'rejected') return res.status(400).json({data:null,error:{code:'VALIDATION_ERROR',message:'Decision must be approved or rejected.'}});
+    const rationale = normalizeWorkpaperReviewRationale(req.body?.rationale);
+    const data = await auditRepo.decideWorkpaperReview(workspaceId, req.params.id, req.authUser!.userId, req.body.decision, rationale);
+    await recordActivity(buildActivityFromRequest(req,{action:`audit.workpaper_${req.body.decision}`,category:'audit',targetType:'audit_workpaper',targetId:data.id,targetName:data.title,newValue:data,outcome:'success',severity:req.body.decision==='approved'?'medium':'high',source:'backend',notes:rationale}));
+    return res.json({ data, error: null });
+  } catch (error) {
+    if (error instanceof AuditWorkpaperValidationError) return res.status(409).json({data:null,error:{code:'INVALID_WORKPAPER_TRANSITION',message:error.message}});
+    if (error instanceof auditRepo.AuditParentUnavailableError) return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});
+    throw error;
+  }
 });
 
 router.post('/findings', requirePermission('Audits','create'), async (req, res) => {

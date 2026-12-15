@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AuditWorkpaperValidationError, normalizeAuditWorkpaperInput } from '../services/auditWorkpaperRules.js';
+import { AuditWorkpaperValidationError, assertWorkpaperDecision, assertWorkpaperSubmission, normalizeAuditWorkpaperInput, normalizeWorkpaperReviewRationale } from '../services/auditWorkpaperRules.js';
 
 const validInput = {
   engagementId: 'aeng-1',
@@ -34,4 +34,24 @@ test('rejects missing, oversized, malformed and duplicate workpaper values', () 
   assert.throws(() => normalizeAuditWorkpaperInput({ ...validInput, versionTag: 'version 1' }), /Version may contain only/);
   assert.throws(() => normalizeAuditWorkpaperInput({ ...validInput, observations: ['same', 'same'] }), /must not contain duplicate/);
   assert.throws(() => normalizeAuditWorkpaperInput({ ...validInput, evidenceCollection: 'EVID-001' }), /no more than 100 text entries/);
+});
+
+test('normalizes bounded review rationale', () => {
+  assert.equal(normalizeWorkpaperReviewRationale('  Evidence and procedures reviewed.  '), 'Evidence and procedures reviewed.');
+  assert.throws(() => normalizeWorkpaperReviewRationale('short'), /at least 10 characters/);
+  assert.throws(() => normalizeWorkpaperReviewRationale('x'.repeat(2001)), /2000 characters or fewer/);
+});
+
+test('permits submission only from draft or rejected status', () => {
+  assert.doesNotThrow(() => assertWorkpaperSubmission('draft'));
+  assert.doesNotThrow(() => assertWorkpaperSubmission('rejected'));
+  assert.throws(() => assertWorkpaperSubmission('in_review'), /Only draft or rejected/);
+  assert.throws(() => assertWorkpaperSubmission('approved'), /Only draft or rejected/);
+});
+
+test('requires an independent reviewer for an in-review workpaper', () => {
+  assert.doesNotThrow(() => assertWorkpaperDecision('in_review', 'submitter-1', 'reviewer-2'));
+  assert.throws(() => assertWorkpaperDecision('draft', 'submitter-1', 'reviewer-2'), /not awaiting review/);
+  assert.throws(() => assertWorkpaperDecision('in_review', 'reviewer-2', 'reviewer-2'), /different authorised reviewer/);
+  assert.throws(() => assertWorkpaperDecision('in_review', null, 'reviewer-2'), /different authorised reviewer/);
 });

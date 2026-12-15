@@ -6,6 +6,7 @@ import {
   Card,
   DataTableShell,
   EmptyStatePanel,
+  Modal,
   PageHeader,
   PageSectionCard,
   PageToolbar,
@@ -21,8 +22,11 @@ import {
   createAuditPlanItem,
   createAuditRecommendation,
   createAuditWorkpaper,
+  decideAuditWorkpaper,
   decideAuditActionVerification,
   fetchAuditManagementState,
+  fetchAuditWorkpaperHistory,
+  submitAuditWorkpaper,
   submitAuditActionForVerification,
 } from '../lib/api';
 import type { AuditEntryKind } from '../components/AuditEntryModal';
@@ -39,6 +43,7 @@ import type {
   AuditRecommendationRecord,
   AuditStatus,
   AuditWorkpaperRecord,
+  AuditWorkpaperReviewEvent,
 } from '../types/auditManagement';
 import type { ApiResponse, EvidenceItem } from '../types/evidence';
 import { FrameworkAssessmentScopePanel } from '../components/FrameworkAssessmentScopePanel';
@@ -147,7 +152,7 @@ export function AuditReadiness() {
   const directRecordId = searchParams.get('record');
   const blockerMode = Boolean(typeFilter);
   const { workspaceId } = useWorkspace();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const canCreateAudit = hasPermission('Audits', 'create');
   const canEditAudit = hasPermission('Audits', 'edit');
   const canApproveAudit = hasPermission('Audits', 'approve');
@@ -165,6 +170,12 @@ export function AuditReadiness() {
   const [verificationEvidence,setVerificationEvidence]=useState<string[]>([]);
   const [verificationComments,setVerificationComments]=useState('');
   const [entryKind,setEntryKind]=useState<AuditEntryKind|null>(null);
+  const [workpaperReviewAction,setWorkpaperReviewAction]=useState<'submit'|'approved'|'rejected'|null>(null);
+  const [workpaperReviewRationale,setWorkpaperReviewRationale]=useState('');
+  const [workpaperReviewAcknowledged,setWorkpaperReviewAcknowledged]=useState(false);
+  const [workpaperReviewHistory,setWorkpaperReviewHistory]=useState<AuditWorkpaperReviewEvent[]>([]);
+  const [workpaperHistoryLoading,setWorkpaperHistoryLoading]=useState(false);
+  const workpaperReviewSequence=useRef(0);
   const actionTriggerRef=useRef<HTMLElement|null>(null);
   const actionDetailRef=useRef<HTMLDivElement|null>(null);
   const pageRef=useRef<HTMLDivElement|null>(null);
@@ -174,12 +185,15 @@ export function AuditReadiness() {
   const entrySequence=useRef(0);
   const selectedAction=state?.correctiveActions.find(item=>item.id===selectedActionId);
   const selectedEvidenceRequest=state?.evidenceRequests.find(item=>item.id===requestFilter) || null;
+  const selectedWorkpaper=directRecordType==='audit_workpaper'?state?.workpapers.find(item=>item.id===directRecordId)||null:null;
   const evidenceIds=verificationEvidence;
   const runVerificationAction=async(permission:'edit'|'approve',action:()=>Promise<unknown>)=>{const allowed=permission==='edit'?canEditAudit:canApproveAudit;if(!allowed){setError(`You do not have permission to ${permission==='edit'?'submit audit corrective actions':'approve audit corrective-action closure'}.`);return;}if(verificationLock.current)return;verificationLock.current=true;const sequence=++verificationSequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;try{setBusyAction('verification');setError(null);await action();if(sequence===verificationSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();}catch(err){if(sequence===verificationSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Verification action failed');}finally{if(sequence===verificationSequence.current){verificationLock.current=false;if(requestedWorkspaceId===currentWorkspaceIdRef.current)setBusyAction(null);}}};
   const selectAction=(id:string,target:HTMLElement)=>{if(verificationLock.current)return;actionTriggerRef.current=target;setVerificationEvidence([]);setVerificationComments('');setSelectedActionId(id);setSearchParams(updateQueryFilters(searchParams,{action:id,recordType:null,record:null,request:null}));};
   const closeAction=()=>{if(busyAction||verificationLock.current)return;setSelectedActionId(null);setVerificationEvidence([]);setVerificationComments('');setSearchParams(updateQueryFilters(searchParams,{action:null}));requestAnimationFrame(()=>actionTriggerRef.current?.focus());};
   const selectDirectRecord=(type:DirectAuditRecordType,id:string)=>setSearchParams(updateQueryFilters(searchParams,{recordType:type,record:id,action:null,request:null}));
   const closeDirectRecord=()=>setSearchParams(updateQueryFilters(searchParams,{recordType:null,record:null}));
+  const closeWorkpaperReview=()=>{if(busyAction==='workpaper-review')return;setWorkpaperReviewAction(null);setWorkpaperReviewRationale('');setWorkpaperReviewAcknowledged(false);};
+  const runWorkpaperReview=async()=>{if(!selectedWorkpaper||!workpaperReviewAction||busyAction==='workpaper-review')return;const allowed=workpaperReviewAction==='submit'?canEditAudit:canApproveAudit;if(!allowed){setError(`Requires Audits.${workpaperReviewAction==='submit'?'edit':'approve'} permission.`);return;}const sequence=++workpaperReviewSequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;try{setBusyAction('workpaper-review');setError(null);if(workpaperReviewAction==='submit')await submitAuditWorkpaper(selectedWorkpaper.id,workpaperReviewRationale);else await decideAuditWorkpaper(selectedWorkpaper.id,workpaperReviewAction,workpaperReviewRationale);if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current){await loadState();setWorkpaperReviewHistory(await fetchAuditWorkpaperHistory(selectedWorkpaper.id));setWorkpaperReviewAction(null);setWorkpaperReviewRationale('');setWorkpaperReviewAcknowledged(false);}}catch(err){if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Workpaper review action failed.');}finally{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setBusyAction(null);}};
 
   const saveEntry=async(payload:Record<string,unknown>)=>{const reviewedEntryKind=entryKind;const allowed=reviewedEntryKind==='workpaper'?canEditAudit:canCreateAudit;if(!allowed)throw new Error(`You do not have permission to ${reviewedEntryKind==='workpaper'?'add audit workpapers':'create audit records'}.`);const sequence=++entrySequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;if(reviewedEntryKind==='plan')await createAuditPlanItem(payload);if(reviewedEntryKind==='engagement')await createAuditEngagement(payload);if(reviewedEntryKind==='workpaper')await createAuditWorkpaper(payload);if(reviewedEntryKind==='finding')await createAuditFinding(payload);if(reviewedEntryKind==='recommendation')await createAuditRecommendation(payload);if(reviewedEntryKind==='action')await createAuditCorrectiveAction(payload);if(reviewedEntryKind==='evidence')await createAuditEvidenceRequest(payload);if(sequence===entrySequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();};
 
@@ -205,14 +219,15 @@ export function AuditReadiness() {
 
   useEffect(() => {
     const sequenceRef=stateRequestSequence;
-    verificationSequence.current+=1;verificationLock.current=false;entrySequence.current+=1;
+    verificationSequence.current+=1;verificationLock.current=false;entrySequence.current+=1;workpaperReviewSequence.current+=1;
     setState(null);setStateWorkspaceId('');setSearch('');setSelectedActionId(null);
-    setVerificationEvidence([]);setVerificationComments('');setEntryKind(null);setBusyAction(null);
+    setVerificationEvidence([]);setVerificationComments('');setEntryKind(null);setBusyAction(null);setWorkpaperReviewAction(null);setWorkpaperReviewHistory([]);
     void loadState();
     return()=>{sequenceRef.current++;};
   }, [activeWorkspaceId, loadState]);
   useEffect(()=>{if(!verificationLock.current){setSelectedActionId(actionFilter);setVerificationEvidence([]);setVerificationComments('');}},[actionFilter]);
   useEffect(()=>{if(selectedAction)actionDetailRef.current?.focus();},[selectedAction]);
+  useEffect(()=>{const id=selectedWorkpaper?.id;if(!id){setWorkpaperReviewHistory([]);return;}const sequence=++workpaperReviewSequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;setWorkpaperHistoryLoading(true);void fetchAuditWorkpaperHistory(id).then(history=>{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setWorkpaperReviewHistory(history);}).catch(err=>{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Workpaper review history could not be loaded.');}).finally(()=>{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setWorkpaperHistoryLoading(false);});return()=>{workpaperReviewSequence.current+=1;};},[selectedWorkpaper?.id,activeWorkspaceId]);
 
   const metrics = useMemo(() => {
     if (!state) return [];
@@ -264,7 +279,7 @@ export function AuditReadiness() {
     }
     if (directRecordType === 'audit_workpaper') {
       const item = state.workpapers.find(record => record.id === directRecordId);
-      return item ? { id:item.id,type:directRecordType,title:item.title,details:[{label:'Engagement',value:item.engagementId},{label:'Version',value:item.versionTag},{label:'Reviewer sign-off',value:item.reviewerSignoff||'Not recorded'},{label:'Testing procedures',value:item.testingProcedures.join(', ')||'Not recorded'},{label:'Evidence references',value:item.evidenceCollection.length},{label:'Observations',value:item.observations.length}] } : null;
+      return item ? { id:item.id,type:directRecordType,title:item.title,details:[{label:'Engagement',value:item.engagementId},{label:'Version',value:item.versionTag},{label:'Review status',value:item.reviewStatus.replaceAll('_',' ')},{label:'Submitted',value:item.submittedAt?formatDate(item.submittedAt):'Not submitted'},{label:'Reviewed',value:item.reviewedAt?formatDate(item.reviewedAt):'Not reviewed'},{label:'Reviewer',value:item.reviewedByUserId||'Not recorded'},{label:'Testing procedures',value:item.testingProcedures.join(', ')||'Not recorded'},{label:'Evidence references',value:item.evidenceCollection.length},{label:'Observations',value:item.observations.length}] } : null;
     }
     if (directRecordType === 'audit_finding') {
       const item = state.findings.find(record => record.id === directRecordId);
@@ -476,12 +491,12 @@ export function AuditReadiness() {
         </PageSectionCard>
       </div>
 
-      {directRecord ? <div ref={directDetailRef} tabIndex={-1}><PageSectionCard title={directRecord.title} subtitle={`Selected ${directRecord.type.replaceAll('_',' ')} · ${directRecord.id}`} action={<Button variant="outline" onClick={closeDirectRecord}>Close</Button>}><dl style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,180px),1fr))',gap:theme.spacing[3],margin:0}}>{directRecord.details.map(detail=><div key={detail.label}><dt style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.muted}}>{detail.label}</dt><dd style={{margin:0,overflowWrap:'anywhere'}}>{detail.value}</dd></div>)}</dl>{directRecord.type==='audit_workpaper'?<p style={{margin:`${theme.spacing[3]} 0 0`,fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Evidence references and attachment metadata do not prove that a binary workpaper file is stored.</p>:null}</PageSectionCard></div>:null}
+      {directRecord ? <div ref={directDetailRef} tabIndex={-1}><PageSectionCard title={directRecord.title} subtitle={`Selected ${directRecord.type.replaceAll('_',' ')} · ${directRecord.id}`} action={<Button variant="outline" onClick={closeDirectRecord}>Close</Button>}><dl style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,180px),1fr))',gap:theme.spacing[3],margin:0}}>{directRecord.details.map(detail=><div key={detail.label}><dt style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.muted}}>{detail.label}</dt><dd style={{margin:0,overflowWrap:'anywhere'}}>{detail.value}</dd></div>)}</dl>{selectedWorkpaper?<div style={{display:'grid',gap:theme.spacing[3],marginTop:theme.spacing[4]}}><div style={{display:'flex',gap:theme.spacing[2],flexWrap:'wrap'}}>{(selectedWorkpaper.reviewStatus==='draft'||selectedWorkpaper.reviewStatus==='rejected')?<Button disabled={!canEditAudit} title={!canEditAudit?'Requires Audits.edit permission':undefined} onClick={()=>setWorkpaperReviewAction('submit')}>Submit for review</Button>:null}{selectedWorkpaper.reviewStatus==='in_review'?<><Button disabled={!canApproveAudit||selectedWorkpaper.submittedByUserId===user?.id} title={selectedWorkpaper.submittedByUserId===user?.id?'Independent review requires a different user':!canApproveAudit?'Requires Audits.approve permission':undefined} onClick={()=>setWorkpaperReviewAction('approved')}>Approve</Button><Button variant="danger" disabled={!canApproveAudit||selectedWorkpaper.submittedByUserId===user?.id} title={selectedWorkpaper.submittedByUserId===user?.id?'Independent review requires a different user':!canApproveAudit?'Requires Audits.approve permission':undefined} onClick={()=>setWorkpaperReviewAction('rejected')}>Reject</Button></>:null}</div><p style={{margin:0,fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Evidence references and attachment metadata do not prove that a binary workpaper file is stored. Approval requires a different authorised reviewer.</p><div><strong>Review history</strong>{workpaperHistoryLoading?<p role="status">Loading review history...</p>:workpaperReviewHistory.length?<ol style={{display:'grid',gap:theme.spacing[2],paddingLeft:theme.spacing[5]}}>{workpaperReviewHistory.map(event=><li key={event.id}><strong>{event.action.replaceAll('_',' ')}</strong> · {formatDate(event.createdAt)}<br/><small>{event.rationale} · Actor {event.actorUserId}</small></li>)}</ol>:<p>No review events are recorded.</p>}</div></div>:null}</PageSectionCard></div>:null}
 
       <PageSectionCard title="Audit Execution Records" subtitle="Persisted engagements, workpapers, and recommendations. Select a record to review its exact audit context.">
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:theme.spacing[3]}}>
           <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Engagements</strong>{includeDirect(state.engagements,'audit_engagement',5).map((item:AuditEngagementRecord)=><Card key={item.id} data-audit-record-type="audit_engagement" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_engagement',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_engagement',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_engagement',item.id)?theme.colors.primary:undefined}}><strong>{item.auditName}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.leadAuditor} · {item.status.replaceAll('_',' ')}</div></Card>)}{!state.engagements.length?<span>No engagements recorded.</span>:null}</div>
-          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Workpapers</strong>{includeDirect(state.workpapers,'audit_workpaper',5).map((item:AuditWorkpaperRecord)=><Card key={item.id} data-audit-record-type="audit_workpaper" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_workpaper',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_workpaper',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_workpaper',item.id)?theme.colors.primary:undefined}}><strong>{item.title}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Version {item.versionTag} · {item.reviewerSignoff?'reviewed':'review pending'}</div></Card>)}{!state.workpapers.length?<span>No workpapers recorded.</span>:null}</div>
+          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Workpapers</strong>{includeDirect(state.workpapers,'audit_workpaper',5).map((item:AuditWorkpaperRecord)=><Card key={item.id} data-audit-record-type="audit_workpaper" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_workpaper',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_workpaper',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_workpaper',item.id)?theme.colors.primary:undefined}}><strong>{item.title}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Version {item.versionTag} · {item.reviewStatus.replaceAll('_',' ')}</div></Card>)}{!state.workpapers.length?<span>No workpapers recorded.</span>:null}</div>
           <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Recommendations</strong>{includeDirect(state.recommendations,'audit_recommendation',5).map((item:AuditRecommendationRecord)=><Card key={item.id} data-audit-record-type="audit_recommendation" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_recommendation',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_recommendation',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_recommendation',item.id)?theme.colors.primary:undefined}}><strong>{item.recommendation}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.owner} · {item.completionPercent}% complete</div></Card>)}{!state.recommendations.length?<span>No recommendations recorded.</span>:null}</div>
         </div>
       </PageSectionCard>
@@ -631,6 +646,7 @@ export function AuditReadiness() {
         onClose={() => setEntryKind(null)}
         onSubmit={saveEntry}
       />
+      <Modal isOpen={workpaperReviewAction!==null} onClose={closeWorkpaperReview} title={workpaperReviewAction==='submit'?'Submit workpaper for review':workpaperReviewAction==='approved'?'Approve workpaper':'Reject workpaper'} footer={<><Button variant="outline" disabled={busyAction==='workpaper-review'} onClick={closeWorkpaperReview}>Cancel</Button><Button variant={workpaperReviewAction==='rejected'?'danger':'primary'} disabled={busyAction==='workpaper-review'||workpaperReviewRationale.trim().length<10||!workpaperReviewAcknowledged} onClick={()=>void runWorkpaperReview()}>{busyAction==='workpaper-review'?'Saving...':'Confirm decision'}</Button></>}><div style={{display:'grid',gap:theme.spacing[3]}}><p style={{margin:0}}>This action records your identity, rationale and timestamp in immutable workpaper review history.</p><label htmlFor="workpaper-review-rationale">Rationale<textarea id="workpaper-review-rationale" value={workpaperReviewRationale} maxLength={2000} onChange={event=>setWorkpaperReviewRationale(event.target.value)} placeholder="Enter at least 10 characters" /></label><small>{workpaperReviewRationale.length}/2000 characters</small><label style={{display:'flex',gap:theme.spacing[2],alignItems:'flex-start'}}><input type="checkbox" checked={workpaperReviewAcknowledged} onChange={event=>setWorkpaperReviewAcknowledged(event.target.checked)} /><span>I confirm this decision is based on the recorded workpaper metadata and evidence references.</span></label></div></Modal>
     </div>
   );
 }

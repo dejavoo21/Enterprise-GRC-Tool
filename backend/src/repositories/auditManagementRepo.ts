@@ -11,6 +11,7 @@ import type {
   AuditTestRecord,
   AuditUniverseEntity,
   AuditWorkpaperRecord,
+  AuditWorkpaperReviewEvent,
   AuditorWorkbenchSummary,
   CorrectiveActionRecord,
   FollowUpAuditRecord,
@@ -19,6 +20,7 @@ import type {
 } from '../types/auditManagement.js';
 import { assertActionCompletion, assertActionSubmissionStatus, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
 import { buildAuditAnalytics, buildFrameworkReadiness } from '../services/auditAnalyticsRules.js';
+import { assertWorkpaperDecision, assertWorkpaperSubmission } from '../services/auditWorkpaperRules.js';
 import type { ReadinessArea, ReadinessItem } from '../types/models.js';
 
 export class AuditParentUnavailableError extends Error {
@@ -89,7 +91,26 @@ type WorkpaperRow = RowBase & {
   observations: string[] | null;
   attachments: string[] | null;
   reviewer_signoff: string | null;
+  created_by_user_id: string | null;
+  review_status: AuditWorkpaperRecord['reviewStatus'];
+  submitted_by_user_id: string | null;
+  submitted_at: string | null;
+  reviewed_by_user_id: string | null;
+  reviewed_at: string | null;
+  review_rationale: string | null;
   version_tag: string;
+};
+
+type WorkpaperReviewEventRow = {
+  id: string;
+  workspace_id: string;
+  workpaper_id: string;
+  action: AuditWorkpaperReviewEvent['action'];
+  from_status: AuditWorkpaperReviewEvent['fromStatus'];
+  to_status: AuditWorkpaperReviewEvent['toStatus'];
+  actor_user_id: string;
+  rationale: string;
+  created_at: string;
 };
 
 type TestRow = RowBase & {
@@ -249,10 +270,21 @@ function mapWorkpaperRow(row: WorkpaperRow): AuditWorkpaperRecord {
     observations: toArray(row.observations),
     attachments: toArray(row.attachments),
     reviewerSignoff: row.reviewer_signoff,
+    createdByUserId: row.created_by_user_id,
+    reviewStatus: row.review_status,
+    submittedByUserId: row.submitted_by_user_id,
+    submittedAt: row.submitted_at,
+    reviewedByUserId: row.reviewed_by_user_id,
+    reviewedAt: row.reviewed_at,
+    reviewRationale: row.review_rationale,
     versionTag: row.version_tag,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function mapWorkpaperReviewEventRow(row: WorkpaperReviewEventRow): AuditWorkpaperReviewEvent {
+  return { id:row.id, workspaceId:row.workspace_id, workpaperId:row.workpaper_id, action:row.action, fromStatus:row.from_status, toStatus:row.to_status, actorUserId:row.actor_user_id, rationale:row.rationale, createdAt:row.created_at };
 }
 
 function mapTestRow(row: TestRow): AuditTestRecord {
@@ -715,19 +747,43 @@ export async function createEngagement(workspaceId: string, input: Partial<Audit
   return mapEngagementRow(result.rows[0]);
 }
 
-export async function createWorkpaper(workspaceId: string, input: Partial<AuditWorkpaperRecord>) {
-  const result = await query<WorkpaperRow>(
+export async function createWorkpaper(workspaceId: string, actorUserId: string, input: Partial<AuditWorkpaperRecord>) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const id = generateId('awp');
+    const result = await client.query<WorkpaperRow>(
     `INSERT INTO audit_workpapers
-     (id, workspace_id, engagement_id, title, testing_procedures, sampling_notes, evidence_collection, notes, observations, attachments, reviewer_signoff, version_tag)
-     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
+     (id, workspace_id, engagement_id, title, testing_procedures, sampling_notes, evidence_collection, notes, observations, attachments, reviewer_signoff, version_tag, created_by_user_id, review_status)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'draft'
      FROM audit_engagements
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('awp'), workspaceId, input.engagementId || '', input.title || 'New Workpaper', input.testingProcedures || [], input.samplingNotes || '', input.evidenceCollection || [], input.notes || '', input.observations || [], input.attachments || [], input.reviewerSignoff || null, input.versionTag || 'v1.0'],
-  );
-  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
-  return mapWorkpaperRow(result.rows[0]);
+    [id, workspaceId, input.engagementId || '', input.title || 'New Workpaper', input.testingProcedures || [], input.samplingNotes || '', input.evidenceCollection || [], input.notes || '', input.observations || [], [], null, input.versionTag || 'v1.0', actorUserId],
+    );
+    if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
+    await client.query(`INSERT INTO audit_workpaper_review_events(id,workspace_id,workpaper_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,'created',NULL,'draft',$4,$5)`,[generateId('awpe'),workspaceId,id,actorUserId,'Initial workpaper metadata recorded.']);
+    await client.query('COMMIT');
+    return mapWorkpaperRow(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
+
+export async function submitWorkpaperForReview(workspaceId:string,workpaperId:string,actorUserId:string,rationale:string){
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<WorkpaperRow>('SELECT * FROM audit_workpapers WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,workpaperId])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit workpaper');assertWorkpaperSubmission(current.review_status);
+    const updated=(await client.query<WorkpaperRow>(`UPDATE audit_workpapers SET review_status='in_review',submitted_by_user_id=$3,submitted_at=NOW(),reviewed_by_user_id=NULL,reviewed_at=NULL,review_rationale=NULL,reviewer_signoff=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,workpaperId,actorUserId])).rows[0];
+    await client.query(`INSERT INTO audit_workpaper_review_events(id,workspace_id,workpaper_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,'submitted',$4,'in_review',$5,$6)`,[generateId('awpe'),workspaceId,workpaperId,current.review_status,actorUserId,rationale]);await client.query('COMMIT');return mapWorkpaperRow(updated);
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function decideWorkpaperReview(workspaceId:string,workpaperId:string,actorUserId:string,decision:'approved'|'rejected',rationale:string){
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<WorkpaperRow>('SELECT * FROM audit_workpapers WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,workpaperId])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit workpaper');assertWorkpaperDecision(current.review_status,current.submitted_by_user_id,actorUserId);
+    const updated=(await client.query<WorkpaperRow>(`UPDATE audit_workpapers SET review_status=$3,reviewed_by_user_id=$4,reviewed_at=NOW(),review_rationale=$5,reviewer_signoff=CASE WHEN $3='approved' THEN $4 ELSE NULL END,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,workpaperId,decision,actorUserId,rationale])).rows[0];
+    await client.query(`INSERT INTO audit_workpaper_review_events(id,workspace_id,workpaper_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,$4,'in_review',$4,$5,$6)`,[generateId('awpe'),workspaceId,workpaperId,decision,actorUserId,rationale]);await client.query('COMMIT');return mapWorkpaperRow(updated);
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function listWorkpaperReviewHistory(workspaceId:string,workpaperId:string){const result=await query<WorkpaperReviewEventRow>('SELECT * FROM audit_workpaper_review_events WHERE workspace_id=$1 AND workpaper_id=$2 ORDER BY created_at DESC',[workspaceId,workpaperId]);return result.rows.map(mapWorkpaperReviewEventRow);}
 
 export async function createFinding(workspaceId: string, input: Partial<AuditFindingRecord>) {
   const result = await query<FindingRow>(

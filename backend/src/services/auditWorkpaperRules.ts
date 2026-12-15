@@ -55,3 +55,18 @@ export function normalizeAuditWorkpaperInput(input: unknown): Partial<AuditWorkp
     versionTag,
   };
 }
+
+export function normalizeWorkpaperReviewRationale(value: unknown) {
+  const rationale = boundedString(value, 'Review rationale', 2000);
+  if (rationale.length < 10) throw new AuditWorkpaperValidationError('Review rationale must be at least 10 characters.');
+  return rationale;
+}
+
+export function assertWorkpaperSubmission(status: AuditWorkpaperRecord['reviewStatus']) {
+  if (status !== 'draft' && status !== 'rejected') throw new AuditWorkpaperValidationError('Only draft or rejected workpapers can be submitted for review.');
+}
+
+export function assertWorkpaperDecision(status: AuditWorkpaperRecord['reviewStatus'], submittedByUserId: string | null, actorUserId: string) {
+  if (status !== 'in_review') throw new AuditWorkpaperValidationError('The workpaper is not awaiting review.');
+  if (!submittedByUserId || submittedByUserId === actorUserId) throw new AuditWorkpaperValidationError('A different authorised reviewer must decide this workpaper.');
+}

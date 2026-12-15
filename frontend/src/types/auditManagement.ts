@@ -104,9 +104,28 @@ export interface AuditWorkpaperRecord {
   observations: string[];
   attachments: string[];
   reviewerSignoff: string | null;
+  createdByUserId: string | null;
+  reviewStatus: 'draft' | 'in_review' | 'approved' | 'rejected';
+  submittedByUserId: string | null;
+  submittedAt: string | null;
+  reviewedByUserId: string | null;
+  reviewedAt: string | null;
+  reviewRationale: string | null;
   versionTag: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AuditWorkpaperReviewEvent {
+  id: string;
+  workspaceId: string;
+  workpaperId: string;
+  action: 'created' | 'submitted' | 'approved' | 'rejected';
+  fromStatus: AuditWorkpaperRecord['reviewStatus'] | null;
+  toStatus: AuditWorkpaperRecord['reviewStatus'];
+  actorUserId: string;
+  rationale: string;
+  createdAt: string;
 }
 
 export interface AuditTestRecord {

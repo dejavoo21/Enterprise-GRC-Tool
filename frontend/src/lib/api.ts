@@ -100,6 +100,7 @@ import type {
   AuditManagementState,
   AuditRecommendationRecord,
   AuditWorkpaperRecord,
+  AuditWorkpaperReviewEvent,
   CorrectiveActionRecord,
 } from '../types/auditManagement';
 import type {
@@ -190,6 +191,10 @@ export async function createAuditWorkpaper(payload: Partial<AuditWorkpaperRecord
   );
   return result.data;
 }
+
+export async function fetchAuditWorkpaperHistory(id:string):Promise<AuditWorkpaperReviewEvent[]>{return (await apiCall<{data:AuditWorkpaperReviewEvent[];error:null}>(`${API_BASE}/audit-readiness/workpapers/${id}/history`)).data;}
+export async function submitAuditWorkpaper(id:string,rationale:string):Promise<AuditWorkpaperRecord>{return (await apiCall<{data:AuditWorkpaperRecord;error:null}>(`${API_BASE}/audit-readiness/workpapers/${id}/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rationale})})).data;}
+export async function decideAuditWorkpaper(id:string,decision:'approved'|'rejected',rationale:string):Promise<AuditWorkpaperRecord>{return (await apiCall<{data:AuditWorkpaperRecord;error:null}>(`${API_BASE}/audit-readiness/workpapers/${id}/decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision,rationale})})).data;}
 
 export async function createAuditFinding(payload: Partial<AuditFindingRecord>): Promise<AuditFindingRecord> {
   const result = await apiCall<{ data: AuditFindingRecord; error: null }>(
