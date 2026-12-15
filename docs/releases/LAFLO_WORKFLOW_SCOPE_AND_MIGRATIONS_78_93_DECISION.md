@@ -2,16 +2,15 @@
 
 **Prepared:** 15 December 2026
 **Published baseline:** `e66a8d08a37db31d9118d3b7d805a7a38be0e693`
-**Published review candidate:** `817b25d55957d063631f6f46aec21a4ad3fb5beb` (hosted run `49500575441` passed)
-**Functional corrections included:** `c6e29b440f2ee78e6226da257196067f9f97f59f`, `e559141d`, `70e1e311`
-**Local review follow-up:** `941e62447dfdb2a568f54ad4d61775c9fe570136` (not published)
+**Published review candidate:** `f12398ee9d0c8f5b2fab4a2164496e57a6028a6e` (hosted run `49502419032` passed)
+**Functional corrections included:** `c6e29b440f2ee78e6226da257196067f9f97f59f`, `e559141d`, `70e1e311`, `941e6244`
 **Production database evidence:** coordination records report effective migration coverage through entry 77; this was not re-read from production for this packet.
 
 ## Release Position
 
 The P1 workflow-template activation finding is corrected offline. Active template creation and later status activation now derive the caller's effective visible source domains, acquire the same transaction-scoped workspace/name advisory lock, lock active same-name definitions, and reject the operation before any indirect update when an active definition belongs to a source domain the caller cannot view. A visible same-domain version can still be superseded under the existing workspace/name versioning contract. The follow-up independent review finding is also corrected: template mutation and its mandatory central Activity Ledger entry now commit or roll back together, the repository forces authoritative workspace and authenticated actor attribution, and denied conflicts no longer disclose that the inaccessible sibling belongs to another source domain. No schema or migration changed for these corrections.
 
-Production promotion remains **No-Go** until the sibling-supersession traceability follow-up is published and independently reviewed, a fresh production preflight and backup decision is completed, migrations 78-93 are separately authorised and executed, and the targeted PostgreSQL and authenticated acceptance below is completed. Hosted CI passes for published predecessor `817b25d`, not for the local follow-up. This packet remains offline evidence and is not migration or deployment authorisation.
+Production promotion remains **No-Go** until independent review closes, a fresh production preflight and backup decision is completed, migrations 78-93 are separately authorised and executed, and the targeted PostgreSQL and authenticated acceptance below is completed. The exact follow-up candidate is published and hosted CI passes. This packet remains offline evidence and is not migration or deployment authorisation.
 
 ## Pending Migration Set
 
