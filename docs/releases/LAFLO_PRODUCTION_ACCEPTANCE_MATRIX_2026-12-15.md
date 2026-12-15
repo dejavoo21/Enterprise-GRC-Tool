@@ -41,8 +41,14 @@ The commits after deployed frontend `c74b529144cbb3cb0675a16dbd684cbffa4759bd` o
 
 These commits do not authorize source publication or another release.
 
+## Server-Free Role Matrix Evidence
+
+`78d80878` (`Expand server-free permission matrix`) adds middleware-level tests using two workspace identifiers and mocked repository SQL. The tests prove that forged header/body workspace selectors do not change the authenticated workspace used for direct role and permission queries, direct permission denial fails closed, delegated access requires both the provider role and the explicit delegation grant, delegated administration remains prohibited, and an SoD conflict blocks approval after the underlying role grant. The permitted delegation path also records the governance audit event.
+
+The combined focused tranche passes 77/77 tests across permission enforcement, effective permission snapshots, delegation and group governance, Enterprise Workflow, RACI/SoA, Control effectiveness, Audit closure, BCM and AI model review. Backend TypeScript also passes. This is server-free evidence only: it does not prove PostgreSQL query execution, locking, persisted history, live token/session behavior or independent multi-user runtime decisions.
+
 ## Single Bounded Owner Decision
 
-**Recommended default:** approve completion of the remaining acceptance as a non-production, server-free role matrix using mocked users in two workspaces, including allowed, denied, delegated, segregation-of-duties and independent-approver cases for the highest-risk write paths. This requires no new infrastructure, spending, production access or genuine-record mutation and cannot prove PostgreSQL locking, production history persistence or restore success.
+The recommended non-production, server-free role matrix is now implemented and offline validated. It required no new infrastructure, spending, production access or genuine-record mutation and cannot prove PostgreSQL locking, production history persistence or restore success.
 
 The single owner decision is whether that offline evidence is sufficient for the present release position, with the remaining database/runtime items explicitly retained as unverified, or whether a later synthetic production write UAT and safe restore rehearsal must be separately authorised. Until that decision is made, the safe default is **no production mutation and no additional infrastructure**.
