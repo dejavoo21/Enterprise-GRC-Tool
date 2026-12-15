@@ -127,7 +127,7 @@ test('audit mutation controls enforce effective frontend permissions', () => {
   assert.match(page, /hasPermission\('Audits', 'create'\)/);
   assert.match(page, /hasPermission\('Audits', 'edit'\)/);
   assert.match(page, /hasPermission\('Audits', 'approve'\)/);
-  assert.match(page, /const allowed=reviewedEntryKind==='workpaper'\?canEditAudit:canCreateAudit/);
+  assert.match(page, /const requiresEdit=reviewedEntryKind==='workpaper'\|\|reviewedEntryKind==='test';const allowed=requiresEdit\?canEditAudit:canCreateAudit/);
   assert.match(page, /runVerificationAction\('edit'/);
   assert.match(page, /runVerificationAction\('approve'/);
   assert.match(modal, /if\(!allowed\)\{setError/);
@@ -139,7 +139,7 @@ test('audit workpaper intake uses the existing governed edit boundary', () => {
   const modal = read('../frontend/src/components/AuditEntryModal.tsx');
   assert.match(page, /createAuditWorkpaper/);
   assert.match(page, /setEntryKind\('workpaper'\)/);
-  assert.match(page, /entryKind==='workpaper'\?canEditAudit:canCreateAudit/);
+  assert.match(page, /entryKind==='workpaper'\|\|entryKind==='test'\?canEditAudit:canCreateAudit/);
   assert.match(page, /reviewedEntryKind==='workpaper'\)await createAuditWorkpaper\(payload\)/);
   assert.match(modal, /workpaper:\['engagementId','title','samplingNotes','notes','versionTag'\]/);
   assert.match(modal, /This records workpaper metadata and references only\. It does not upload or store a binary attachment\./);

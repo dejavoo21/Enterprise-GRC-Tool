@@ -23,7 +23,8 @@ export type AuditStatus =
 export type AuditPriority = 'low' | 'medium' | 'high' | 'critical';
 export type AuditFindingStatus = 'open' | 'in_progress' | 'ready_for_validation' | 'closed' | 'overdue';
 export type AuditRiskLevel = 'low' | 'medium' | 'high' | 'critical';
-export type AuditTestResult = 'pass' | 'fail' | 'exception' | 'observation';
+export type AuditTestResult = 'not_tested' | 'pass' | 'fail' | 'exception' | 'observation';
+export type AuditTestMethod = 'document_review' | 'interview' | 'observation' | 'walkthrough' | 'inspection' | 'reperformance' | 'sampling';
 export type AuditUniverseEntityType =
   | 'business_unit'
   | 'application'
@@ -133,10 +134,19 @@ export interface AuditTestRecord {
   workspaceId: string;
   engagementId: string;
   controlTested: string;
+  controlId: string | null;
+  controlTitle: string | null;
   controlOwner: string;
+  testObjective: string | null;
+  testProcedure: string | null;
+  testMethod: AuditTestMethod | null;
+  samplingApproach: string | null;
+  sampleReference: string | null;
+  auditorUserId: string | null;
   testingResult: AuditTestResult;
   evidence: string[];
-  reviewer: string;
+  reviewer: string | null;
+  reviewStatus: 'draft' | 'in_review' | 'approved' | 'rejected';
   reviewDate: string | null;
   notes: string;
   createdAt: string;

@@ -99,6 +99,7 @@ import type {
   AuditFindingRecord,
   AuditManagementState,
   AuditRecommendationRecord,
+  AuditTestRecord,
   AuditWorkpaperRecord,
   AuditWorkpaperReviewEvent,
   CorrectiveActionRecord,
@@ -195,6 +196,7 @@ export async function createAuditWorkpaper(payload: Partial<AuditWorkpaperRecord
 export async function fetchAuditWorkpaperHistory(id:string):Promise<AuditWorkpaperReviewEvent[]>{return (await apiCall<{data:AuditWorkpaperReviewEvent[];error:null}>(`${API_BASE}/audit-readiness/workpapers/${id}/history`)).data;}
 export async function submitAuditWorkpaper(id:string,rationale:string):Promise<AuditWorkpaperRecord>{return (await apiCall<{data:AuditWorkpaperRecord;error:null}>(`${API_BASE}/audit-readiness/workpapers/${id}/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rationale})})).data;}
 export async function decideAuditWorkpaper(id:string,decision:'approved'|'rejected',rationale:string):Promise<AuditWorkpaperRecord>{return (await apiCall<{data:AuditWorkpaperRecord;error:null}>(`${API_BASE}/audit-readiness/workpapers/${id}/decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision,rationale})})).data;}
+export async function createAuditTest(input:Record<string,unknown>):Promise<AuditTestRecord>{return (await apiCall<{data:AuditTestRecord;error:null}>(`${API_BASE}/audit-readiness/tests`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})).data;}
 
 export async function createAuditFinding(payload: Partial<AuditFindingRecord>): Promise<AuditFindingRecord> {
   const result = await apiCall<{ data: AuditFindingRecord; error: null }>(

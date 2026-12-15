@@ -21,6 +21,7 @@ import {
   createAuditFinding,
   createAuditPlanItem,
   createAuditRecommendation,
+  createAuditTest,
   createAuditWorkpaper,
   decideAuditWorkpaper,
   decideAuditActionVerification,
@@ -42,6 +43,7 @@ import type {
   AuditPriority,
   AuditRecommendationRecord,
   AuditStatus,
+  AuditTestRecord,
   AuditWorkpaperRecord,
   AuditWorkpaperReviewEvent,
 } from '../types/auditManagement';
@@ -82,8 +84,8 @@ const priorityBadge: Record<AuditPriority, 'default' | 'warning' | 'danger' | 's
   critical: 'danger',
 };
 
-type DirectAuditRecordType = 'audit_plan_item' | 'audit_engagement' | 'audit_workpaper' | 'audit_finding' | 'audit_recommendation';
-const directAuditRecordTypes: DirectAuditRecordType[] = ['audit_plan_item','audit_engagement','audit_workpaper','audit_finding','audit_recommendation'];
+type DirectAuditRecordType = 'audit_plan_item' | 'audit_engagement' | 'audit_workpaper' | 'audit_test' | 'audit_finding' | 'audit_recommendation';
+const directAuditRecordTypes: DirectAuditRecordType[] = ['audit_plan_item','audit_engagement','audit_workpaper','audit_test','audit_finding','audit_recommendation'];
 
 interface DirectAuditRecord {
   id: string;
@@ -195,7 +197,7 @@ export function AuditReadiness() {
   const closeWorkpaperReview=()=>{if(busyAction==='workpaper-review')return;setWorkpaperReviewAction(null);setWorkpaperReviewRationale('');setWorkpaperReviewAcknowledged(false);};
   const runWorkpaperReview=async()=>{if(!selectedWorkpaper||!workpaperReviewAction||busyAction==='workpaper-review')return;const allowed=workpaperReviewAction==='submit'?canEditAudit:canApproveAudit;if(!allowed){setError(`Requires Audits.${workpaperReviewAction==='submit'?'edit':'approve'} permission.`);return;}const sequence=++workpaperReviewSequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;try{setBusyAction('workpaper-review');setError(null);if(workpaperReviewAction==='submit')await submitAuditWorkpaper(selectedWorkpaper.id,workpaperReviewRationale);else await decideAuditWorkpaper(selectedWorkpaper.id,workpaperReviewAction,workpaperReviewRationale);if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current){await loadState();setWorkpaperReviewHistory(await fetchAuditWorkpaperHistory(selectedWorkpaper.id));setWorkpaperReviewAction(null);setWorkpaperReviewRationale('');setWorkpaperReviewAcknowledged(false);}}catch(err){if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Workpaper review action failed.');}finally{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setBusyAction(null);}};
 
-  const saveEntry=async(payload:Record<string,unknown>)=>{const reviewedEntryKind=entryKind;const allowed=reviewedEntryKind==='workpaper'?canEditAudit:canCreateAudit;if(!allowed)throw new Error(`You do not have permission to ${reviewedEntryKind==='workpaper'?'add audit workpapers':'create audit records'}.`);const sequence=++entrySequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;if(reviewedEntryKind==='plan')await createAuditPlanItem(payload);if(reviewedEntryKind==='engagement')await createAuditEngagement(payload);if(reviewedEntryKind==='workpaper')await createAuditWorkpaper(payload);if(reviewedEntryKind==='finding')await createAuditFinding(payload);if(reviewedEntryKind==='recommendation')await createAuditRecommendation(payload);if(reviewedEntryKind==='action')await createAuditCorrectiveAction(payload);if(reviewedEntryKind==='evidence')await createAuditEvidenceRequest(payload);if(sequence===entrySequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();};
+  const saveEntry=async(payload:Record<string,unknown>)=>{const reviewedEntryKind=entryKind;const requiresEdit=reviewedEntryKind==='workpaper'||reviewedEntryKind==='test';const allowed=requiresEdit?canEditAudit:canCreateAudit;if(!allowed)throw new Error(`You do not have permission to ${requiresEdit?'record audit fieldwork':'create audit records'}.`);const sequence=++entrySequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;if(reviewedEntryKind==='plan')await createAuditPlanItem(payload);if(reviewedEntryKind==='engagement')await createAuditEngagement(payload);if(reviewedEntryKind==='workpaper')await createAuditWorkpaper(payload);if(reviewedEntryKind==='test')await createAuditTest(payload);if(reviewedEntryKind==='finding')await createAuditFinding(payload);if(reviewedEntryKind==='recommendation')await createAuditRecommendation(payload);if(reviewedEntryKind==='action')await createAuditCorrectiveAction(payload);if(reviewedEntryKind==='evidence')await createAuditEvidenceRequest(payload);if(sequence===entrySequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();};
 
   const loadState = useCallback(async () => {
     const sequence=++stateRequestSequence.current;
@@ -280,6 +282,10 @@ export function AuditReadiness() {
     if (directRecordType === 'audit_workpaper') {
       const item = state.workpapers.find(record => record.id === directRecordId);
       return item ? { id:item.id,type:directRecordType,title:item.title,details:[{label:'Engagement',value:item.engagementId},{label:'Version',value:item.versionTag},{label:'Review status',value:item.reviewStatus.replaceAll('_',' ')},{label:'Submitted',value:item.submittedAt?formatDate(item.submittedAt):'Not submitted'},{label:'Reviewed',value:item.reviewedAt?formatDate(item.reviewedAt):'Not reviewed'},{label:'Reviewer',value:item.reviewedByUserId||'Not recorded'},{label:'Testing procedures',value:item.testingProcedures.join(', ')||'Not recorded'},{label:'Evidence references',value:item.evidenceCollection.length},{label:'Observations',value:item.observations.length}] } : null;
+    }
+    if (directRecordType === 'audit_test') {
+      const item = state.tests.find(record => record.id === directRecordId);
+      return item ? { id:item.id,type:directRecordType,title:item.controlTitle||item.controlTested,details:[{label:'Engagement',value:item.engagementId},{label:'Control',value:item.controlId||item.controlTested},{label:'Owner',value:item.controlOwner},{label:'Result',value:item.testingResult.replaceAll('_',' ')},{label:'Review status',value:item.reviewStatus.replaceAll('_',' ')},{label:'Method',value:item.testMethod?.replaceAll('_',' ')||'Legacy record'},{label:'Objective',value:item.testObjective||'Not recorded'},{label:'Procedure',value:item.testProcedure||'Not recorded'},{label:'Evidence references',value:item.evidence.length}] } : null;
     }
     if (directRecordType === 'audit_finding') {
       const item = state.findings.find(record => record.id === directRecordId);
@@ -377,6 +383,7 @@ export function AuditReadiness() {
           <>
             <Button variant="secondary" onClick={()=>setEntryKind('engagement')} disabled={!canCreateAudit||!state.annualPlan.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Engagement</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('workpaper')} disabled={!canEditAudit||!state.engagements.length} title={!canEditAudit?'Requires Audits.edit permission':undefined}>Add Workpaper</Button>
+            <Button variant="secondary" onClick={()=>setEntryKind('test')} disabled={!canEditAudit||!state.engagements.length} title={!canEditAudit?'Requires Audits.edit permission':undefined}>Record Fieldwork Test</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('finding')} disabled={!canCreateAudit||!state.engagements.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Raise Finding</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('recommendation')} disabled={!canCreateAudit||!state.findings.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Recommendation</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('action')} disabled={!canCreateAudit||!state.findings.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Corrective Action</Button>
@@ -497,6 +504,7 @@ export function AuditReadiness() {
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:theme.spacing[3]}}>
           <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Engagements</strong>{includeDirect(state.engagements,'audit_engagement',5).map((item:AuditEngagementRecord)=><Card key={item.id} data-audit-record-type="audit_engagement" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_engagement',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_engagement',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_engagement',item.id)?theme.colors.primary:undefined}}><strong>{item.auditName}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.leadAuditor} · {item.status.replaceAll('_',' ')}</div></Card>)}{!state.engagements.length?<span>No engagements recorded.</span>:null}</div>
           <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Workpapers</strong>{includeDirect(state.workpapers,'audit_workpaper',5).map((item:AuditWorkpaperRecord)=><Card key={item.id} data-audit-record-type="audit_workpaper" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_workpaper',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_workpaper',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_workpaper',item.id)?theme.colors.primary:undefined}}><strong>{item.title}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Version {item.versionTag} · {item.reviewStatus.replaceAll('_',' ')}</div></Card>)}{!state.workpapers.length?<span>No workpapers recorded.</span>:null}</div>
+          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Fieldwork tests</strong>{includeDirect(state.tests,'audit_test',5).map((item:AuditTestRecord)=><Card key={item.id} data-audit-record-type="audit_test" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_test',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_test',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_test',item.id)?theme.colors.primary:undefined}}><strong>{item.controlTitle||item.controlTested}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.testingResult.replaceAll('_',' ')} · {item.reviewStatus.replaceAll('_',' ')}</div></Card>)}{!state.tests.length?<span>No fieldwork tests recorded.</span>:null}</div>
           <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Recommendations</strong>{includeDirect(state.recommendations,'audit_recommendation',5).map((item:AuditRecommendationRecord)=><Card key={item.id} data-audit-record-type="audit_recommendation" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_recommendation',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_recommendation',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_recommendation',item.id)?theme.colors.primary:undefined}}><strong>{item.recommendation}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.owner} · {item.completionPercent}% complete</div></Card>)}{!state.recommendations.length?<span>No recommendations recorded.</span>:null}</div>
         </div>
       </PageSectionCard>
@@ -641,8 +649,8 @@ export function AuditReadiness() {
         kind={entryKind}
         open={entryKind !== null}
         state={state}
-        allowed={entryKind==='workpaper'?canEditAudit:canCreateAudit}
-        permissionMessage={entryKind==='workpaper'?'Requires Audits.edit permission.':'Requires Audits.create permission.'}
+        allowed={entryKind==='workpaper'||entryKind==='test'?canEditAudit:canCreateAudit}
+        permissionMessage={entryKind==='workpaper'||entryKind==='test'?'Requires Audits.edit permission.':'Requires Audits.create permission.'}
         onClose={() => setEntryKind(null)}
         onSubmit={saveEntry}
       />

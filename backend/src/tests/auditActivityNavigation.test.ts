@@ -26,7 +26,7 @@ test('Audit workspace validates direct action and request intent against loaded 
 
 test('remaining Audit activity types resolve through exact guarded record intent', () => {
   const resolver = read('../frontend/src/lib/activityTarget.ts');
-  for (const type of ['audit_plan_item', 'audit_engagement', 'audit_workpaper', 'audit_finding', 'audit_recommendation']) {
+  for (const type of ['audit_plan_item', 'audit_engagement', 'audit_workpaper', 'audit_test', 'audit_finding', 'audit_recommendation']) {
     assert.match(resolver, new RegExp(`entry\\.targetType === '${type}'[\\s\\S]*recordType=${type}&record=`));
   }
   const page = read('../frontend/src/pages/AuditReadiness.tsx');
@@ -34,6 +34,7 @@ test('remaining Audit activity types resolve through exact guarded record intent
   assert.match(page, /state\.annualPlan\.find/);
   assert.match(page, /state\.engagements\.find/);
   assert.match(page, /state\.workpapers\.find/);
+  assert.match(page, /state\.tests\.find/);
   assert.match(page, /state\.findings\.find/);
   assert.match(page, /state\.recommendations\.find/);
   assert.match(page, /The requested audit record is not available/);

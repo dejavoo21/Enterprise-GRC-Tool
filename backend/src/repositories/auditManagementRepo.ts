@@ -21,6 +21,7 @@ import type {
 import { assertActionCompletion, assertActionSubmissionStatus, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
 import { buildAuditAnalytics, buildFrameworkReadiness } from '../services/auditAnalyticsRules.js';
 import { assertWorkpaperDecision, assertWorkpaperSubmission } from '../services/auditWorkpaperRules.js';
+import type { AuditTestIntake } from '../services/auditTestRules.js';
 import type { ReadinessArea, ReadinessItem } from '../types/models.js';
 
 export class AuditParentUnavailableError extends Error {
@@ -116,10 +117,19 @@ type WorkpaperReviewEventRow = {
 type TestRow = RowBase & {
   engagement_id: string;
   control_tested: string;
+  control_id: string | null;
+  control_title: string | null;
   control_owner: string;
+  test_objective: string | null;
+  test_procedure: string | null;
+  test_method: AuditTestRecord['testMethod'];
+  sampling_approach: string | null;
+  sample_reference: string | null;
+  auditor_user_id: string | null;
   testing_result: AuditTestRecord['testingResult'];
   evidence: string[] | null;
-  reviewer: string;
+  reviewer: string | null;
+  review_status: AuditTestRecord['reviewStatus'];
   review_date: string | null;
   notes: string;
 };
@@ -293,10 +303,19 @@ function mapTestRow(row: TestRow): AuditTestRecord {
     workspaceId: row.workspace_id,
     engagementId: row.engagement_id,
     controlTested: row.control_tested,
+    controlId: row.control_id,
+    controlTitle: row.control_title,
     controlOwner: row.control_owner,
+    testObjective: row.test_objective,
+    testProcedure: row.test_procedure,
+    testMethod: row.test_method,
+    samplingApproach: row.sampling_approach,
+    sampleReference: row.sample_reference,
+    auditorUserId: row.auditor_user_id,
     testingResult: row.testing_result,
     evidence: toArray(row.evidence),
     reviewer: row.reviewer,
+    reviewStatus: row.review_status,
     reviewDate: row.review_date,
     notes: row.notes,
     createdAt: row.created_at,
@@ -585,6 +604,32 @@ export async function listWorkpapers(workspaceId: string) {
 export async function listTests(workspaceId: string) {
   const result = await query<TestRow>('SELECT * FROM audit_tests WHERE workspace_id = $1 ORDER BY updated_at DESC', [workspaceId]);
   return result.rows.map(mapTestRow);
+}
+
+export async function createAuditTest(workspaceId: string, actorUserId: string, input: AuditTestIntake) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const engagement = (await client.query<{ id:string }>('SELECT id FROM audit_engagements WHERE workspace_id=$1 AND id=$2 FOR KEY SHARE',[workspaceId,input.engagementId])).rows[0];
+    if (!engagement) throw new AuditParentUnavailableError('Audit engagement');
+    const control = (await client.query<{ id:string; title:string; owner:string }>('SELECT id,title,owner FROM controls WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL FOR KEY SHARE',[workspaceId,input.controlId])).rows[0];
+    if (!control) throw new AuditParentUnavailableError('Control');
+    if (input.evidence.length) {
+      const evidence = await client.query<{ id:string }>('SELECT id FROM evidence WHERE workspace_id=$1 AND id=ANY($2::text[]) FOR KEY SHARE',[workspaceId,input.evidence]);
+      if (evidence.rowCount !== input.evidence.length) throw new AuditParentUnavailableError('Evidence');
+    }
+    const id = generateId('atest');
+    const result = await client.query<TestRow>(`INSERT INTO audit_tests
+      (id,workspace_id,engagement_id,control_tested,control_id,control_title,control_owner,test_objective,test_procedure,test_method,sampling_approach,sample_reference,auditor_user_id,testing_result,evidence,reviewer,review_status,review_date,notes)
+      VALUES($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,'not_tested',$13,NULL,'draft',NULL,$14) RETURNING *`,
+      [id,workspaceId,input.engagementId,control.id,control.title,control.owner,input.testObjective,input.testProcedure,input.testMethod,input.samplingApproach,input.sampleReference||null,actorUserId,input.evidence,input.notes]);
+    for (const evidenceId of input.evidence) await client.query('INSERT INTO audit_test_evidence_links(workspace_id,audit_test_id,evidence_id,linked_by_user_id) VALUES($1,$2,$3,$4)',[workspaceId,id,evidenceId,actorUserId]);
+    await client.query('COMMIT');
+    return mapTestRow(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
 
 export async function listFindings(workspaceId: string) {

@@ -9,6 +9,7 @@ import {
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
 import { AuditWorkpaperValidationError, normalizeAuditWorkpaperInput, normalizeWorkpaperReviewRationale } from '../services/auditWorkpaperRules.js';
+import { AuditTestValidationError, normalizeAuditTestInput } from '../services/auditTestRules.js';
 
 const router = Router();
 
@@ -180,6 +181,24 @@ router.post('/workpapers/:id/decision', requirePermission('Audits','approve'), a
   } catch (error) {
     if (error instanceof AuditWorkpaperValidationError) return res.status(409).json({data:null,error:{code:'INVALID_WORKPAPER_TRANSITION',message:error.message}});
     if (error instanceof auditRepo.AuditParentUnavailableError) return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});
+    throw error;
+  }
+});
+
+router.post('/tests', requirePermission('Audits','edit'), async (req, res) => {
+  const workspaceId = requireWorkspace(req, res); if (!workspaceId) return;
+  try {
+    const input = normalizeAuditTestInput(req.body);
+    const created = await auditRepo.createAuditTest(workspaceId, req.authUser!.userId, input);
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'audit.test_drafted', category: 'audit', targetType: 'audit_test', targetId: created.id,
+      targetName: created.controlTitle || created.controlTested, newValue: created, outcome: 'success', severity: 'info', source: 'backend',
+      notes: 'Draft fieldwork test recorded; no result or review decision has been claimed.',
+    }));
+    return res.status(201).json({ data: created, error: null });
+  } catch (error) {
+    if (error instanceof AuditTestValidationError) return res.status(400).json({data:null,error:{code:'VALIDATION_ERROR',message:error.message}});
+    if (error instanceof auditRepo.AuditParentUnavailableError) return res.status(400).json({data:null,error:{code:'INVALID_LINK_TARGET',message:error.message}});
     throw error;
   }
 });
