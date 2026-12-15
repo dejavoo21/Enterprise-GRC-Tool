@@ -20,6 +20,7 @@ import {
   createAuditFinding,
   createAuditPlanItem,
   createAuditRecommendation,
+  createAuditWorkpaper,
   decideAuditActionVerification,
   fetchAuditManagementState,
   submitAuditActionForVerification,
@@ -180,7 +181,7 @@ export function AuditReadiness() {
   const selectDirectRecord=(type:DirectAuditRecordType,id:string)=>setSearchParams(updateQueryFilters(searchParams,{recordType:type,record:id,action:null,request:null}));
   const closeDirectRecord=()=>setSearchParams(updateQueryFilters(searchParams,{recordType:null,record:null}));
 
-  const saveEntry=async(payload:Record<string,unknown>)=>{if(!canCreateAudit)throw new Error('You do not have permission to create audit records.');const sequence=++entrySequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;const reviewedEntryKind=entryKind;if(reviewedEntryKind==='plan')await createAuditPlanItem(payload);if(reviewedEntryKind==='engagement')await createAuditEngagement(payload);if(reviewedEntryKind==='finding')await createAuditFinding(payload);if(reviewedEntryKind==='recommendation')await createAuditRecommendation(payload);if(reviewedEntryKind==='action')await createAuditCorrectiveAction(payload);if(reviewedEntryKind==='evidence')await createAuditEvidenceRequest(payload);if(sequence===entrySequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();};
+  const saveEntry=async(payload:Record<string,unknown>)=>{const reviewedEntryKind=entryKind;const allowed=reviewedEntryKind==='workpaper'?canEditAudit:canCreateAudit;if(!allowed)throw new Error(`You do not have permission to ${reviewedEntryKind==='workpaper'?'add audit workpapers':'create audit records'}.`);const sequence=++entrySequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;if(reviewedEntryKind==='plan')await createAuditPlanItem(payload);if(reviewedEntryKind==='engagement')await createAuditEngagement(payload);if(reviewedEntryKind==='workpaper')await createAuditWorkpaper(payload);if(reviewedEntryKind==='finding')await createAuditFinding(payload);if(reviewedEntryKind==='recommendation')await createAuditRecommendation(payload);if(reviewedEntryKind==='action')await createAuditCorrectiveAction(payload);if(reviewedEntryKind==='evidence')await createAuditEvidenceRequest(payload);if(sequence===entrySequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();};
 
   const loadState = useCallback(async () => {
     const sequence=++stateRequestSequence.current;
@@ -360,6 +361,7 @@ export function AuditReadiness() {
         actions={
           <>
             <Button variant="secondary" onClick={()=>setEntryKind('engagement')} disabled={!canCreateAudit||!state.annualPlan.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Engagement</Button>
+            <Button variant="secondary" onClick={()=>setEntryKind('workpaper')} disabled={!canEditAudit||!state.engagements.length} title={!canEditAudit?'Requires Audits.edit permission':undefined}>Add Workpaper</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('finding')} disabled={!canCreateAudit||!state.engagements.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Raise Finding</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('recommendation')} disabled={!canCreateAudit||!state.findings.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Recommendation</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('action')} disabled={!canCreateAudit||!state.findings.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Corrective Action</Button>
@@ -624,8 +626,8 @@ export function AuditReadiness() {
         kind={entryKind}
         open={entryKind !== null}
         state={state}
-        allowed={canCreateAudit}
-        permissionMessage="Requires Audits.create permission."
+        allowed={entryKind==='workpaper'?canEditAudit:canCreateAudit}
+        permissionMessage={entryKind==='workpaper'?'Requires Audits.edit permission.':'Requires Audits.create permission.'}
         onClose={() => setEntryKind(null)}
         onSubmit={saveEntry}
       />
