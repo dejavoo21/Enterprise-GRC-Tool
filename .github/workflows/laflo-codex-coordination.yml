@@ -37,9 +37,14 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.actor == 'dejavoo21' &&
+      github.triggering_actor == 'dejavoo21' &&
+      github.run_attempt == '1' &&
       github.repository == 'dejavoo21/Enterprise-GRC-Tool' &&
       github.ref == 'refs/heads/main' &&
       inputs.expected_sha == github.sha
+    outputs:
+      accepted: ${{ steps.accept.outputs.accepted }}
+      smoke_status: ${{ steps.semantic.outputs.smoke_status }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -88,6 +93,10 @@ jobs:
               core.setFailed(`Task ID ${process.env.TASK_ID} has already been used.`);
             }
 
+      - name: Accept validated unique task
+        id: accept
+        run: echo "accepted=true" >> "$GITHUB_OUTPUT"
+
       - name: Check required credential
         env:
           KEY_PRESENT: ${{ secrets.OPENAI_API_KEY != '' }}
@@ -109,15 +118,26 @@ jobs:
           effort: low
           prompt-file: .github/codex/prompts/coordination-readonly.md
           output-schema-file: .github/codex/schemas/coordination-smoke-output.schema.json
+          output-file: ${{ runner.temp }}/coordination-smoke.json
+
+      - name: Validate semantic smoke outcome
+        id: semantic
+        run: node .github/codex/validate-coordination-result.cjs "$RUNNER_TEMP/coordination-smoke.json"
+
+      - name: Remove raw model output
+        if: always()
+        run: rm -f "$RUNNER_TEMP/coordination-smoke.json"
 
   report:
     needs: codex
     if: >-
       always() &&
       github.actor == 'dejavoo21' &&
+      github.triggering_actor == 'dejavoo21' &&
+      github.run_attempt == '1' &&
       github.repository == 'dejavoo21/Enterprise-GRC-Tool' &&
       github.ref == 'refs/heads/main' &&
-      needs.codex.result != 'skipped'
+      needs.codex.outputs.accepted == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -128,19 +148,33 @@ jobs:
         env:
           RUN_RESULT: ${{ needs.codex.result }}
           TASK_ID: ${{ inputs.task_id }}
-          TASK_NAME: ${{ inputs.task }}
+          SMOKE_STATUS: ${{ needs.codex.outputs.smoke_status }}
         with:
           script: |
+            const id = process.env.TASK_ID;
+            if (!/^LAFLO-CODEX-SMOKE-\d{8}-[A-Z0-9]{6,16}$/.test(id)) {
+              core.setFailed('Invalid accepted task ID'); return;
+            }
+            const runResult = ['success', 'failure', 'cancelled'].includes(process.env.RUN_RESULT)
+              ? process.env.RUN_RESULT : 'failure';
+            const smoke = runResult === 'success' && ['PASS', 'BLOCKED'].includes(process.env.SMOKE_STATUS)
+              ? process.env.SMOKE_STATUS : 'UNVERIFIED';
+            const marker = `<!-- laflo-coordination-result:${id} -->`;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: 4, per_page: 100,
+            });
+            if (comments.some(c => c.user?.login === 'github-actions[bot]' &&
+                c.body?.startsWith(marker))) return;
             const body = [
+              marker,
               '### Automated coordination report (read-only)',
-              `- Task ID: ${process.env.TASK_ID}`,
-              `- Task: ${process.env.TASK_NAME}`,
-              `- Result: ${process.env.RUN_RESULT}`,
+              `- Task ID: ${id}`,
+              '- Task: coordination-smoke',
+              `- Execution: ${runResult}`,
+              `- Smoke: ${smoke}`,
               `- Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
               `- Commit: ${context.sha}`,
               '- No release, migration or deployment authorised.',
-              '',
-              'Codex output is intentionally not posted to this public issue. The smoke output is limited to non-sensitive filename-presence results in the Actions log.',
             ].join('\n');
             await github.rest.issues.createComment({
               owner: context.repo.owner,

@@ -47,8 +47,12 @@ for (const [field, value] of [
 
 test('workflow pins every reusable action and the Codex CLI version', () => {
   const uses = [...workflow.matchAll(/^\s*uses:\s*(\S+)/gm)].map((match) => match[1]);
-  assert.equal(uses.length, 4);
-  for (const action of uses) assert.match(action, /@[0-9a-f]{40}$/);
+  assert.deepEqual(uses, [
+    'actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09',
+    'actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b',
+    'openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114',
+    'actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b',
+  ]);
   assert.match(workflow, /codex-version:\s*0\.177\.4/);
   assert.match(workflow, /model:\s*gpt-5\.3-codex/);
   assert.match(workflow, /effort:\s*low/);
@@ -70,8 +74,9 @@ test('workflow is manual-only, main-bound, non-persistent and read-only', () => 
 test('workflow rejects duplicate IDs and reruns without exposing Codex output', () => {
   assert.match(workflow, /Reject duplicate task IDs/);
   assert.match(validatorSource, /runAttempt !== '1'/);
-  assert.doesNotMatch(workflow, /final-message|output-file:/);
-  assert.match(workflow, /Codex output is intentionally not posted/);
+  assert.doesNotMatch(workflow, /final-message/);
+  assert.match(workflow, /Validate semantic smoke outcome/);
+  assert.match(workflow, /needs\.codex\.outputs\.accepted == 'true'/);
 });
 
 test('smoke prompt and schema restrict output to non-sensitive path presence', () => {
@@ -81,3 +86,7 @@ test('smoke prompt and schema restrict output to non-sensitive path presence', (
   assert.deepEqual(schema.properties.status.enum, ['PASS', 'BLOCKED']);
   assert.equal(schema.properties.verified_filename_presence.additionalProperties, false);
 });
+
+
+// Run the reusable protocol and actual reporter regression tests in existing backend CI.
+require(resolve(root, '.github/codex/tests/coordination-protocol.test.cjs'));
