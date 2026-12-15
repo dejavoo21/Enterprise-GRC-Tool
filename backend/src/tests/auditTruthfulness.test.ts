@@ -143,7 +143,9 @@ test('audit workpaper intake uses the existing governed edit boundary', () => {
   assert.match(page, /reviewedEntryKind==='workpaper'\)await createAuditWorkpaper\(payload\)/);
   assert.match(modal, /workpaper:\['engagementId','title','samplingNotes','notes','versionTag'\]/);
   assert.match(modal, /This records workpaper metadata and references only\. It does not upload or store a binary attachment\./);
-  assert.match(modal, /if\(kind==='workpaper'\)Object\.assign\(payload,\{attachments:\[\],reviewerSignoff:null\}\)/);
+  assert.doesNotMatch(modal, /attachments|reviewerSignoff/);
+  const routes = read('src/routes/audit-readiness.ts');
+  assert.match(routes, /normalizeAuditWorkpaperInput\(req\.body\)/);
 });
 
 test('audit entry retains rejected writes with an announced error', () => {

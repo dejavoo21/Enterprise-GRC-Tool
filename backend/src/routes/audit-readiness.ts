@@ -8,6 +8,7 @@ import {
 } from '../services/auditManagementService.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
+import { AuditWorkpaperValidationError, normalizeAuditWorkpaperInput } from '../services/auditWorkpaperRules.js';
 
 const router = Router();
 
@@ -124,9 +125,15 @@ router.post('/engagements', requirePermission('Audits','create'), async (req, re
 router.post('/workpapers', requirePermission('Audits','edit'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['engagementId','title','samplingNotes','notes','versionTag'])) return;
-  if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === req.body.engagementId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createWorkpaper(workspaceId, req.body || {}));
+  let input;
+  try {
+    input = normalizeAuditWorkpaperInput(req.body);
+  } catch (error) {
+    if (error instanceof AuditWorkpaperValidationError) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: error.message } });
+    throw error;
+  }
+  if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === input.engagementId)) return invalidParent(res);
+  const created = await createWithValidParent(res, () => auditRepo.createWorkpaper(workspaceId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.workpaper_added',
