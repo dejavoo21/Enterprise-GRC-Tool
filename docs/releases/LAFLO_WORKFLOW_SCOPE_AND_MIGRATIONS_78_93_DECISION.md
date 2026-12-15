@@ -3,12 +3,12 @@
 **Prepared:** 15 December 2026
 **Published baseline:** `e66a8d08a37db31d9118d3b7d805a7a38be0e693`
 **Published review baseline:** `c3206234420892b98b775657f4aaef040432022b` (hosted run `49496405209` passed)
-**Local functional corrections:** `c6e29b440f2ee78e6226da257196067f9f97f59f`, `e559141d` (not published)
+**Local functional corrections:** `c6e29b440f2ee78e6226da257196067f9f97f59f`, `e559141d`, `70e1e311` (not published)
 **Production database evidence:** coordination records report effective migration coverage through entry 77; this was not re-read from production for this packet.
 
 ## Release Position
 
-The P1 workflow-template activation finding is corrected offline. Active template creation and later status activation now derive the caller's effective visible source domains, acquire the same transaction-scoped workspace/name advisory lock, lock active same-name definitions, and reject the operation before any indirect update when an active definition belongs to a source domain the caller cannot view. A visible same-domain version can still be superseded under the existing workspace/name versioning contract. The follow-up independent review finding is also corrected: template mutation and its mandatory central Activity Ledger entry now commit or roll back together, and denied conflicts no longer disclose that the inaccessible sibling belongs to another source domain. No schema or migration changed for these corrections.
+The P1 workflow-template activation finding is corrected offline. Active template creation and later status activation now derive the caller's effective visible source domains, acquire the same transaction-scoped workspace/name advisory lock, lock active same-name definitions, and reject the operation before any indirect update when an active definition belongs to a source domain the caller cannot view. A visible same-domain version can still be superseded under the existing workspace/name versioning contract. The follow-up independent review finding is also corrected: template mutation and its mandatory central Activity Ledger entry now commit or roll back together, the repository forces authoritative workspace and authenticated actor attribution, and denied conflicts no longer disclose that the inaccessible sibling belongs to another source domain. No schema or migration changed for these corrections.
 
 Production promotion remains **No-Go** until the corrected exact final candidate is separately authorised for publication and passes hosted CI, a fresh production preflight and backup decision is completed, migrations 78-93 are separately authorised and executed, and the targeted PostgreSQL and authenticated acceptance below is completed. Hosted CI passed for predecessor `c3206234`, not for the local follow-up correction. This packet is offline evidence only.
 
