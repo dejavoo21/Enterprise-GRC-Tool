@@ -9,6 +9,7 @@ import {
   formatActivityTimestamp,
 } from '../lib/activityLedgerUtils';
 import { resolveActivityTarget } from '../lib/activityTarget';
+import { getShellDrawerState } from '../lib/shellDrawerState';
 import { getWorkspaceOrganizationName } from '../lib/workspaceDisplay';
 import {
   getWorkspaceDefinitionForKey,
@@ -180,6 +181,8 @@ function Drawer({
   children: React.ReactNode;
   width?: number;
 }) {
+  const drawerState = getShellDrawerState(open);
+
   return (
     <>
       {open ? (
@@ -194,7 +197,8 @@ function Drawer({
         />
       ) : null}
       <aside
-        aria-hidden={!open}
+        aria-hidden={drawerState.ariaHidden}
+        hidden={drawerState.hidden}
         style={{
           position: 'fixed',
           top: 0,
