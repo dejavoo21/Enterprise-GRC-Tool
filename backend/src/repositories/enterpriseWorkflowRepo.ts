@@ -104,7 +104,7 @@ export async function createTemplate(workspaceId: string, actorUserId: string, i
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
 }
 
-export async function setTemplateStatus(workspaceId: string, templateId: string, status: 'active' | 'inactive', visibleSourceModules: readonly WorkflowSourceModule[], activity: RecordActivityInput) {
+export async function setTemplateStatus(workspaceId: string, templateId: string, actorUserId: string, status: 'active' | 'inactive', visibleSourceModules: readonly WorkflowSourceModule[], activity: RecordActivityInput) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -119,7 +119,7 @@ export async function setTemplateStatus(workspaceId: string, templateId: string,
     }
     const updated = (await client.query(`UPDATE enterprise_workflow_definitions SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId, templateId, status])).rows[0];
     const template = mapTemplate(updated);
-    await recordActivityInTransaction(client, { ...activity, workspaceId, targetId: template.id, targetName: template.name, previousValue: { status: current.status }, newValue: { status: template.status }, notes: `Version ${template.version}` });
+    await recordActivityInTransaction(client, { ...activity, workspaceId, actorUserId, targetId: template.id, targetName: template.name, previousValue: { status: current.status }, newValue: { status: template.status }, notes: `Version ${template.version}` });
     await client.query('COMMIT');
     return template;
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
