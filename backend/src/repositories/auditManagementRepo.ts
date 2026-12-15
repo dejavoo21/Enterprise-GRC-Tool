@@ -9,6 +9,7 @@ import type {
   AuditManagementState,
   AuditRecommendationRecord,
   AuditTestRecord,
+  AuditTestReviewEvent,
   AuditUniverseEntity,
   AuditWorkpaperRecord,
   AuditWorkpaperReviewEvent,
@@ -21,7 +22,7 @@ import type {
 import { assertActionCompletion, assertActionSubmissionStatus, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
 import { buildAuditAnalytics, buildFrameworkReadiness } from '../services/auditAnalyticsRules.js';
 import { assertWorkpaperDecision, assertWorkpaperSubmission } from '../services/auditWorkpaperRules.js';
-import type { AuditTestIntake } from '../services/auditTestRules.js';
+import { assertAuditTestDecision, assertAuditTestExecution, AuditTestValidationError, type AuditTestIntake } from '../services/auditTestRules.js';
 import type { ReadinessArea, ReadinessItem } from '../types/models.js';
 
 export class AuditParentUnavailableError extends Error {
@@ -126,13 +127,19 @@ type TestRow = RowBase & {
   sampling_approach: string | null;
   sample_reference: string | null;
   auditor_user_id: string | null;
+  executed_by_user_id: string | null;
+  completed_at: string | null;
+  conclusion: string | null;
   testing_result: AuditTestRecord['testingResult'];
   evidence: string[] | null;
   reviewer: string | null;
   review_status: AuditTestRecord['reviewStatus'];
+  review_rationale: string | null;
   review_date: string | null;
   notes: string;
 };
+
+type TestReviewEventRow={id:string;workspace_id:string;audit_test_id:string;action:AuditTestReviewEvent['action'];from_status:AuditTestReviewEvent['fromStatus'];to_status:AuditTestReviewEvent['toStatus'];actor_user_id:string;testing_result:AuditTestReviewEvent['testingResult'];rationale:string;created_at:string};
 
 type FindingRow = RowBase & {
   engagement_id: string;
@@ -312,16 +319,22 @@ function mapTestRow(row: TestRow): AuditTestRecord {
     samplingApproach: row.sampling_approach,
     sampleReference: row.sample_reference,
     auditorUserId: row.auditor_user_id,
+    executedByUserId: row.executed_by_user_id,
+    completedAt: row.completed_at,
+    conclusion: row.conclusion,
     testingResult: row.testing_result,
     evidence: toArray(row.evidence),
     reviewer: row.reviewer,
     reviewStatus: row.review_status,
+    reviewRationale: row.review_rationale,
     reviewDate: row.review_date,
     notes: row.notes,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
+
+function mapTestReviewEvent(row:TestReviewEventRow):AuditTestReviewEvent{return{id:row.id,workspaceId:row.workspace_id,auditTestId:row.audit_test_id,action:row.action,fromStatus:row.from_status,toStatus:row.to_status,actorUserId:row.actor_user_id,testingResult:row.testing_result,rationale:row.rationale,createdAt:row.created_at};}
 
 function mapFindingRow(row: FindingRow): AuditFindingRecord {
   return {
@@ -624,6 +637,7 @@ export async function createAuditTest(workspaceId: string, actorUserId: string, 
       VALUES($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,'not_tested',$13,NULL,'draft',NULL,$14) RETURNING *`,
       [id,workspaceId,input.engagementId,control.id,control.title,control.owner,input.testObjective,input.testProcedure,input.testMethod,input.samplingApproach,input.sampleReference||null,actorUserId,input.evidence,input.notes]);
     for (const evidenceId of input.evidence) await client.query('INSERT INTO audit_test_evidence_links(workspace_id,audit_test_id,evidence_id,linked_by_user_id) VALUES($1,$2,$3,$4)',[workspaceId,id,evidenceId,actorUserId]);
+    await client.query(`INSERT INTO audit_test_review_events(id,workspace_id,audit_test_id,action,from_status,to_status,actor_user_id,testing_result,rationale) VALUES($1,$2,$3,'created',NULL,'draft',$4,NULL,$5)`,[generateId('atre'),workspaceId,id,actorUserId,'Draft fieldwork scope and evidence references recorded.']);
     await client.query('COMMIT');
     return mapTestRow(result.rows[0]);
   } catch (error) {
@@ -631,6 +645,14 @@ export async function createAuditTest(workspaceId: string, actorUserId: string, 
     throw error;
   } finally { client.release(); }
 }
+
+export async function submitAuditTestForReview(workspaceId:string,id:string,actorUserId:string,input:{testingResult:Exclude<AuditTestRecord['testingResult'],'not_tested'>;conclusion:string;rationale:string}){
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<TestRow>('SELECT * FROM audit_tests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,id])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit test');assertAuditTestExecution(current.review_status,current.control_id,current.auditor_user_id);const evidenceLinks=(await client.query<{evidence_id:string}>('SELECT evidence_id FROM audit_test_evidence_links WHERE workspace_id=$1 AND audit_test_id=$2 FOR SHARE',[workspaceId,id])).rows;if(!evidenceLinks.length)throw new AuditTestValidationError('At least one canonical Evidence reference is required before submitting fieldwork.');const updated=(await client.query<TestRow>(`UPDATE audit_tests SET testing_result=$3,conclusion=$4,executed_by_user_id=$5,completed_at=NOW(),review_status='in_review',reviewer=NULL,review_date=NULL,review_rationale=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,input.testingResult,input.conclusion,actorUserId])).rows[0];await client.query(`INSERT INTO audit_test_review_events(id,workspace_id,audit_test_id,action,from_status,to_status,actor_user_id,testing_result,rationale) VALUES($1,$2,$3,'submitted',$4,'in_review',$5,$6,$7)`,[generateId('atre'),workspaceId,id,current.review_status,actorUserId,input.testingResult,input.rationale]);await client.query('COMMIT');return mapTestRow(updated);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function decideAuditTestReview(workspaceId:string,id:string,actorUserId:string,decision:'approved'|'rejected',rationale:string){
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<TestRow>('SELECT * FROM audit_tests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,id])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit test');assertAuditTestDecision(current.review_status,current.executed_by_user_id,actorUserId);const updated=(await client.query<TestRow>(`UPDATE audit_tests SET review_status=$3,reviewer=$4,review_date=NOW(),review_rationale=$5,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,decision,actorUserId,rationale])).rows[0];await client.query(`INSERT INTO audit_test_review_events(id,workspace_id,audit_test_id,action,from_status,to_status,actor_user_id,testing_result,rationale) VALUES($1,$2,$3,$4,'in_review',$4,$5,$6,$7)`,[generateId('atre'),workspaceId,id,decision,actorUserId,current.testing_result,rationale]);await client.query('COMMIT');return mapTestRow(updated);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function listAuditTestReviewHistory(workspaceId:string,id:string){return(await query<TestReviewEventRow>('SELECT * FROM audit_test_review_events WHERE workspace_id=$1 AND audit_test_id=$2 ORDER BY created_at DESC',[workspaceId,id])).rows.map(mapTestReviewEvent);}
 
 export async function listFindings(workspaceId: string) {
   const result = await query<FindingRow>('SELECT * FROM audit_findings WHERE workspace_id = $1 ORDER BY target_date, updated_at DESC', [workspaceId]);

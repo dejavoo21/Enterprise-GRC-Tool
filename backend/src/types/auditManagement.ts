@@ -143,14 +143,24 @@ export interface AuditTestRecord {
   samplingApproach: string | null;
   sampleReference: string | null;
   auditorUserId: string | null;
+  executedByUserId: string | null;
+  completedAt: string | null;
+  conclusion: string | null;
   testingResult: AuditTestResult;
   evidence: string[];
   reviewer: string | null;
   reviewStatus: 'draft' | 'in_review' | 'approved' | 'rejected';
+  reviewRationale: string | null;
   reviewDate: string | null;
   notes: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AuditTestReviewEvent {
+  id:string; workspaceId:string; auditTestId:string; action:'created'|'submitted'|'approved'|'rejected';
+  fromStatus:AuditTestRecord['reviewStatus']|null; toStatus:AuditTestRecord['reviewStatus']; actorUserId:string;
+  testingResult:Exclude<AuditTestResult,'not_tested'>|null; rationale:string; createdAt:string;
 }
 
 export interface AuditFindingRecord {
