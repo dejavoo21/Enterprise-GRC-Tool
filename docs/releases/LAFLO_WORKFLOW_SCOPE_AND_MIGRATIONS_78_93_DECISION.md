@@ -2,15 +2,15 @@
 
 **Prepared:** 15 December 2026
 **Published baseline:** `e66a8d08a37db31d9118d3b7d805a7a38be0e693`
-**Published review baseline:** `24a2ef31485b9c3721302902169b22277a0e12ec`
-**Local functional correction:** `c6e29b440f2ee78e6226da257196067f9f97f59f`
+**Published review baseline:** `c3206234420892b98b775657f4aaef040432022b` (hosted run `49496405209` passed)
+**Local functional corrections:** `c6e29b440f2ee78e6226da257196067f9f97f59f`, `e559141d` (not published)
 **Production database evidence:** coordination records report effective migration coverage through entry 77; this was not re-read from production for this packet.
 
 ## Release Position
 
-The P1 workflow-template activation finding is corrected offline. Active template creation and later status activation now derive the caller's effective visible source domains, acquire the same transaction-scoped workspace/name advisory lock, lock active same-name definitions, and reject the operation before any indirect update when an active definition belongs to a source domain the caller cannot view. A visible same-domain version can still be superseded under the existing workspace/name versioning contract. No schema or migration changed for this correction.
+The P1 workflow-template activation finding is corrected offline. Active template creation and later status activation now derive the caller's effective visible source domains, acquire the same transaction-scoped workspace/name advisory lock, lock active same-name definitions, and reject the operation before any indirect update when an active definition belongs to a source domain the caller cannot view. A visible same-domain version can still be superseded under the existing workspace/name versioning contract. The follow-up independent review finding is also corrected: template mutation and its mandatory central Activity Ledger entry now commit or roll back together, and denied conflicts no longer disclose that the inaccessible sibling belongs to another source domain. No schema or migration changed for these corrections.
 
-Production promotion remains **No-Go** until the exact final candidate is published and hosted CI passes, a fresh production preflight and backup decision is completed, migrations 78-93 are separately authorised and executed, and the targeted PostgreSQL and authenticated acceptance below is completed. This packet is offline evidence only.
+Production promotion remains **No-Go** until the corrected exact final candidate is separately authorised for publication and passes hosted CI, a fresh production preflight and backup decision is completed, migrations 78-93 are separately authorised and executed, and the targeted PostgreSQL and authenticated acceptance below is completed. Hosted CI passed for predecessor `c3206234`, not for the local follow-up correction. This packet is offline evidence only.
 
 ## Pending Migration Set
 
@@ -82,6 +82,7 @@ Stop before or during migration on any backup, identity, manifest, ledger, attes
 4. Verify foreign-workspace and missing template IDs fail closed without revealing record existence.
 5. Run concurrent active creation/status activation against PostgreSQL and confirm advisory-lock serialization, bounded lock-timeout behavior, one active result, and no deadlock or split state.
 6. Verify successful activity history and rejected-operation audit behavior without exposing hidden template metadata.
+   Successful template creation/status changes must have exactly one matching central ledger entry in the same transaction; forced ledger failure must leave no template mutation.
 7. Exercise Privacy workflows backed by migrations 78-93 with authorised and denied roles, canonical relationships, evidence requirements, lifecycle history, and workspace-switch races.
 
 ## Remaining Decisions
