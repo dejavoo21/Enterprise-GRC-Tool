@@ -25,6 +25,8 @@ test('RACI and SoA routes keep the shared governance view synchronized', async (
   assert.match(page, /setTab\(initialTab\);setSelectedRaci\(null\);setSelectedSoa\(null\)/);
   assert.match(page, /setGovernanceReview\(null\);setGovernanceReason\(''\);setGovernanceAcknowledged\(false\)/);
   assert.match(page, /setImportReview\(null\);setImportReason\(''\);setImportAcknowledged\(false\)/);
+  assert.match(page, /if\(initialTab!=='soa'\)\{openedDeepLinkRef\.current='';return;\}/);
+  assert.match(page, /if\(initialTab!=='soa'\|\|!requestedSoaId\|\|loading\)return/);
   assert.doesNotMatch(page.match(/useEffect\(\(\)=>\{invalidateGovernanceRouteSelection[\s\S]*?\},\[initialTab\]\)/)?.[0] ?? '', /ActionLock\.current=false|governanceSequence\.current\+\+|entrySequence\.current\+\+/);
 });
 
