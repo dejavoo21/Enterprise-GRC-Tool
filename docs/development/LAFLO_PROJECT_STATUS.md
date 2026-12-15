@@ -2162,3 +2162,9 @@ The page had no console errors and no page-level horizontal overflow. Asset crea
 Authenticated read-only production acceptance confirmed the deployed Reporting route-ownership correction on candidate `c74b529144cbb3cb0675a16dbd684cbffa4759bd`. Direct navigation to `/reports` now renders the Board Reporting Center within the Executive Center shell; the former incorrect Managed Clients ownership is absent. The page exposes 11 report templates, two persisted generated Audit Committee packs, zero schedules, selected-report provenance and timestamps, and reporting activity without invoking generation, approval, rejection, publication or download.
 
 The page had no console errors and no page-level horizontal overflow. Report generation, independent attestation, scheduling, portal publication, download behavior, denied-role RBAC, PostgreSQL persistence and wider responsive/keyboard layouts remain unverified. No production record, source push, deployment, migration or configuration changed during this acceptance.
+
+### Governance Document Attestation Reconciliation (15 December 2026)
+
+Authenticated read-only production acceptance confirmed the deployed Governance Document KPI correction on candidate `c74b529144cbb3cb0675a16dbd684cbffa4759bd`. The unfiltered summary reports two pending attestations. Applying the canonical `Pending Attestation` lifecycle filter returns exactly two matching records, so the KPI now reconciles to the persisted status and no longer includes broader future-attestation requirements.
+
+The page had no console errors and no page-level horizontal overflow. Document relationships, acknowledgement and approval behavior, denied-role decisions, PostgreSQL persistence and wider keyboard/responsive layouts remain unverified. No production record, source push, deployment, migration or configuration changed during this acceptance.
