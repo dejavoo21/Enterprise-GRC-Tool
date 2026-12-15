@@ -23,6 +23,7 @@ import { assertActionCompletion, assertActionSubmissionStatus, assertIndependent
 import { buildAuditAnalytics, buildFrameworkReadiness } from '../services/auditAnalyticsRules.js';
 import { assertWorkpaperDecision, assertWorkpaperSubmission } from '../services/auditWorkpaperRules.js';
 import { assertAuditTestDecision, assertAuditTestExecution, AuditTestValidationError, type AuditTestIntake } from '../services/auditTestRules.js';
+import type { AuditCorrectiveActionIntake, AuditFindingIntake, AuditRecommendationIntake } from '../services/auditRemediationRules.js';
 import type { ReadinessArea, ReadinessItem } from '../types/models.js';
 
 export class AuditParentUnavailableError extends Error {
@@ -852,7 +853,7 @@ export async function decideWorkpaperReview(workspaceId:string,workpaperId:strin
 
 export async function listWorkpaperReviewHistory(workspaceId:string,workpaperId:string){const result=await query<WorkpaperReviewEventRow>('SELECT * FROM audit_workpaper_review_events WHERE workspace_id=$1 AND workpaper_id=$2 ORDER BY created_at DESC',[workspaceId,workpaperId]);return result.rows.map(mapWorkpaperReviewEventRow);}
 
-export async function createFinding(workspaceId: string, input: Partial<AuditFindingRecord>) {
+export async function createFinding(workspaceId: string, input: AuditFindingIntake) {
   const result = await query<FindingRow>(
     `INSERT INTO audit_findings
      (id, workspace_id, engagement_id, finding_id, title, description, root_cause, risk_level, business_impact, owner, target_date, status, validation_status, closure_date)
@@ -860,13 +861,13 @@ export async function createFinding(workspaceId: string, input: Partial<AuditFin
      FROM audit_engagements
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('afnd'), workspaceId, input.engagementId || '', input.findingId || `FND-${Date.now()}`, input.title || 'New finding', input.description || '', input.rootCause || 'Process', input.riskLevel || 'medium', input.businessImpact || '', input.owner || 'Business Owner', input.targetDate || new Date(Date.now() + 14 * 86400000).toISOString(), input.status || 'open', input.validationStatus || 'Pending validation', input.closureDate || null],
+    [generateId('afnd'), workspaceId, input.engagementId, input.findingId, input.title, input.description, input.rootCause, input.riskLevel, input.businessImpact, input.owner, input.targetDate, 'open', 'Pending validation', null],
   );
   if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
   return mapFindingRow(result.rows[0]);
 }
 
-export async function createRecommendation(workspaceId: string, input: Partial<AuditRecommendationRecord>) {
+export async function createRecommendation(workspaceId: string, input: AuditRecommendationIntake) {
   const result = await query<RecommendationRow>(
     `INSERT INTO audit_recommendations
      (id, workspace_id, finding_record_id, recommendation, owner, priority, due_date, status, completion_percent, evidence_of_closure)
@@ -874,13 +875,13 @@ export async function createRecommendation(workspaceId: string, input: Partial<A
      FROM audit_findings
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('arec'), workspaceId, input.findingRecordId || '', input.recommendation || '', input.owner || 'Business Owner', input.priority || 'medium', input.dueDate || new Date(Date.now() + 21 * 86400000).toISOString(), input.status || 'open', input.completionPercent ?? 0, input.evidenceOfClosure || []],
+    [generateId('arec'), workspaceId, input.findingRecordId, input.recommendation, input.owner, input.priority, input.dueDate, 'open', 0, []],
   );
   if (!result.rows[0]) throw new AuditParentUnavailableError('Audit finding');
   return mapRecommendationRow(result.rows[0]);
 }
 
-export async function createCorrectiveAction(workspaceId: string, input: Partial<CorrectiveActionRecord>) {
+export async function createCorrectiveAction(workspaceId: string, input: AuditCorrectiveActionIntake) {
   const result = await query<ActionRow>(
     `INSERT INTO audit_corrective_actions
      (id, workspace_id, finding_record_id, action_title, owner, deadline, dependencies, progress_percent, verification, closure_status)
@@ -888,7 +889,7 @@ export async function createCorrectiveAction(workspaceId: string, input: Partial
      FROM audit_findings
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('aact'), workspaceId, input.findingRecordId || '', input.actionTitle || '', input.owner || 'Business Owner', input.deadline || new Date(Date.now() + 14 * 86400000).toISOString(), input.dependencies || [], input.progressPercent ?? 0, input.verification || 'Pending verification', input.closureStatus || 'Open'],
+    [generateId('aact'), workspaceId, input.findingRecordId, input.actionTitle, input.owner, input.deadline, input.dependencies, 0, 'Pending verification', 'Open'],
   );
   if (!result.rows[0]) throw new AuditParentUnavailableError('Audit finding');
   return mapActionRow(result.rows[0]);

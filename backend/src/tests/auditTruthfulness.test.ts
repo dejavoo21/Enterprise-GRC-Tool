@@ -177,7 +177,9 @@ test('audit entry routes validate required fields, workspace parents, and report
   assert.match(routes, /invalidParent/);
   assert.match(routes, /listAnnualPlan\(workspaceId\)/);
   assert.match(routes, /listEngagements\(workspaceId\)/);
-  assert.match(routes, /listFindings\(workspaceId\)/);
+  assert.match(routes, /normalizeAuditFindingInput\(req\.body\)/);
+  assert.match(routes, /normalizeAuditRecommendationInput\(req\.body\)/);
+  assert.match(routes, /normalizeAuditCorrectiveActionInput\(req\.body\)/);
   assert.match(routes, /executive-summary.*findings.*corrective-actions.*framework-readiness/s);
   assert.match(routes, /INVALID_REPORT_TYPE/);
 });

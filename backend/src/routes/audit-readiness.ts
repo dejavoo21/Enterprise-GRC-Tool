@@ -10,6 +10,7 @@ import { buildActivityFromRequest, recordActivity } from '../services/activityLe
 import { requirePermission } from '../middleware/permissionMiddleware.js';
 import { AuditWorkpaperValidationError, normalizeAuditWorkpaperInput, normalizeWorkpaperReviewRationale } from '../services/auditWorkpaperRules.js';
 import { AuditTestValidationError, normalizeAuditTestDecision, normalizeAuditTestExecution, normalizeAuditTestInput } from '../services/auditTestRules.js';
+import { AuditRemediationValidationError, normalizeAuditCorrectiveActionInput, normalizeAuditFindingInput, normalizeAuditRecommendationInput } from '../services/auditRemediationRules.js';
 
 const router = Router();
 
@@ -212,9 +213,8 @@ router.post('/tests/:id/decision',requirePermission('Audits','approve'),async(re
 router.post('/findings', requirePermission('Audits','create'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['engagementId','findingId','title','description','rootCause','riskLevel','businessImpact','owner','targetDate'])) return;
-  if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === req.body.engagementId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createFinding(workspaceId, req.body || {}));
+  let input;try{input=normalizeAuditFindingInput(req.body);}catch(error){if(error instanceof AuditRemediationValidationError)return res.status(400).json({data:null,error:{code:'INVALID_AUDIT_FINDING',message:error.message}});throw error;}
+  const created = await createWithValidParent(res, () => auditRepo.createFinding(workspaceId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.finding_raised',
@@ -234,9 +234,8 @@ router.post('/findings', requirePermission('Audits','create'), async (req, res) 
 router.post('/recommendations', requirePermission('Audits','create'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['findingRecordId','recommendation','owner','priority','dueDate'])) return;
-  if (!(await auditRepo.listFindings(workspaceId)).some((item) => item.id === req.body.findingRecordId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createRecommendation(workspaceId, req.body || {}));
+  let input;try{input=normalizeAuditRecommendationInput(req.body);}catch(error){if(error instanceof AuditRemediationValidationError)return res.status(400).json({data:null,error:{code:'INVALID_AUDIT_RECOMMENDATION',message:error.message}});throw error;}
+  const created = await createWithValidParent(res, () => auditRepo.createRecommendation(workspaceId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.recommendation_issued',
@@ -256,9 +255,8 @@ router.post('/recommendations', requirePermission('Audits','create'), async (req
 router.post('/actions', requirePermission('Audits','create'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['findingRecordId','actionTitle','owner','deadline'])) return;
-  if (!(await auditRepo.listFindings(workspaceId)).some((item) => item.id === req.body.findingRecordId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createCorrectiveAction(workspaceId, req.body || {}));
+  let input;try{input=normalizeAuditCorrectiveActionInput(req.body);}catch(error){if(error instanceof AuditRemediationValidationError)return res.status(400).json({data:null,error:{code:'INVALID_AUDIT_ACTION',message:error.message}});throw error;}
+  const created = await createWithValidParent(res, () => auditRepo.createCorrectiveAction(workspaceId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.action_recorded',
