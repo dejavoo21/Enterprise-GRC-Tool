@@ -64,7 +64,25 @@ export async function listAssignments(workspaceId: string, userId?: string, role
   return result.rows.map(mapAssignment);
 }
 
-export async function createTemplate(workspaceId: string, actorUserId: string, input: Pick<WorkflowTemplate, 'name'|'sourceModule'|'sourceRecordType'|'stages'|'escalationRules'|'notificationEvents'|'status'>) {
+const templateActivationScopeError = 'Cannot activate this workflow template because an active same-name version is outside your authorised source scope';
+
+async function lockTemplateActivationScope(
+  client: any,
+  workspaceId: string,
+  name: string,
+  excludedTemplateId: string | null,
+  visibleSourceModules: readonly WorkflowSourceModule[],
+) {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1::text || ':' || $2::text))`, [workspaceId, name]);
+  const activeRows = (await client.query(
+    `SELECT id,source_module FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND name=$2 AND ($3::text IS NULL OR id<>$3) AND status='active' FOR UPDATE`,
+    [workspaceId, name, excludedTemplateId],
+  )).rows;
+  const visible = new Set(visibleSourceModules);
+  if (activeRows.some((row: Row) => !visible.has(row.source_module as WorkflowSourceModule))) throw new Error(templateActivationScopeError);
+}
+
+export async function createTemplate(workspaceId: string, actorUserId: string, input: Pick<WorkflowTemplate, 'name'|'sourceModule'|'sourceRecordType'|'stages'|'escalationRules'|'notificationEvents'|'status'>, visibleSourceModules: readonly WorkflowSourceModule[]) {
   const name = input.name.trim();
   if (name.length < 3 || name.length > 160) throw new Error('Workflow template name must contain 3 to 160 characters');
   if (!['draft', 'active'].includes(input.status)) throw new Error('New workflow templates must be draft or active');
@@ -73,7 +91,8 @@ export async function createTemplate(workspaceId: string, actorUserId: string, i
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1::text || ':' || $2::text))`, [workspaceId, name]);
+    if (input.status === 'active') await lockTemplateActivationScope(client, workspaceId, name, null, visibleSourceModules);
+    else await client.query(`SELECT pg_advisory_xact_lock(hashtext($1::text || ':' || $2::text))`, [workspaceId, name]);
     const version = Number((await client.query(`SELECT COALESCE(MAX(version),0)+1 AS version FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND name=$2`, [workspaceId, name])).rows[0].version);
     if (input.status === 'active') await client.query(`UPDATE enterprise_workflow_definitions SET status='inactive',updated_at=NOW() WHERE workspace_id=$1 AND name=$2 AND status='active'`, [workspaceId, name]);
     const result = await client.query(`INSERT INTO enterprise_workflow_definitions(id,workspace_id,name,source_module,source_record_type,version,stages,escalation_rules,notification_events,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11) RETURNING *`, [generateId('wft'), workspaceId, name, input.sourceModule, input.sourceRecordType, version, JSON.stringify(stages), JSON.stringify(input.escalationRules || []), JSON.stringify(input.notificationEvents || []), input.status, actorUserId]);
@@ -82,14 +101,19 @@ export async function createTemplate(workspaceId: string, actorUserId: string, i
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
 }
 
-export async function setTemplateStatus(workspaceId: string, templateId: string, status: 'active' | 'inactive') {
+export async function setTemplateStatus(workspaceId: string, templateId: string, status: 'active' | 'inactive', visibleSourceModules: readonly WorkflowSourceModule[]) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const target = (await client.query(`SELECT name FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND id=$2`, [workspaceId, templateId])).rows[0];
+    if (!target) throw new Error('Workflow template not found');
+    if (status === 'active') await lockTemplateActivationScope(client, workspaceId, target.name, templateId, visibleSourceModules);
     const current = (await client.query(`SELECT * FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, [workspaceId, templateId])).rows[0];
     if (!current) throw new Error('Workflow template not found');
     if (current.status === status) throw new Error(`Workflow template is already ${status}`);
-    if (status === 'active') await client.query(`UPDATE enterprise_workflow_definitions SET status='inactive',updated_at=NOW() WHERE workspace_id=$1 AND name=$2 AND id<>$3 AND status='active'`, [workspaceId, current.name, templateId]);
+    if (status === 'active') {
+      await client.query(`UPDATE enterprise_workflow_definitions SET status='inactive',updated_at=NOW() WHERE workspace_id=$1 AND name=$2 AND id<>$3 AND status='active'`, [workspaceId, current.name, templateId]);
+    }
     const updated = (await client.query(`UPDATE enterprise_workflow_definitions SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId, templateId, status])).rows[0];
     await client.query('COMMIT');
     return mapTemplate(updated);
