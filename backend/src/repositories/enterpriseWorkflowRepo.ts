@@ -2,6 +2,7 @@ import { generateId, pool, query } from '../db.js';
 import type { EnterpriseWorkflowState, WorkflowAssignment, WorkflowDecision, WorkflowInstance, WorkflowNotificationStatus, WorkflowSourceModule, WorkflowSourceOption, WorkflowStageDefinition, WorkflowTemplate } from '../types/enterpriseWorkflow.js';
 import { assertDecisionAllowed, assertSequentialTurn, escalationEligibleAt, nextWorkflowStatus, notificationKey, stageSatisfied, validateCancellationRationale, validateDecisionPayload, validateStages, validateTemplateConfiguration } from '../services/enterpriseWorkflowRules.js';
 import { assertPolicyCanBePublished, policyStatusForWorkflowOutcome, type PolicyWorkflowOutcome } from '../services/policyWorkflowRules.js';
+import { recordActivityInTransaction, type RecordActivityInput } from '../services/activityLedger/activityLedger.js';
 
 type Row = Record<string, any>;
 const iso = (value: unknown) => value ? new Date(String(value)).toISOString() : undefined;
@@ -64,7 +65,7 @@ export async function listAssignments(workspaceId: string, userId?: string, role
   return result.rows.map(mapAssignment);
 }
 
-const templateActivationScopeError = 'Cannot activate this workflow template because an active same-name version is outside your authorised source scope';
+const templateActivationScopeError = 'Cannot activate this workflow template because another active same-name version conflicts with this request';
 
 async function lockTemplateActivationScope(
   client: any,
@@ -82,7 +83,7 @@ async function lockTemplateActivationScope(
   if (activeRows.some((row: Row) => !visible.has(row.source_module as WorkflowSourceModule))) throw new Error(templateActivationScopeError);
 }
 
-export async function createTemplate(workspaceId: string, actorUserId: string, input: Pick<WorkflowTemplate, 'name'|'sourceModule'|'sourceRecordType'|'stages'|'escalationRules'|'notificationEvents'|'status'>, visibleSourceModules: readonly WorkflowSourceModule[]) {
+export async function createTemplate(workspaceId: string, actorUserId: string, input: Pick<WorkflowTemplate, 'name'|'sourceModule'|'sourceRecordType'|'stages'|'escalationRules'|'notificationEvents'|'status'>, visibleSourceModules: readonly WorkflowSourceModule[], activity: RecordActivityInput) {
   const name = input.name.trim();
   if (name.length < 3 || name.length > 160) throw new Error('Workflow template name must contain 3 to 160 characters');
   if (!['draft', 'active'].includes(input.status)) throw new Error('New workflow templates must be draft or active');
@@ -96,12 +97,14 @@ export async function createTemplate(workspaceId: string, actorUserId: string, i
     const version = Number((await client.query(`SELECT COALESCE(MAX(version),0)+1 AS version FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND name=$2`, [workspaceId, name])).rows[0].version);
     if (input.status === 'active') await client.query(`UPDATE enterprise_workflow_definitions SET status='inactive',updated_at=NOW() WHERE workspace_id=$1 AND name=$2 AND status='active'`, [workspaceId, name]);
     const result = await client.query(`INSERT INTO enterprise_workflow_definitions(id,workspace_id,name,source_module,source_record_type,version,stages,escalation_rules,notification_events,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11) RETURNING *`, [generateId('wft'), workspaceId, name, input.sourceModule, input.sourceRecordType, version, JSON.stringify(stages), JSON.stringify(input.escalationRules || []), JSON.stringify(input.notificationEvents || []), input.status, actorUserId]);
+    const template = mapTemplate(result.rows[0]);
+    await recordActivityInTransaction(client, { ...activity, workspaceId, actorUserId, targetId: template.id, targetName: template.name, newValue: template, notes: `Version ${template.version} created as ${template.status} for ${template.sourceModule}:${template.sourceRecordType}` });
     await client.query('COMMIT');
-    return mapTemplate(result.rows[0]);
+    return template;
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
 }
 
-export async function setTemplateStatus(workspaceId: string, templateId: string, status: 'active' | 'inactive', visibleSourceModules: readonly WorkflowSourceModule[]) {
+export async function setTemplateStatus(workspaceId: string, templateId: string, status: 'active' | 'inactive', visibleSourceModules: readonly WorkflowSourceModule[], activity: RecordActivityInput) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -115,8 +118,10 @@ export async function setTemplateStatus(workspaceId: string, templateId: string,
       await client.query(`UPDATE enterprise_workflow_definitions SET status='inactive',updated_at=NOW() WHERE workspace_id=$1 AND name=$2 AND id<>$3 AND status='active'`, [workspaceId, current.name, templateId]);
     }
     const updated = (await client.query(`UPDATE enterprise_workflow_definitions SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId, templateId, status])).rows[0];
+    const template = mapTemplate(updated);
+    await recordActivityInTransaction(client, { ...activity, workspaceId, targetId: template.id, targetName: template.name, previousValue: { status: current.status }, newValue: { status: template.status }, notes: `Version ${template.version}` });
     await client.query('COMMIT');
-    return mapTemplate(updated);
+    return template;
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
 }
 

@@ -1,4 +1,5 @@
 import { Request } from 'express';
+import type { PoolClient } from 'pg';
 import { generateId, query } from '../../db.js';
 import {
   ActivityLedgerCategory,
@@ -137,14 +138,13 @@ export function buildActivityFromRequest(
   };
 }
 
-export async function recordActivity(input: RecordActivityInput): Promise<void> {
-  try {
-    await query(
-      `INSERT INTO enterprise_activity_ledger
+function activityInsert(input: RecordActivityInput) {
+  return {
+    text: `INSERT INTO enterprise_activity_ledger
        (id, workspace_id, actor_user_id, actor_name, actor_role, action, category, target_type, target_id, target_name,
         previous_value, new_value, outcome, severity, ip_address, user_agent, device, location, correlation_id, source, framework_code, notes, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
-      [
+    values: [
         generateId('aledger'),
         input.workspaceId,
         input.actorUserId || null,
@@ -169,7 +169,18 @@ export async function recordActivity(input: RecordActivityInput): Promise<void> 
         input.notes || null,
         input.timestamp || new Date().toISOString(),
       ],
-    );
+  };
+}
+
+export async function recordActivityInTransaction(client: Pick<PoolClient, 'query'>, input: RecordActivityInput): Promise<void> {
+  const insert = activityInsert(input);
+  await client.query(insert.text, insert.values);
+}
+
+export async function recordActivity(input: RecordActivityInput): Promise<void> {
+  try {
+    const insert = activityInsert(input);
+    await query(insert.text, insert.values);
   } catch (error) {
     console.error('Failed to record enterprise activity', error);
   }

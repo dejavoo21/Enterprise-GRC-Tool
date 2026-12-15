@@ -32,6 +32,12 @@ const input = (sourceModule: 'Risks' | 'Policies', status: 'draft' | 'active' = 
   status,
 });
 
+const activity = (action: string) => ({
+  workspaceId: 'workspace-a', actorUserId: 'actor-a', actorName: 'actor@example.com', actorRole: 'Owner',
+  action, category: 'system' as const, targetType: 'workflow_template', outcome: 'success' as const,
+  severity: 'medium' as const, source: 'backend' as const,
+});
+
 function templateRow(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     id: 'template-new', workspace_id: 'workspace-a', name: 'Quarterly governance review', source_module: 'Risks',
@@ -63,8 +69,8 @@ test('active template creation rejects an inaccessible same-name source before m
   });
   try {
     await assert.rejects(
-      createTemplate('workspace-a', 'actor-a', input('Risks'), ['Risks']),
-      /outside your authorised source scope/,
+      createTemplate('workspace-a', 'actor-a', input('Risks'), ['Risks'], activity('workflow_template_created')),
+      /another active same-name version conflicts/,
     );
     assert.ok(mock.calls.some((call) => call.text.includes('pg_advisory_xact_lock')));
     assert.ok(mock.calls.some((call) => call.text.includes("status='active' FOR UPDATE")));
@@ -82,11 +88,12 @@ test('active template creation can supersede a visible same-domain version under
     return { rows: [] };
   });
   try {
-    const created = await createTemplate('workspace-a', 'actor-a', input('Risks'), ['Risks']);
+    const created = await createTemplate('workspace-a', 'actor-a', input('Risks'), ['Risks'], activity('workflow_template_created'));
     assert.equal(created.version, 2);
     assert.equal(created.sourceModule, 'Risks');
     assert.equal(mock.calls.filter((call) => call.text.includes('pg_advisory_xact_lock')).length, 1);
     assert.ok(mock.calls.some((call) => call.text.startsWith('UPDATE enterprise_workflow_definitions')));
+    assert.ok(mock.calls.some((call) => call.text.startsWith('INSERT INTO enterprise_activity_ledger')));
     assert.equal(mock.calls.at(-1)?.text, 'COMMIT');
   } finally { mock.restore(); }
 });
@@ -101,8 +108,8 @@ test('status activation rejects an inaccessible same-name source before indirect
   });
   try {
     await assert.rejects(
-      setTemplateStatus('workspace-a', 'risk-draft', 'active', ['Risks']),
-      /outside your authorised source scope/,
+      setTemplateStatus('workspace-a', 'risk-draft', 'active', ['Risks'], activity('workflow_template_active')),
+      /another active same-name version conflicts/,
     );
     assert.ok(mock.calls.some((call) => call.text.includes('pg_advisory_xact_lock')));
     assert.ok(mock.calls.some((call) => call.text.includes("status='active' FOR UPDATE")));
@@ -122,11 +129,51 @@ test('status activation supersedes a visible same-domain version and updates the
     return { rows: [] };
   });
   try {
-    const result: WorkflowTemplate = await setTemplateStatus('workspace-a', 'risk-draft', 'active', ['Risks']);
+    const result: WorkflowTemplate = await setTemplateStatus('workspace-a', 'risk-draft', 'active', ['Risks'], activity('workflow_template_active'));
     assert.equal(result.status, 'active');
     assert.equal(mock.calls.filter((call) => call.text.includes('pg_advisory_xact_lock')).length, 1);
     assert.equal(mock.calls.filter((call) => call.text.startsWith('UPDATE enterprise_workflow_definitions')).length, 2);
+    assert.ok(mock.calls.some((call) => call.text.startsWith('INSERT INTO enterprise_activity_ledger')));
     assert.equal(mock.calls.at(-1)?.text, 'COMMIT');
+  } finally { mock.restore(); }
+});
+
+test('template creation rolls back when its mandatory activity entry cannot be written', async () => {
+  const mock = installClient(async (text) => {
+    if (text.includes('SELECT id,source_module')) return { rows: [] };
+    if (text.includes('MAX(version)')) return { rows: [{ version: 1 }] };
+    if (text.startsWith('INSERT INTO enterprise_workflow_definitions')) return { rows: [templateRow({ version: 1 })] };
+    if (text.startsWith('INSERT INTO enterprise_activity_ledger')) throw new Error('ledger unavailable');
+    return { rows: [] };
+  });
+  try {
+    await assert.rejects(
+      createTemplate('workspace-a', 'actor-a', input('Risks'), ['Risks'], activity('workflow_template_created')),
+      /ledger unavailable/,
+    );
+    assert.equal(mock.calls.some((call) => call.text === 'COMMIT'), false);
+    assert.equal(mock.calls.at(-1)?.text, 'ROLLBACK');
+  } finally { mock.restore(); }
+});
+
+test('template status change rolls back when its mandatory activity entry cannot be written', async () => {
+  const current = templateRow({ id: 'risk-draft', status: 'draft' });
+  const updated = templateRow({ id: 'risk-draft', status: 'active' });
+  const mock = installClient(async (text) => {
+    if (text.startsWith('SELECT name FROM')) return { rows: [{ name: current.name }] };
+    if (text.startsWith('SELECT * FROM')) return { rows: [current] };
+    if (text.includes('SELECT id,source_module')) return { rows: [] };
+    if (text.includes('SET status=$3')) return { rows: [updated] };
+    if (text.startsWith('INSERT INTO enterprise_activity_ledger')) throw new Error('ledger unavailable');
+    return { rows: [] };
+  });
+  try {
+    await assert.rejects(
+      setTemplateStatus('workspace-a', 'risk-draft', 'active', ['Risks'], activity('workflow_template_active')),
+      /ledger unavailable/,
+    );
+    assert.equal(mock.calls.some((call) => call.text === 'COMMIT'), false);
+    assert.equal(mock.calls.at(-1)?.text, 'ROLLBACK');
   } finally { mock.restore(); }
 });
 

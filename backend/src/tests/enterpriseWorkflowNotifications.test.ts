@@ -118,7 +118,8 @@ test('workflow transfer and cancellation are governed, audited and operable', ()
 test('workflow template configuration exposes validated versioned lifecycle controls', () => {
   assert.match(repository, /pg_advisory_xact_lock/);
   assert.match(repository, /setTemplateStatus/);
-  assert.match(repository, /active same-name version is outside your authorised source scope/);
+  assert.match(repository, /another active same-name version conflicts with this request/);
+  assert.match(repository, /recordActivityInTransaction/);
   assert.match(repository, /SELECT id,source_module FROM enterprise_workflow_definitions[\s\S]*status='active' FOR UPDATE/);
   assert.match(repository, /status='inactive'[\s\S]*name=\$2/);
   assert.match(routes, /templates\/:templateId\/status', requirePermission\('Settings', 'configure'\)/);

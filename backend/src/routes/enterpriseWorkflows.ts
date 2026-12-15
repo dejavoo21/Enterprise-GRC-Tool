@@ -88,8 +88,8 @@ router.post('/templates', requirePermission('Settings', 'configure'), (req, res,
     for (const userId of stages.flatMap((stage) => stage.assignedUserIds || [])) if (!await getWorkspaceMembership(userId, req.authUser!.workspaceId)) return res.status(400).json({ data: null, error: { code: 'INVALID_ASSIGNEE', message: 'One or more assigned reviewers are unavailable in this workspace' } });
     for (const userId of escalationRules.map((rule: { targetUserId?: string }) => rule.targetUserId).filter(Boolean)) if (!await getWorkspaceMembership(String(userId), req.authUser!.workspaceId)) return res.status(400).json({ data: null, error: { code: 'INVALID_ESCALATION_TARGET', message: 'One or more escalation recipients are unavailable in this workspace' } });
     const visibleSourceModules = visibleWorkflowSourceModules(await listRequestPermissionKeys(req));
-    const template = await workflowRepo.createTemplate(req.authUser!.workspaceId, req.authUser!.userId, { name: String(req.body?.name || ''), sourceModule, sourceRecordType, stages, escalationRules, notificationEvents, status: req.body?.status || 'draft' }, visibleSourceModules);
-    await recordActivity(buildActivityFromRequest(req, { action: 'workflow_template_created', category: 'system', targetType: 'workflow_template', targetId: template.id, targetName: template.name, outcome: 'success', severity: 'medium', source: 'backend', notes: `Version ${template.version} created as ${template.status} for ${template.sourceModule}:${template.sourceRecordType}` }));
+    const activity = buildActivityFromRequest(req, { action: 'workflow_template_created', category: 'system', targetType: 'workflow_template', outcome: 'success', severity: 'medium', source: 'backend' });
+    const template = await workflowRepo.createTemplate(req.authUser!.workspaceId, req.authUser!.userId, { name: String(req.body?.name || ''), sourceModule, sourceRecordType, stages, escalationRules, notificationEvents, status: req.body?.status || 'draft' }, visibleSourceModules, activity);
     res.status(201).json({ data: template, error: null });
   } catch (error) { res.status(400).json({ data: null, error: { code: 'WORKFLOW_TEMPLATE_INVALID', message: error instanceof Error ? error.message : 'Invalid workflow template' } }); }
 });
@@ -103,8 +103,8 @@ router.patch('/templates/:templateId/status', requirePermission('Settings', 'con
     const status = String(req.body?.status || '');
     if (!['active', 'inactive'].includes(status)) return res.status(400).json({ data: null, error: { code: 'INVALID_TEMPLATE_STATUS', message: 'Template status must be active or inactive' } });
     const visibleSourceModules = visibleWorkflowSourceModules(await listRequestPermissionKeys(req));
-    const template = await workflowRepo.setTemplateStatus(req.authUser!.workspaceId, req.params.templateId, status as 'active' | 'inactive', visibleSourceModules);
-    await recordActivity(buildActivityFromRequest(req, { action: `workflow_template_${status}`, category: 'system', targetType: 'workflow_template', targetId: template.id, targetName: template.name, outcome: 'success', severity: 'medium', source: 'backend', notes: `Version ${template.version}` }));
+    const activity = buildActivityFromRequest(req, { action: `workflow_template_${status}`, category: 'system', targetType: 'workflow_template', outcome: 'success', severity: 'medium', source: 'backend' });
+    const template = await workflowRepo.setTemplateStatus(req.authUser!.workspaceId, req.params.templateId, status as 'active' | 'inactive', visibleSourceModules, activity);
     res.json({ data: template, error: null });
   } catch (error) { res.status(409).json({ data: null, error: { code: 'TEMPLATE_STATUS_REJECTED', message: error instanceof Error ? error.message : 'Template status update rejected' } }); }
 });
