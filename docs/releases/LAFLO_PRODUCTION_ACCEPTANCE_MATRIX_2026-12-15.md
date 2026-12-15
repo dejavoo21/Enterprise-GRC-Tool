@@ -1,8 +1,11 @@
 # LAFLO Production Acceptance Matrix
 
-**Evidence cut-off:** 15 December 2026  
-**Frontend deployed source:** `c74b529144cbb3cb0675a16dbd684cbffa4759bd`  
-**Backend deployed source:** `f12398ee9d0c8f5b2fab4a2164496e57a6028a6e`  
+**Evidence cut-off:** 15 December 2026
+
+**Frontend deployed source:** `c74b529144cbb3cb0675a16dbd684cbffa4759bd`
+
+**Backend deployed source:** `f12398ee9d0c8f5b2fab4a2164496e57a6028a6e`
+
 **Production schema:** effective deterministic migration coverage through entry 93
 
 This matrix consolidates the current release evidence. It distinguishes deployed runtime facts, offline validation and missing acceptance. A passing build or server-free test is not represented as PostgreSQL or production write-path verification.
@@ -43,4 +46,3 @@ These commits do not authorize source publication or another release.
 **Recommended default:** approve completion of the remaining acceptance as a non-production, server-free role matrix using mocked users in two workspaces, including allowed, denied, delegated, segregation-of-duties and independent-approver cases for the highest-risk write paths. This requires no new infrastructure, spending, production access or genuine-record mutation and cannot prove PostgreSQL locking, production history persistence or restore success.
 
 The single owner decision is whether that offline evidence is sufficient for the present release position, with the remaining database/runtime items explicitly retained as unverified, or whether a later synthetic production write UAT and safe restore rehearsal must be separately authorised. Until that decision is made, the safe default is **no production mutation and no additional infrastructure**.
-
