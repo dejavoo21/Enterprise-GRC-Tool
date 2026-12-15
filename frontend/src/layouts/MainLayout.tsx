@@ -182,6 +182,51 @@ function Drawer({
   width?: number;
 }) {
   const drawerState = getShellDrawerState(open);
+  const drawerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = window.requestAnimationFrame(() => {
+      const preferredTarget = drawerRef.current?.querySelector<HTMLElement>('[data-drawer-initial-focus="true"]');
+      const firstTarget = drawerRef.current?.querySelector<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      );
+      (preferredTarget ?? firstTarget ?? drawerRef.current)?.focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, [open]);
+
+  const handleDrawerKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(drawerRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    ) ?? []).filter((element) => !element.hidden && element.getClientRects().length > 0);
+    if (focusable.length === 0) {
+      event.preventDefault();
+      drawerRef.current?.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const activeElement = document.activeElement;
+    if (event.shiftKey && (activeElement === first || !drawerRef.current?.contains(activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (activeElement === last || !drawerRef.current?.contains(activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   return (
     <>
@@ -197,8 +242,14 @@ function Drawer({
         />
       ) : null}
       <aside
+        ref={drawerRef}
+        role="dialog"
+        aria-label={title}
+        aria-modal="true"
         aria-hidden={drawerState.ariaHidden}
         hidden={drawerState.hidden}
+        tabIndex={-1}
+        onKeyDown={handleDrawerKeyDown}
         style={{
           position: 'fixed',
           top: 0,
@@ -930,6 +981,7 @@ export function MainLayout({ children, activeKey, onNavigate }: MainLayoutProps)
       >
         <div style={{ display: 'grid', gap: theme.spacing[3] }}>
           <input
+            data-drawer-initial-focus="true"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Search across workspaces"

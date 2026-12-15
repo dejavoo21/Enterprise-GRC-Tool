@@ -36,4 +36,10 @@ test('the shared shell applies both drawer interaction states to the aside', () 
   const layout = readFileSync(path.resolve(__dirname, '../../../frontend/src/layouts/MainLayout.tsx'), 'utf8');
   assert.match(layout, /aria-hidden=\{drawerState\.ariaHidden\}/);
   assert.match(layout, /hidden=\{drawerState\.hidden\}/);
+  assert.match(layout, /role="dialog"/);
+  assert.match(layout, /aria-modal="true"/);
+  assert.match(layout, /event\.key === 'Escape'/);
+  assert.match(layout, /event\.key !== 'Tab'/);
+  assert.match(layout, /previouslyFocused\?\.isConnected/);
+  assert.match(layout, /data-drawer-initial-focus="true"/);
 });
