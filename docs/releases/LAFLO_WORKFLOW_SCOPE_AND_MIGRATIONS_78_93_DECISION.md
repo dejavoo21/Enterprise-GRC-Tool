@@ -93,3 +93,18 @@ Stop before or during migration on any backup, identity, manifest, ledger, attes
 - Named owner assignments and explicit acceptance or rejection of the unrehearsed-restore residual risk.
 - Separate authorisation for migrations 78-93, `main` promotion, and the two Railway deployments.
 - Separate authorisation for any production write-path acceptance records.
+
+## Read-Only Production Preflight - 15 December 2026
+
+The authorised inspection used Railway project `Enterprise-GRC-Tool`, environment `production`, and service `Postgres-mkXL`. Every query ran in an explicit read-only transaction with a 30-second statement timeout, 5-second lock timeout, stop-on-error behavior, and a final rollback. No business-record values were retrieved and no database, Railway, GitHub, or application state changed.
+
+- Database `railway` reported PostgreSQL 17.12 and `transaction_read_only=on`.
+- The single active database identity remains `ce4eedf5-a1e5-4004-8664-a5b15f8e0e96`.
+- The physical ledger contains 13 historical rows without modern checksums plus 63 modern applied/attested rows. Reconciliation evidence accounts for the missing historical Risk Library entry through the already-executed forward repair, establishing effective coverage through manifest entry 77. Entries 78-93 are absent.
+- The deterministic repository validator passed all 93 ordered migration files and checksums after a clean backend TypeScript build.
+- All 17 required source/parent tables exist. None of the 15 new lifecycle tables, eight new columns, 32 named indexes, or named target constraints already exists.
+- All 16 `(workspace_id,id)` unique-index inputs have zero duplicate groups and zero null key rows. Catalog checks found zero invalid indexes and zero unvalidated constraints before this migration set.
+- Four legacy rows exist in each of `data_discovery_records`, `data_quality_records`, `data_governance_center`, and `privacy_ropa` with statuses outside the new governed status sets. The migrations intentionally add these checks as `NOT VALID`, so these rows do not block DDL and remain preserved, but historical rows will not be fully constraint-validated until separately reconciled. Quality-dimension, consent-status, compliance-score, and framework-status violation counts are zero.
+- The persisted v3 reconciliation package contains 14 historical attestations bound to the registered baseline release and one Audit schema-adoption attestation bound to candidate `624b7e7275cff800570b9e72ddc679f482554f4d`. The current reviewed candidate is `f12398ee9d0c8f5b2fab4a2164496e57a6028a6e`; the runner's fail-closed candidate binding therefore requires an explicitly approved, versioned replacement Audit adoption attestation before migration execution.
+
+**Classification:** schema/data preconditions for migrations 78-93 are compatible with the documented legacy-status limitation. Migration execution remains **No-Go** until a fresh backup decision, named operational owners/window, restore-risk decision, replacement candidate-bound attestation approval and persistence, and separate migration/main/deployment authorisation are complete.
