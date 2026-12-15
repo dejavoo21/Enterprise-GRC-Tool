@@ -8,9 +8,11 @@
 
 ## Release Position
 
+> **Current status, 15 December 2026:** The owner-approved v5 reconciliation package was persisted, migrations 78-93 were applied and verified, GitHub `main` was fast-forwarded to `f12398ee9d0c8f5b2fab4a2164496e57a6028a6e`, and the linked Railway backend and frontend deployments reached `SUCCESS`. The pre-execution No-Go position and stop/recovery evidence below are retained as historical decision evidence; they are not the current migration state. Eight intentional `NOT VALID` constraints still require separately governed legacy-data reconciliation before validation, and restore remains unrehearsed under the recorded owner risk acceptance.
+
 The P1 workflow-template activation finding is corrected offline. Active template creation and later status activation now derive the caller's effective visible source domains, acquire the same transaction-scoped workspace/name advisory lock, lock active same-name definitions, and reject the operation before any indirect update when an active definition belongs to a source domain the caller cannot view. A visible same-domain version can still be superseded under the existing workspace/name versioning contract. The follow-up independent review finding is also corrected: template mutation and its mandatory central Activity Ledger entry now commit or roll back together, the repository forces authoritative workspace and authenticated actor attribution, and denied conflicts no longer disclose that the inaccessible sibling belongs to another source domain. No schema or migration changed for these corrections.
 
-Production promotion remains **No-Go** until independent review closes, a fresh production preflight and backup decision is completed, migrations 78-93 are separately authorised and executed, and the targeted PostgreSQL and authenticated acceptance below is completed. The exact follow-up candidate is published and hosted CI passes. This packet remains offline evidence and is not migration or deployment authorisation.
+**Historical pre-execution position:** Production promotion remained **No-Go** until independent review closed, a fresh production preflight and backup decision was completed, migrations 78-93 were separately authorised and executed, and targeted PostgreSQL and authenticated acceptance began. This statement records the decision gate that applied before the completed release; it is not current authorisation or current deployment status.
 
 ## Pending Migration Set
 
