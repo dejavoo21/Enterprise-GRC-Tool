@@ -15,6 +15,15 @@ test('RACI and SoA details use accessible non-modal drawers', async () => {
   assert.match(page, /event\.key==='Enter'\|\|event\.key===' '/);
 });
 
+test('RACI and SoA routes keep the shared governance view synchronized', async () => {
+  const app = await readFile(path.join(root, 'frontend/src/App.tsx'), 'utf8');
+  const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceApplicability.tsx'), 'utf8');
+
+  assert.match(app, /case 'soa':[\s\S]*<GovernanceApplicability initialTab="soa" \/>/);
+  assert.match(app, /case 'raci-matrix':[\s\S]*<GovernanceApplicability initialTab="raci" \/>/);
+  assert.match(page, /useEffect\(\(\)=>\{setTab\(initialTab\);setSelectedRaci\(null\);setSelectedSoa\(null\);selectedTriggerRef\.current=null;\},\[initialTab\]\)/);
+});
+
 test('governance detail mutations lock captured input and reject duplicate actions', async () => {
   const page = await readFile(path.join(root, 'frontend/src/pages/GovernanceApplicability.tsx'), 'utf8');
 
