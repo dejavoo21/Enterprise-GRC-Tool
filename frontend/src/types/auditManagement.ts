@@ -245,9 +245,16 @@ export interface AuditEvidenceRequestRecord {
   status: 'requested' | 'submitted' | 'approved' | 'expired';
   evidenceReuseCount: number;
   linkedEvidence: string[];
+  submittedByUserId: string | null;
+  submittedAt: string | null;
+  reviewedByUserId: string | null;
+  reviewedAt: string | null;
+  reviewRationale: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface AuditEvidenceRequestReviewEvent {id:string;workspaceId:string;requestId:string;action:'created'|'submitted'|'approved'|'rejected';fromStatus:AuditEvidenceRequestRecord['status']|null;toStatus:AuditEvidenceRequestRecord['status'];actorUserId:string;rationale:string;createdAt:string;}
 
 export interface AuditCalendarEvent {
   id: string;

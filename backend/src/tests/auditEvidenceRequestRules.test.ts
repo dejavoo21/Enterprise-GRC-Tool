@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  assertEvidenceRequestDecision,
+  assertEvidenceRequestSubmission,
+  AuditEvidenceRequestValidationError,
+  normalizeAuditEvidenceDecision,
+  normalizeAuditEvidenceRequestInput,
+  normalizeAuditEvidenceSubmission,
+} from '../services/auditEvidenceRequestRules.js';
+
+const intake={engagementId:'aeng-1',requestTitle:'Provide the quarterly access review',owner:'Access Governance',dueDate:'2027-01-31',linkedEvidence:['ev-1']};
+
+test('normalizes bounded Evidence request intake facts',()=>{
+  assert.deepEqual(normalizeAuditEvidenceRequestInput(intake),{...intake,dueDate:'2027-01-31T00:00:00.000Z'});
+  assert.deepEqual(normalizeAuditEvidenceSubmission({evidenceIds:['ev-1','ev-2'],rationale:'Evidence references are ready for independent review.'}),{evidenceIds:['ev-1','ev-2'],rationale:'Evidence references are ready for independent review.'});
+  assert.deepEqual(normalizeAuditEvidenceDecision({decision:'approved',rationale:'The canonical Evidence metadata supports this request.'}),{decision:'approved',rationale:'The canonical Evidence metadata supports this request.'});
+});
+
+test('rejects caller-owned lifecycle and review fields',()=>{
+  for(const value of [{...intake,status:'approved'},{...intake,evidenceReuseCount:1},{...intake,reviewedByUserId:'user-1'}])assert.throws(()=>normalizeAuditEvidenceRequestInput(value),AuditEvidenceRequestValidationError);
+  assert.throws(()=>normalizeAuditEvidenceSubmission({evidenceIds:['ev-1'],rationale:'Valid rationale',status:'submitted'}),/Unsupported evidence submission fields/);
+  assert.throws(()=>normalizeAuditEvidenceDecision({decision:'approved',rationale:'Valid rationale',reviewedAt:'2027-01-01'}),/Unsupported evidence decision fields/);
+});
+
+test('requires unique canonical Evidence and bounded rationales',()=>{
+  assert.throws(()=>normalizeAuditEvidenceSubmission({evidenceIds:[],rationale:'A sufficiently long rationale.'}),/between 1 and 100/);
+  assert.throws(()=>normalizeAuditEvidenceSubmission({evidenceIds:['ev-1','ev-1'],rationale:'A sufficiently long rationale.'}),/must be unique/);
+  assert.throws(()=>normalizeAuditEvidenceSubmission({evidenceIds:['ev-1'],rationale:'short'}),/at least 10/);
+  assert.throws(()=>normalizeAuditEvidenceDecision({decision:'accepted',rationale:'A sufficiently long rationale.'}),/approved or rejected/);
+});
+
+test('enforces lifecycle state and independent review',()=>{
+  assert.doesNotThrow(()=>assertEvidenceRequestSubmission('requested'));
+  assert.throws(()=>assertEvidenceRequestSubmission('submitted'),/Only requested Evidence/);
+  assert.doesNotThrow(()=>assertEvidenceRequestDecision('submitted','submitter-1','reviewer-1'));
+  assert.throws(()=>assertEvidenceRequestDecision('submitted','user-1','user-1'),/different authorised reviewer/);
+  assert.throws(()=>assertEvidenceRequestDecision('approved','submitter-1','reviewer-1'),/not awaiting review/);
+});

@@ -96,6 +96,7 @@ import type {
   AnnualAuditPlanItem,
   AuditEngagementRecord,
   AuditEvidenceRequestRecord,
+  AuditEvidenceRequestReviewEvent,
   AuditFindingRecord,
   AuditManagementState,
   AuditRecommendationRecord,
@@ -251,6 +252,9 @@ export async function createAuditEvidenceRequest(payload: Partial<AuditEvidenceR
   );
   return result.data;
 }
+export async function fetchAuditEvidenceRequestHistory(id:string):Promise<AuditEvidenceRequestReviewEvent[]>{return(await apiCall<{data:AuditEvidenceRequestReviewEvent[];error:null}>(`${API_BASE}/audit-readiness/evidence-requests/${id}/history`)).data;}
+export async function submitAuditEvidenceRequest(id:string,evidenceIds:string[],rationale:string):Promise<AuditEvidenceRequestRecord>{return(await apiCall<{data:AuditEvidenceRequestRecord;error:null}>(`${API_BASE}/audit-readiness/evidence-requests/${id}/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({evidenceIds,rationale})})).data;}
+export async function decideAuditEvidenceRequest(id:string,decision:'approved'|'rejected',rationale:string):Promise<AuditEvidenceRequestRecord>{return(await apiCall<{data:AuditEvidenceRequestRecord;error:null}>(`${API_BASE}/audit-readiness/evidence-requests/${id}/decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision,rationale})})).data;}
 
 export async function fetchBoardReportOverview(): Promise<BoardReportData> {
   const result = await apiCall<{ data: BoardReportData; error: null }>(

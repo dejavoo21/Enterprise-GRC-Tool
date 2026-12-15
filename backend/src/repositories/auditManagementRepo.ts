@@ -5,6 +5,7 @@ import type {
   AuditCommandCenterSummary,
   AuditEngagementRecord,
   AuditEvidenceRequestRecord,
+  AuditEvidenceRequestReviewEvent,
   AuditFindingRecord,
   AuditManagementState,
   AuditRecommendationRecord,
@@ -24,6 +25,7 @@ import { buildAuditAnalytics, buildFrameworkReadiness } from '../services/auditA
 import { assertWorkpaperDecision, assertWorkpaperSubmission } from '../services/auditWorkpaperRules.js';
 import { assertAuditTestDecision, assertAuditTestExecution, AuditTestValidationError, type AuditTestIntake } from '../services/auditTestRules.js';
 import type { AuditCorrectiveActionIntake, AuditFindingIntake, AuditRecommendationIntake } from '../services/auditRemediationRules.js';
+import { assertEvidenceRequestDecision, assertEvidenceRequestSubmission, type AuditEvidenceRequestIntake } from '../services/auditEvidenceRequestRules.js';
 import type { ReadinessArea, ReadinessItem } from '../types/models.js';
 
 export class AuditParentUnavailableError extends Error {
@@ -197,7 +199,14 @@ type EvidenceRequestRow = RowBase & {
   status: AuditEvidenceRequestRecord['status'];
   evidence_reuse_count: number;
   linked_evidence: string[] | null;
+  submitted_by_user_id:string|null;
+  submitted_at:string|null;
+  reviewed_by_user_id:string|null;
+  reviewed_at:string|null;
+  review_rationale:string|null;
 };
+
+type EvidenceRequestReviewEventRow={id:string;workspace_id:string;request_id:string;action:AuditEvidenceRequestReviewEvent['action'];from_status:AuditEvidenceRequestReviewEvent['fromStatus'];to_status:AuditEvidenceRequestReviewEvent['toStatus'];actor_user_id:string;rationale:string;created_at:string};
 
 type CalendarRow = {
   id: string;
@@ -419,10 +428,17 @@ function mapEvidenceRequestRow(row: EvidenceRequestRow): AuditEvidenceRequestRec
     status: row.status,
     evidenceReuseCount: row.evidence_reuse_count,
     linkedEvidence: toArray(row.linked_evidence),
+    submittedByUserId:row.submitted_by_user_id,
+    submittedAt:row.submitted_at,
+    reviewedByUserId:row.reviewed_by_user_id,
+    reviewedAt:row.reviewed_at,
+    reviewRationale:row.review_rationale,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
+
+function mapEvidenceRequestReviewEvent(row:EvidenceRequestReviewEventRow):AuditEvidenceRequestReviewEvent{return{id:row.id,workspaceId:row.workspace_id,requestId:row.request_id,action:row.action,fromStatus:row.from_status,toStatus:row.to_status,actorUserId:row.actor_user_id,rationale:row.rationale,createdAt:row.created_at};}
 
 function mapCalendarRow(row: CalendarRow): AuditCalendarEvent {
   return {
@@ -912,19 +928,26 @@ export async function decideCorrectiveActionVerification(workspaceId:string,acti
     await client.query(`UPDATE audit_findings SET status=$3,validation_status=$4,closure_date=CASE WHEN $3='closed' THEN NOW() ELSE NULL END,updated_at=NOW() WHERE workspace_id=$1 AND id=$2`,[workspaceId,action.finding_record_id,states.finding,states.validation]);await client.query('COMMIT');return mapActionRow(updated);
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
 
-export async function createEvidenceRequest(workspaceId: string, input: Partial<AuditEvidenceRequestRecord>) {
-  const result = await query<EvidenceRequestRow>(
+export async function createEvidenceRequest(workspaceId:string,actorUserId:string,input:AuditEvidenceRequestIntake){
+  const client=await pool.connect();try{await client.query('BEGIN');const evidence=input.linkedEvidence.length?(await client.query<{id:string}>('SELECT id FROM evidence WHERE workspace_id=$1 AND id=ANY($2::text[]) FOR KEY SHARE',[workspaceId,input.linkedEvidence])).rows:[];if(evidence.length!==input.linkedEvidence.length)throw new AuditParentUnavailableError('Audit Evidence');
+  const result = await client.query<EvidenceRequestRow>(
     `INSERT INTO audit_evidence_requests
      (id, workspace_id, engagement_id, request_title, owner, due_date, status, evidence_reuse_count, linked_evidence)
      SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9
      FROM audit_engagements
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('aerq'), workspaceId, input.engagementId || '', input.requestTitle || '', input.owner || 'Control Owner', input.dueDate || new Date(Date.now() + 7 * 86400000).toISOString(), input.status || 'requested', input.evidenceReuseCount ?? 0, input.linkedEvidence || []],
+    [generateId('aerq'),workspaceId,input.engagementId,input.requestTitle,input.owner,input.dueDate,'requested',0,input.linkedEvidence],
   );
-  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
-  return mapEvidenceRequestRow(result.rows[0]);
+  if(!result.rows[0])throw new AuditParentUnavailableError('Audit engagement');const created=result.rows[0];for(const evidenceId of input.linkedEvidence)await client.query('INSERT INTO audit_evidence_request_links(workspace_id,request_id,evidence_id,linked_by_user_id) VALUES($1,$2,$3,$4)',[workspaceId,created.id,evidenceId,actorUserId]);await client.query(`INSERT INTO audit_evidence_request_review_events(id,workspace_id,request_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,'created',NULL,'requested',$4,$5)`,[generateId('aere'),workspaceId,created.id,actorUserId,'Audit Evidence request recorded.']);await client.query('COMMIT');return mapEvidenceRequestRow(created);
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }
+
+export async function submitEvidenceRequest(workspaceId:string,id:string,actorUserId:string,evidenceIds:string[],rationale:string){const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<EvidenceRequestRow>('SELECT * FROM audit_evidence_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,id])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit Evidence request');assertEvidenceRequestSubmission(current.status);const records=(await client.query<{id:string}>('SELECT id FROM evidence WHERE workspace_id=$1 AND id=ANY($2::text[]) FOR KEY SHARE',[workspaceId,evidenceIds])).rows;if(records.length!==evidenceIds.length)throw new AuditParentUnavailableError('Audit Evidence');await client.query('DELETE FROM audit_evidence_request_links WHERE workspace_id=$1 AND request_id=$2',[workspaceId,id]);for(const evidenceId of evidenceIds)await client.query('INSERT INTO audit_evidence_request_links(workspace_id,request_id,evidence_id,linked_by_user_id) VALUES($1,$2,$3,$4)',[workspaceId,id,evidenceId,actorUserId]);const updated=(await client.query<EvidenceRequestRow>(`UPDATE audit_evidence_requests SET status='submitted',linked_evidence=$3,evidence_reuse_count=$4,submitted_by_user_id=$5,submitted_at=NOW(),reviewed_by_user_id=NULL,reviewed_at=NULL,review_rationale=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,evidenceIds,evidenceIds.length,actorUserId])).rows[0];await client.query(`INSERT INTO audit_evidence_request_review_events(id,workspace_id,request_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,'submitted','requested','submitted',$4,$5)`,[generateId('aere'),workspaceId,id,actorUserId,rationale]);await client.query('COMMIT');return mapEvidenceRequestRow(updated);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function decideEvidenceRequest(workspaceId:string,id:string,actorUserId:string,decision:'approved'|'rejected',rationale:string){const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<EvidenceRequestRow>('SELECT * FROM audit_evidence_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,id])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit Evidence request');assertEvidenceRequestDecision(current.status,current.submitted_by_user_id,actorUserId);const status=decision==='approved'?'approved':'requested';const updated=(await client.query<EvidenceRequestRow>('UPDATE audit_evidence_requests SET status=$3,reviewed_by_user_id=$4,reviewed_at=NOW(),review_rationale=$5,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *',[workspaceId,id,status,actorUserId,rationale])).rows[0];await client.query(`INSERT INTO audit_evidence_request_review_events(id,workspace_id,request_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,$4,'submitted',$5,$6,$7)`,[generateId('aere'),workspaceId,id,decision,status,actorUserId,rationale]);await client.query('COMMIT');return mapEvidenceRequestRow(updated);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function listEvidenceRequestReviewHistory(workspaceId:string,id:string){return(await query<EvidenceRequestReviewEventRow>('SELECT * FROM audit_evidence_request_review_events WHERE workspace_id=$1 AND request_id=$2 ORDER BY created_at DESC',[workspaceId,id])).rows.map(mapEvidenceRequestReviewEvent);}
 
 function buildSummary(plan: AnnualAuditPlanItem[], findings: AuditFindingRecord[], tests: AuditTestRecord[], evidenceRequests: AuditEvidenceRequestRecord[]): AuditCommandCenterSummary {
   const now = Date.now();
