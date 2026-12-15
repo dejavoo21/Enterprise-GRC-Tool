@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "executionEnabled": false,
+  "projects": [
+    {
+      "repo": "dejavoo21/Enterprise-GRC-Tool",
+      "issue": 4,
+      "trustedActorId": 37322888,
+      "mode": "read-only-smoke",
+      "enabled": false,
+      "approvedSha": null
+    }
+  ]
+}
