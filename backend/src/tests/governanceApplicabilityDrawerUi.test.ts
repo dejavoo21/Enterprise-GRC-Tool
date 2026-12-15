@@ -21,7 +21,11 @@ test('RACI and SoA routes keep the shared governance view synchronized', async (
 
   assert.match(app, /case 'soa':[\s\S]*<GovernanceApplicability initialTab="soa" \/>/);
   assert.match(app, /case 'raci-matrix':[\s\S]*<GovernanceApplicability initialTab="raci" \/>/);
-  assert.match(page, /useEffect\(\(\)=>\{setTab\(initialTab\);setSelectedRaci\(null\);setSelectedSoa\(null\);selectedTriggerRef\.current=null;\},\[initialTab\]\)/);
+  assert.match(page, /invalidateGovernanceRouteSelection\(selectionSequence,openedDeepLinkRef\)/);
+  assert.match(page, /setTab\(initialTab\);setSelectedRaci\(null\);setSelectedSoa\(null\)/);
+  assert.match(page, /setGovernanceReview\(null\);setGovernanceReason\(''\);setGovernanceAcknowledged\(false\)/);
+  assert.match(page, /setImportReview\(null\);setImportReason\(''\);setImportAcknowledged\(false\)/);
+  assert.doesNotMatch(page.match(/useEffect\(\(\)=>\{invalidateGovernanceRouteSelection[\s\S]*?\},\[initialTab\]\)/)?.[0] ?? '', /ActionLock\.current=false|governanceSequence\.current\+\+|entrySequence\.current\+\+/);
 });
 
 test('governance detail mutations lock captured input and reject duplicate actions', async () => {
@@ -94,7 +98,7 @@ test('governance parent reads and actions reject stale workspace context', async
   }
   assert.match(page, /workspaceIdRef=useRef\(currentWorkspace\.id\)/);
   assert.match(page, /request!==loadSequence\.current\|\|workspaceId!==workspaceIdRef\.current/);
-  assert.match(page, /request===selectionSequence\.current&&workspaceId===workspaceIdRef\.current/);
+  assert.match(page, /isCurrentGovernanceSelection\(request,selectionSequence,workspaceId,workspaceIdRef\)/);
   assert.match(page, /operation!==governanceSequence\.current\|\|workspaceId!==workspaceIdRef\.current/);
   assert.match(page, /operation!==entrySequence\.current\|\|workspaceId!==workspaceIdRef\.current/);
   assert.match(page, /if\(operation===governanceSequence\.current\)\{governanceActionLock\.current=false/);
