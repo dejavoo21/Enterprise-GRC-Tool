@@ -72,7 +72,7 @@ Stop before or during migration on any backup, identity, manifest, ledger, attes
 - Backend and frontend builds pass with the repository's Node 20 toolchain. GitHub validation uses Node 20; backend and frontend Docker/Nixpacks definitions also select Node 20.
 - Exact Node minor versions are not pinned, and Railway build definitions use `npm install` rather than `npm ci`; hosted CI on the exact final candidate remains the reproducibility gate.
 - On 15 December 2026, `npm audit` and `npm audit --omit=dev` reported zero low, moderate, high, or critical findings for both backend and frontend lockfiles. This supersedes the older release note that reported dev-tooling findings; it does not replace future exact-candidate audit and build evidence.
-- Backend TypeScript, frontend production build, frontend ESLint, 93-entry manifest validation, and the complete eligible 229-file server-free suite pass for the local correction (1,119 tests: 1,113 passed, six intentional environment-dependent skips, zero failures). Backend ESLint remains unavailable because the backend package defines no lint script.
+- Backend TypeScript, frontend production build, frontend ESLint, 93-entry manifest validation, and the complete eligible 229-file server-free suite pass for the final local correction (1,121 tests: 1,115 passed, six intentional environment-dependent skips, zero failures). Backend ESLint remains unavailable because the backend package defines no lint script.
 
 ## Targeted Acceptance After Separate Authorisation
 
