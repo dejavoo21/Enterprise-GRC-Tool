@@ -81,7 +81,13 @@ async function lockTemplateActivationScope(
   )).rows;
   const visible = new Set(visibleSourceModules);
   if (activeRows.some((row: Row) => !visible.has(row.source_module as WorkflowSourceModule))) throw new Error(templateActivationScopeError);
+  return activeRows;
 }
+
+const supersessionStates = (rows: Row[]) => ({
+  before: rows.map((row) => ({ id: row.id, status: 'active' })),
+  after: rows.map((row) => ({ id: row.id, status: 'inactive' })),
+});
 
 export async function createTemplate(workspaceId: string, actorUserId: string, input: Pick<WorkflowTemplate, 'name'|'sourceModule'|'sourceRecordType'|'stages'|'escalationRules'|'notificationEvents'|'status'>, visibleSourceModules: readonly WorkflowSourceModule[], activity: RecordActivityInput) {
   const name = input.name.trim();
@@ -92,13 +98,15 @@ export async function createTemplate(workspaceId: string, actorUserId: string, i
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    if (input.status === 'active') await lockTemplateActivationScope(client, workspaceId, name, null, visibleSourceModules);
+    let displacedRows: Row[] = [];
+    if (input.status === 'active') displacedRows = await lockTemplateActivationScope(client, workspaceId, name, null, visibleSourceModules);
     else await client.query(`SELECT pg_advisory_xact_lock(hashtext($1::text || ':' || $2::text))`, [workspaceId, name]);
     const version = Number((await client.query(`SELECT COALESCE(MAX(version),0)+1 AS version FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND name=$2`, [workspaceId, name])).rows[0].version);
     if (input.status === 'active') await client.query(`UPDATE enterprise_workflow_definitions SET status='inactive',updated_at=NOW() WHERE workspace_id=$1 AND name=$2 AND status='active'`, [workspaceId, name]);
     const result = await client.query(`INSERT INTO enterprise_workflow_definitions(id,workspace_id,name,source_module,source_record_type,version,stages,escalation_rules,notification_events,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11) RETURNING *`, [generateId('wft'), workspaceId, name, input.sourceModule, input.sourceRecordType, version, JSON.stringify(stages), JSON.stringify(input.escalationRules || []), JSON.stringify(input.notificationEvents || []), input.status, actorUserId]);
     const template = mapTemplate(result.rows[0]);
-    await recordActivityInTransaction(client, { ...activity, workspaceId, actorUserId, targetId: template.id, targetName: template.name, newValue: template, notes: `Version ${template.version} created as ${template.status} for ${template.sourceModule}:${template.sourceRecordType}` });
+    const supersession = supersessionStates(displacedRows);
+    await recordActivityInTransaction(client, { ...activity, workspaceId, actorUserId, targetId: template.id, targetName: template.name, previousValue: { supersededTemplates: supersession.before }, newValue: { template, supersededTemplates: supersession.after }, notes: `Version ${template.version} created as ${template.status} for ${template.sourceModule}:${template.sourceRecordType}` });
     await client.query('COMMIT');
     return template;
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
@@ -110,7 +118,7 @@ export async function setTemplateStatus(workspaceId: string, templateId: string,
     await client.query('BEGIN');
     const target = (await client.query(`SELECT name FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND id=$2`, [workspaceId, templateId])).rows[0];
     if (!target) throw new Error('Workflow template not found');
-    if (status === 'active') await lockTemplateActivationScope(client, workspaceId, target.name, templateId, visibleSourceModules);
+    const displacedRows = status === 'active' ? await lockTemplateActivationScope(client, workspaceId, target.name, templateId, visibleSourceModules) : [];
     const current = (await client.query(`SELECT * FROM enterprise_workflow_definitions WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, [workspaceId, templateId])).rows[0];
     if (!current) throw new Error('Workflow template not found');
     if (current.status === status) throw new Error(`Workflow template is already ${status}`);
@@ -119,7 +127,8 @@ export async function setTemplateStatus(workspaceId: string, templateId: string,
     }
     const updated = (await client.query(`UPDATE enterprise_workflow_definitions SET status=$3,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`, [workspaceId, templateId, status])).rows[0];
     const template = mapTemplate(updated);
-    await recordActivityInTransaction(client, { ...activity, workspaceId, actorUserId, targetId: template.id, targetName: template.name, previousValue: { status: current.status }, newValue: { status: template.status }, notes: `Version ${template.version}` });
+    const supersession = supersessionStates(displacedRows);
+    await recordActivityInTransaction(client, { ...activity, workspaceId, actorUserId, targetId: template.id, targetName: template.name, previousValue: { template: { id: template.id, status: current.status }, supersededTemplates: supersession.before }, newValue: { template: { id: template.id, status: template.status }, supersededTemplates: supersession.after }, notes: `Version ${template.version}` });
     await client.query('COMMIT');
     return template;
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }

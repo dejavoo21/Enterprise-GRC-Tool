@@ -96,6 +96,8 @@ test('active template creation can supersede a visible same-domain version under
     const ledgerCall = mock.calls.find((call) => call.text.startsWith('INSERT INTO enterprise_activity_ledger'));
     assert.equal(ledgerCall?.values?.[1], 'workspace-a');
     assert.equal(ledgerCall?.values?.[2], 'actor-a');
+    assert.deepEqual(JSON.parse(String(ledgerCall?.values?.[10])), { supersededTemplates: [{ id: 'risk-active', status: 'active' }] });
+    assert.deepEqual(JSON.parse(String(ledgerCall?.values?.[11])).supersededTemplates, [{ id: 'risk-active', status: 'inactive' }]);
     assert.equal(mock.calls.at(-1)?.text, 'COMMIT');
   } finally { mock.restore(); }
 });
@@ -138,6 +140,8 @@ test('status activation supersedes a visible same-domain version and updates the
     const ledgerCall = mock.calls.find((call) => call.text.startsWith('INSERT INTO enterprise_activity_ledger'));
     assert.equal(ledgerCall?.values?.[1], 'workspace-a');
     assert.equal(ledgerCall?.values?.[2], 'actor-a');
+    assert.deepEqual(JSON.parse(String(ledgerCall?.values?.[10])).supersededTemplates, [{ id: 'risk-active', status: 'active' }]);
+    assert.deepEqual(JSON.parse(String(ledgerCall?.values?.[11])).supersededTemplates, [{ id: 'risk-active', status: 'inactive' }]);
     assert.equal(mock.calls.at(-1)?.text, 'COMMIT');
   } finally { mock.restore(); }
 });
