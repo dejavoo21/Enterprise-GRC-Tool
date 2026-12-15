@@ -31,15 +31,42 @@ This matrix consolidates the current release evidence. It distinguishes deployed
 | Eight legacy constraints | Post-migration catalog inspection found exactly eight intentional `NOT VALID` checks and zero invalid indexes: `data_discovery_records_status_check`, `data_quality_records_status_check`, `data_quality_records_dimensions_check`, `data_governance_center_status_check`, `privacy_ropa_status_check`, `privacy_consents_status_check`, `privacy_compliance_programs_scores_check`, and `privacy_frameworks_governed_status_check`. | These checks govern future writes but do not prove historical rows comply. No user-role decision can substitute for data reconciliation. | Four historical rows in each of Discovery, Quality, Governance and RoPA were known to use legacy status values before migration; the other checked violation counts were zero at preflight. No constraint has been validated after legacy reconciliation. | **Migration compatible; historical compliance incomplete.** Reconcile aggregate legacy exceptions under a separately approved data-governance change, then validate each constraint with bounded stop conditions. |
 | Railway release packaging | Git-linked exact-SHA releases are active and healthy. | Not applicable to business RBAC. | Not applicable to application data. | **Release-process issue:** redundant direct CLI uploads failed because the uploaded snapshot root did not match the configured service source directory. The failed deployments never became active. Do not retry while the healthy Git-linked exact-head release is active; correct and test packaging offline before any future authorised CLI deployment. |
 
-## Unpushed Evidence Position
+## Cumulative Local Candidate Position
 
-The commits after deployed frontend `c74b529144cbb3cb0675a16dbd684cbffa4759bd` on `codex/workflow-permission-integrity` are local evidence or the bounded SoA correction; they are not part of production:
+The reviewed implementation tip `65ab3879e754fdc98db5081b4562f5fccabb0a91` on clean local branch `codex/workflow-permission-integrity` is based on deployed frontend commit `c74b529144cbb3cb0675a16dbd684cbffa4759bd`. Before this matrix-only coordination update, it is 35 commits ahead and changes 37 files with 1,744 additions and 99 deletions. This is a combined frontend, backend, migration, test and evidence candidate; it is not equivalent to the previous frontend-only release.
 
-- Coordination and acceptance evidence: `0e63a57e`, `4ecd0595`, `8d1d8a97`, `b10bf6f5`, `f6d15bda`, `c5dec33b`, `cd572214`, `7f884f36`, `19751c4f`, `218e9c79`, `5a067492`, `d28ccdab`, `8bf0c511`, `7a4838ef`, `97900583`.
-- Source correction: `9d4a9a06`.
-- Coordination record for that correction: `4b8418c5`.
+Complete commit inventory, in order:
 
-These commits do not authorize source publication or another release.
+- Production-acceptance coordination: `0e63a57e`, `4ecd0595`, `8d1d8a97`, `b10bf6f5`, `f6d15bda`, `c5dec33b`, `cd572214`, `7f884f36`, `19751c4f`, `218e9c79`, `5a067492`, `d28ccdab`, `8bf0c511`, `7a4838ef`, `97900583`.
+- Deferred SoA source and coordination: `9d4a9a06`, `4b8418c5`.
+- Consolidated acceptance evidence and formatting: `38dea897`, `e4d2d29a`.
+- Server-free permission matrix source and coordination: `78d80878`, `d3be54bc`.
+- Governed Audit workpaper intake and validation: `6c23d0b7`, `ac398eec`, `cd917ea1`, `d425ee18`.
+- Governed Audit workpaper review: `eb85eb8b`, `378b0163`.
+- Governed Audit fieldwork intake and review: `677351ce`, `a25f836a`, `4c30b627`, `0ebda6ba`.
+- Audit remediation integrity: `0a2a7fae`, `3efd6950`.
+- Governed Audit Evidence Request review: `790936a7`, `65ab3879`.
+
+Migration ownership and order are explicit:
+
+1. Migration 94 `20261215-audit-workpaper-review` adds workpaper submission, independent decision provenance and immutable review history. Workpaper intake validation itself does not require a migration.
+2. Migration 95 `20261215-audit-fieldwork-intake` adds canonical same-workspace Control and Evidence relationships for Audit tests.
+3. Migration 96 `20261215-audit-fieldwork-review` adds execution, independent decision provenance and immutable test history.
+4. Migration 97 `20261215-audit-remediation-integrity` adds restrictive same-workspace remediation relationships and bounded lifecycle/progress checks for new writes.
+5. Migration 98 `20261215-audit-evidence-request-review` adds canonical Evidence Request links, submission/reviewer provenance and immutable review history.
+
+All five migrations are additive and transaction wrapped. They preserve existing rows without inventing creator, submitter, reviewer, result or approval provenance. Migration 97 uses `NOT VALID` relationship/check constraints for legacy rows; the other lifecycle routes block legacy records that lack required provenance rather than silently adopting them. Source tests cover exact-workspace parent/Evidence validation, row locking, self-review denial, immutable events, rollback paths and migration dependency order. Safe recovery remains fail closed: migrations 94-98 have not been executed, no catalog or legacy-row reconciliation has been performed for this candidate, and no destructive rollback is proposed. A later release requires fresh read-only compatibility checks, a verified backup and separately authorised migration execution with bounded lock/statement timeouts.
+
+Combined offline validation at exact tip `65ab3879e754fdc98db5081b4562f5fccabb0a91`:
+
+- Backend production TypeScript build: passed.
+- Frontend production build: passed, 259 modules transformed.
+- Full frontend ESLint: passed.
+- Deterministic migration validation: passed, 98 ordered entries and checksums.
+- Complete eligible server-free backend suite: 240 files, 1,173 tests, 1,167 passed, zero failed and six intentional database/environment-dependent skips.
+- Scoped whitespace and added-line credential checks: passed for the latest Audit slice; the cumulative diff remains clean under `git diff --check`.
+
+PostgreSQL compatibility, migration execution, trigger/constraint/locking behavior, authenticated browser rendering, live multi-user independent decisions, Activity Ledger persistence and legacy-row reconciliation remain unverified. The branch has not been pushed and these commits do not authorize publication, migration, deployment, production writes or configuration changes.
 
 ## Server-Free Role Matrix Evidence
 
