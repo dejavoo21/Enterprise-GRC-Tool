@@ -25,13 +25,14 @@ test('command-center assurance uses only independently approved governed tests',
     testRecord({ id: 'rejected-pass', reviewStatus: 'rejected' }),
     testRecord({ id: 'legacy-pass', controlId: null, auditorUserId: null, executedByUserId: null, reviewer: null }),
     testRecord({ id: 'legacy-approved-pass', reviewStatus: 'approved', executedByUserId: null, reviewer: null }),
+    testRecord({ id: 'self-approved-pass', reviewStatus: 'approved', executedByUserId: 'same-user', reviewer: 'same-user' }),
   ];
   const result = buildSummary([], [], tests, [] as AuditEvidenceRequestRecord[]);
   assert.equal(result.auditReadiness, 50);
   assert.equal(result.controlCoverage, 50);
   assert.equal(result.approvedTests, 2);
   assert.equal(result.awaitingReviewTests, 2);
-  assert.equal(result.legacyTests, 2);
+  assert.equal(result.legacyTests, 3);
 });
 
 test('governed transitions write ledger entries before commit and roll back on failure', () => {

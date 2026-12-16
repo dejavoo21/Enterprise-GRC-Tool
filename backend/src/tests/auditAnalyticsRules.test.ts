@@ -43,8 +43,8 @@ test('framework readiness follows persisted plan and engagement relationships', 
 
 test('audit analytics do not allocate unlinked findings or fabricate trends', () => {
   const tests = [
-    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-1', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
-    { testingResult: 'exception', reviewStatus: 'approved', controlId: 'control-2', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
+    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-1', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1', reviewDate: '2026-12-16', reviewRationale: 'Independent approval recorded.', conclusion: 'Control operated as designed.', evidence: ['evidence-1'] },
+    { testingResult: 'exception', reviewStatus: 'approved', controlId: 'control-2', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1', reviewDate: '2026-12-16', reviewRationale: 'Independent exception review.', conclusion: 'An exception requires remediation.', evidence: ['evidence-2'] },
   ] as AuditTestRecord[];
   const result = buildAuditAnalytics(plan, engagements, findings, tests);
 
@@ -68,19 +68,20 @@ test('audit analytics do not allocate unlinked findings or fabricate trends', ()
 
 test('audit assurance excludes draft, submitted, rejected and unadopted legacy results', () => {
   const tests = [
-    { testingResult: 'pass', reviewStatus: 'draft', controlId: 'control-1', auditorUserId: 'auditor-1', executedByUserId: null, reviewer: null },
-    { testingResult: 'pass', reviewStatus: 'in_review', controlId: 'control-2', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: null },
-    { testingResult: 'pass', reviewStatus: 'rejected', controlId: 'control-3', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
-    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-4', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
-    { testingResult: 'fail', reviewStatus: 'approved', controlId: 'control-5', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
+    { testingResult: 'pass', reviewStatus: 'draft', controlId: 'control-1', auditorUserId: 'auditor-1', executedByUserId: null, reviewer: null, evidence: ['evidence-1'] },
+    { testingResult: 'pass', reviewStatus: 'in_review', controlId: 'control-2', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: null, evidence: ['evidence-2'] },
+    { testingResult: 'pass', reviewStatus: 'rejected', controlId: 'control-3', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1', evidence: ['evidence-3'] },
+    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-4', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1', reviewDate: '2026-12-16', reviewRationale: 'Independent approval recorded.', conclusion: 'Control operated as designed.', evidence: ['evidence-4'] },
+    { testingResult: 'fail', reviewStatus: 'approved', controlId: 'control-5', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1', reviewDate: '2026-12-16', reviewRationale: 'Independent failure review.', conclusion: 'Control did not operate as designed.', evidence: ['evidence-5'] },
     { testingResult: 'pass', reviewStatus: 'approved', controlId: null, auditorUserId: null, executedByUserId: null, reviewer: null },
-    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-legacy', auditorUserId: 'auditor-1', executedByUserId: null, reviewer: null },
+    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-legacy', auditorUserId: 'auditor-1', executedByUserId: null, reviewer: null, evidence: ['evidence-legacy'] },
+    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-self-reviewed', auditorUserId: 'auditor-1', executedByUserId: 'same-user', reviewer: 'same-user', reviewDate: '2026-12-16', reviewRationale: 'Self review is not independent.', conclusion: 'Recorded conclusion.', evidence: ['evidence-self'] },
   ] as AuditTestRecord[];
   const result = buildAuditAnalytics(plan, engagements, findings, tests);
   assert.equal(result.auditEffectiveness, 50);
   assert.equal(result.approvedTests, 2);
   assert.equal(result.awaitingReviewTests, 3);
-  assert.equal(result.legacyTests, 2);
+  assert.equal(result.legacyTests, 3);
 });
 
 test('audit analytics expose unavailable states without recorded source evidence', () => {

@@ -78,12 +78,26 @@ export function buildAuditAnalytics(
 }
 
 export function summarizeAuditTests(tests: AuditTestRecord[]) {
-  const isLegacy = (item: AuditTestRecord) => !item.controlId
-    || !item.auditorUserId
-    || (item.reviewStatus === 'approved' && (!item.executedByUserId || !item.reviewer));
+  const hasGovernedIntake = (item: AuditTestRecord) => Boolean(
+    item.controlId
+    && item.auditorUserId
+    && item.evidence.length > 0,
+  );
+  const hasIndependentApproval = (item: AuditTestRecord) => Boolean(
+    item.reviewStatus === 'approved'
+    && item.testingResult !== 'not_tested'
+    && item.conclusion?.trim()
+    && item.executedByUserId
+    && item.reviewer
+    && item.executedByUserId !== item.reviewer
+    && item.reviewDate
+    && item.reviewRationale?.trim(),
+  );
+  const isLegacy = (item: AuditTestRecord) => !hasGovernedIntake(item)
+    || (item.reviewStatus === 'approved' && !hasIndependentApproval(item));
   const legacyTests = tests.filter(isLegacy);
   const governedTests = tests.filter((item) => !isLegacy(item));
-  const approvedTests = governedTests.filter((item) => item.reviewStatus === 'approved' && item.executedByUserId && item.reviewer);
+  const approvedTests = governedTests.filter(hasIndependentApproval);
   return {
     approved: approvedTests.length,
     governed: governedTests.length,
