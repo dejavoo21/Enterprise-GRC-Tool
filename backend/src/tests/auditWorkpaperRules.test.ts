@@ -43,10 +43,11 @@ test('normalizes bounded review rationale', () => {
 });
 
 test('permits submission only from draft or rejected status', () => {
-  assert.doesNotThrow(() => assertWorkpaperSubmission('draft'));
-  assert.doesNotThrow(() => assertWorkpaperSubmission('rejected'));
-  assert.throws(() => assertWorkpaperSubmission('in_review'), /Only draft or rejected/);
-  assert.throws(() => assertWorkpaperSubmission('approved'), /Only draft or rejected/);
+  assert.doesNotThrow(() => assertWorkpaperSubmission('draft', 'creator-1'));
+  assert.doesNotThrow(() => assertWorkpaperSubmission('rejected', 'creator-1'));
+  assert.throws(() => assertWorkpaperSubmission('in_review', 'creator-1'), /Only draft or rejected/);
+  assert.throws(() => assertWorkpaperSubmission('approved', 'creator-1'), /Only draft or rejected/);
+  assert.throws(() => assertWorkpaperSubmission('draft', null), /governed adoption/);
 });
 
 test('requires an independent reviewer for an in-review workpaper', () => {

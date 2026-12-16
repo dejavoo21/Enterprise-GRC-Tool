@@ -62,8 +62,9 @@ export function normalizeWorkpaperReviewRationale(value: unknown) {
   return rationale;
 }
 
-export function assertWorkpaperSubmission(status: AuditWorkpaperRecord['reviewStatus']) {
+export function assertWorkpaperSubmission(status: AuditWorkpaperRecord['reviewStatus'], createdByUserId: string | null) {
   if (status !== 'draft' && status !== 'rejected') throw new AuditWorkpaperValidationError('Only draft or rejected workpapers can be submitted for review.');
+  if (!createdByUserId) throw new AuditWorkpaperValidationError('Legacy workpapers require governed adoption before review submission.');
 }
 
 export function assertWorkpaperDecision(status: AuditWorkpaperRecord['reviewStatus'], submittedByUserId: string | null, actorUserId: string) {

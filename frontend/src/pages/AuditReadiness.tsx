@@ -271,7 +271,7 @@ export function AuditReadiness() {
       { label: 'Completed Audits', value: state.summary.completedAudits, detail: 'Closed audit engagements', tone: 'success' as const },
       { label: 'Open Findings', value: state.summary.openFindings, detail: 'Findings still requiring action', tone: 'danger' as const },
       { label: 'Overdue Findings', value: state.summary.overdueFindings, detail: 'Past target date or overdue status', tone: 'danger' as const },
-      { label: 'Audit Readiness', value: `${state.summary.auditReadiness}%`, detail: 'Control testing pass posture', tone: 'warning' as const },
+      { label: 'Audit Readiness', value: state.summary.approvedTests ? `${state.summary.auditReadiness}%` : 'Not assessed', detail: `${state.summary.approvedTests} approved · ${state.summary.awaitingReviewTests} awaiting review · ${state.summary.legacyTests} legacy/unadopted`, tone: 'warning' as const },
       { label: 'Evidence Readiness', value: `${state.summary.evidenceReadiness}%`, detail: 'Submitted or approved evidence', tone: 'success' as const },
     ];
   }, [state]);
@@ -670,7 +670,9 @@ export function AuditReadiness() {
               <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Audit Analytics</div>
               <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[2], fontSize: theme.typography.sizes.sm }}>
                 <div>Repeat findings: {state.analytics.repeatFindings ?? 'Not assessed'}</div>
-                <div>Audit effectiveness: {state.analytics.auditEffectiveness == null ? 'Not assessed' : `${state.analytics.auditEffectiveness}%`}</div>
+                <div>Audit effectiveness: {state.analytics.auditEffectiveness == null ? 'Not assessed' : `${state.analytics.auditEffectiveness}%`} ({state.analytics.approvedTests} independently approved denominator)</div>
+                <div>Awaiting/rejected review: {state.analytics.awaitingReviewTests}</div>
+                <div>Legacy or unadopted tests: {state.analytics.legacyTests}</div>
                 <div>Auditor productivity: {state.analytics.auditorProductivity == null ? 'Not assessed' : `${state.analytics.auditorProductivity} hrs average`}</div>
                 <div>Top risk areas: {state.analytics.topRiskAreas.join(', ') || 'No linked findings'}</div>
               </div>

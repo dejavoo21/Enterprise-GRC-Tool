@@ -19,7 +19,7 @@ test('migration adds workspace-scoped immutable workpaper review history', () =>
 
 test('repository serializes lifecycle transitions and records immutable events', () => {
   assert.match(repository, /SELECT \* FROM audit_workpapers WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/g);
-  assert.match(repository, /assertWorkpaperSubmission\(current\.review_status\)/);
+  assert.match(repository, /assertWorkpaperSubmission\(current\.review_status,current\.created_by_user_id\)/);
   assert.match(repository, /assertWorkpaperDecision\(current\.review_status,current\.submitted_by_user_id,actorUserId\)/);
   assert.match(repository, /audit_workpaper_review_events/);
   assert.match(repository, /await client\.query\('ROLLBACK'\)/);

@@ -43,8 +43,8 @@ test('framework readiness follows persisted plan and engagement relationships', 
 
 test('audit analytics do not allocate unlinked findings or fabricate trends', () => {
   const tests = [
-    { testingResult: 'pass' },
-    { testingResult: 'exception' },
+    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-1', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
+    { testingResult: 'exception', reviewStatus: 'approved', controlId: 'control-2', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
   ] as AuditTestRecord[];
   const result = buildAuditAnalytics(plan, engagements, findings, tests);
 
@@ -60,7 +60,26 @@ test('audit analytics do not allocate unlinked findings or fabricate trends', ()
   assert.deepEqual(result.topRiskAreas, ['Security', 'Technology']);
   assert.deepEqual(result.controlFailureTrends, []);
   assert.equal(result.auditEffectiveness, 50);
+  assert.equal(result.approvedTests, 2);
+  assert.equal(result.awaitingReviewTests, 0);
+  assert.equal(result.legacyTests, 0);
   assert.equal(result.auditorProductivity, 30);
+});
+
+test('audit assurance excludes draft, submitted, rejected and unadopted legacy results', () => {
+  const tests = [
+    { testingResult: 'pass', reviewStatus: 'draft', controlId: 'control-1', auditorUserId: 'auditor-1', executedByUserId: null, reviewer: null },
+    { testingResult: 'pass', reviewStatus: 'in_review', controlId: 'control-2', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: null },
+    { testingResult: 'pass', reviewStatus: 'rejected', controlId: 'control-3', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
+    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-4', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
+    { testingResult: 'fail', reviewStatus: 'approved', controlId: 'control-5', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
+    { testingResult: 'pass', reviewStatus: 'approved', controlId: null, auditorUserId: null, executedByUserId: null, reviewer: null },
+  ] as AuditTestRecord[];
+  const result = buildAuditAnalytics(plan, engagements, findings, tests);
+  assert.equal(result.auditEffectiveness, 50);
+  assert.equal(result.approvedTests, 2);
+  assert.equal(result.awaitingReviewTests, 3);
+  assert.equal(result.legacyTests, 1);
 });
 
 test('audit analytics expose unavailable states without recorded source evidence', () => {

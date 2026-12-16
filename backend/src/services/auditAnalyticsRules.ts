@@ -46,6 +46,7 @@ export function buildAuditAnalytics(
   findings: AuditFindingRecord[],
   tests: AuditTestRecord[],
 ): AuditAnalyticsSummary {
+  const assurance = summarizeAuditTests(tests);
   const countFindings = (items: AnnualAuditPlanItem[]) => {
     const engagementIds = engagementIdsForPlanItems(engagements, new Set(items.map((item) => item.id)));
     return findings.filter((item) => engagementIds.has(item.engagementId)).length;
@@ -68,7 +69,24 @@ export function buildAuditAnalytics(
       .slice(0, 5)
       .map((item) => item.department),
     controlFailureTrends: [],
-    auditEffectiveness: tests.length ? Math.round((tests.filter((item) => item.testingResult === 'pass').length / tests.length) * 100) : null,
+    auditEffectiveness: assurance.effectiveness,
+    approvedTests: assurance.approved,
+    awaitingReviewTests: assurance.awaitingReview,
+    legacyTests: assurance.legacy,
     auditorProductivity: plan.length ? Math.round(plan.reduce((sum, item) => sum + item.hours, 0) / plan.length) : null,
+  };
+}
+
+export function summarizeAuditTests(tests: AuditTestRecord[]) {
+  const governedTests = tests.filter((item) => item.controlId && item.auditorUserId);
+  const approvedTests = governedTests.filter((item) => item.reviewStatus === 'approved' && item.executedByUserId && item.reviewer);
+  return {
+    approved: approvedTests.length,
+    governed: governedTests.length,
+    awaitingReview: governedTests.filter((item) => item.reviewStatus !== 'approved' || !item.executedByUserId || !item.reviewer).length,
+    legacy: tests.filter((item) => !item.controlId || !item.auditorUserId || (item.reviewStatus === 'approved' && (!item.executedByUserId || !item.reviewer))).length,
+    effectiveness: approvedTests.length
+      ? Math.round((approvedTests.filter((item) => item.testingResult === 'pass').length / approvedTests.length) * 100)
+      : null,
   };
 }

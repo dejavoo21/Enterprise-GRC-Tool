@@ -160,7 +160,7 @@ export interface AuditTestRecord {
 export interface AuditTestReviewEvent {
   id:string; workspaceId:string; auditTestId:string; action:'created'|'submitted'|'approved'|'rejected';
   fromStatus:AuditTestRecord['reviewStatus']|null; toStatus:AuditTestRecord['reviewStatus']; actorUserId:string;
-  testingResult:Exclude<AuditTestResult,'not_tested'>|null; rationale:string; createdAt:string;
+  testingResult:Exclude<AuditTestResult,'not_tested'>|null; conclusionSnapshot:string|null; evidenceIdsSnapshot:string[]; rationale:string; createdAt:string;
 }
 
 export interface AuditFindingRecord {
@@ -254,7 +254,7 @@ export interface AuditEvidenceRequestRecord {
   updatedAt: string;
 }
 
-export interface AuditEvidenceRequestReviewEvent {id:string;workspaceId:string;requestId:string;action:'created'|'submitted'|'approved'|'rejected';fromStatus:AuditEvidenceRequestRecord['status']|null;toStatus:AuditEvidenceRequestRecord['status'];actorUserId:string;rationale:string;createdAt:string;}
+export interface AuditEvidenceRequestReviewEvent {id:string;workspaceId:string;requestId:string;action:'created'|'submitted'|'approved'|'rejected';fromStatus:AuditEvidenceRequestRecord['status']|null;toStatus:AuditEvidenceRequestRecord['status'];actorUserId:string;evidenceIdsSnapshot:string[];rationale:string;createdAt:string;}
 
 export interface AuditCalendarEvent {
   id: string;
@@ -280,6 +280,9 @@ export interface AuditAnalyticsSummary {
   topRiskAreas: string[];
   controlFailureTrends: Array<{ label: string; value: number }>;
   auditEffectiveness: number | null;
+  approvedTests: number;
+  awaitingReviewTests: number;
+  legacyTests: number;
   auditorProductivity: number | null;
 }
 
@@ -313,6 +316,9 @@ export interface AuditCommandCenterSummary {
   auditReadiness: number;
   controlCoverage: number;
   evidenceReadiness: number;
+  approvedTests: number;
+  awaitingReviewTests: number;
+  legacyTests: number;
 }
 
 export interface AuditManagementState {
