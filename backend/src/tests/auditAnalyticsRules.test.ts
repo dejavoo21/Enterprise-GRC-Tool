@@ -74,12 +74,13 @@ test('audit assurance excludes draft, submitted, rejected and unadopted legacy r
     { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-4', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
     { testingResult: 'fail', reviewStatus: 'approved', controlId: 'control-5', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1' },
     { testingResult: 'pass', reviewStatus: 'approved', controlId: null, auditorUserId: null, executedByUserId: null, reviewer: null },
+    { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-legacy', auditorUserId: 'auditor-1', executedByUserId: null, reviewer: null },
   ] as AuditTestRecord[];
   const result = buildAuditAnalytics(plan, engagements, findings, tests);
   assert.equal(result.auditEffectiveness, 50);
   assert.equal(result.approvedTests, 2);
   assert.equal(result.awaitingReviewTests, 3);
-  assert.equal(result.legacyTests, 1);
+  assert.equal(result.legacyTests, 2);
 });
 
 test('audit analytics expose unavailable states without recorded source evidence', () => {

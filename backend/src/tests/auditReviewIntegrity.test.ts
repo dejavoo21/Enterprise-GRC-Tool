@@ -24,13 +24,14 @@ test('command-center assurance uses only independently approved governed tests',
     testRecord({ id: 'submitted-pass', reviewStatus: 'in_review', reviewer: null }),
     testRecord({ id: 'rejected-pass', reviewStatus: 'rejected' }),
     testRecord({ id: 'legacy-pass', controlId: null, auditorUserId: null, executedByUserId: null, reviewer: null }),
+    testRecord({ id: 'legacy-approved-pass', reviewStatus: 'approved', executedByUserId: null, reviewer: null }),
   ];
   const result = buildSummary([], [], tests, [] as AuditEvidenceRequestRecord[]);
   assert.equal(result.auditReadiness, 50);
   assert.equal(result.controlCoverage, 50);
   assert.equal(result.approvedTests, 2);
   assert.equal(result.awaitingReviewTests, 2);
-  assert.equal(result.legacyTests, 1);
+  assert.equal(result.legacyTests, 2);
 });
 
 test('governed transitions write ledger entries before commit and roll back on failure', () => {
@@ -85,9 +86,16 @@ test('ledger insertion failure rolls back the governed workpaper transition', as
 test('submission history preserves reconstructable fieldwork and Evidence snapshots', () => {
   assert.match(migration, /conclusion_snapshot TEXT/);
   assert.match(migration, /evidence_ids_snapshot TEXT\[\]/);
+  assert.match(migration, /evidence_ids_snapshot IS NOT NULL AND\s+cardinality\(evidence_ids_snapshot\) > 0/);
   assert.match(migration, /Existing events remain unchanged/);
   assert.match(repository, /input\.conclusion,evidenceIds/);
   assert.match(repository, /rationale,evidenceIds/);
+});
+
+test('transactional audit activity preserves human-readable target names', () => {
+  assert.match(repository, /targetName:updated\.title/);
+  assert.match(repository, /targetName:updated\.control_title\|\|updated\.control_tested/);
+  assert.match(repository, /targetName:updated\.request_title/);
 });
 
 test('legacy records fail closed and fieldwork intake requires canonical Evidence', () => {

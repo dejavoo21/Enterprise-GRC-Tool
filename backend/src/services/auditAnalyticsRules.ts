@@ -78,13 +78,17 @@ export function buildAuditAnalytics(
 }
 
 export function summarizeAuditTests(tests: AuditTestRecord[]) {
-  const governedTests = tests.filter((item) => item.controlId && item.auditorUserId);
+  const isLegacy = (item: AuditTestRecord) => !item.controlId
+    || !item.auditorUserId
+    || (item.reviewStatus === 'approved' && (!item.executedByUserId || !item.reviewer));
+  const legacyTests = tests.filter(isLegacy);
+  const governedTests = tests.filter((item) => !isLegacy(item));
   const approvedTests = governedTests.filter((item) => item.reviewStatus === 'approved' && item.executedByUserId && item.reviewer);
   return {
     approved: approvedTests.length,
     governed: governedTests.length,
     awaitingReview: governedTests.filter((item) => item.reviewStatus !== 'approved' || !item.executedByUserId || !item.reviewer).length,
-    legacy: tests.filter((item) => !item.controlId || !item.auditorUserId || (item.reviewStatus === 'approved' && (!item.executedByUserId || !item.reviewer))).length,
+    legacy: legacyTests.length,
     effectiveness: approvedTests.length
       ? Math.round((approvedTests.filter((item) => item.testingResult === 'pass').length / approvedTests.length) * 100)
       : null,
