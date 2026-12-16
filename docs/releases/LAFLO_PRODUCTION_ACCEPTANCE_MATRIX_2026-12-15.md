@@ -33,7 +33,7 @@ This matrix consolidates the current release evidence. It distinguishes deployed
 
 ## Cumulative Local Candidate Position
 
-The corrective source tip `43cece71bb1148d89be2145faa60bfee840c9a85` on local branch `codex/audit-review-corrections` is based on reviewed PR #7 tip `d03a5f8566f4cef976e61aeca2252e62bcee8002` and deployed frontend commit `c74b529144cbb3cb0675a16dbd684cbffa4759bd`. Before this matrix coordination update it is 37 commits ahead of the deployed frontend baseline and changes 41 files with 1,968 additions and 108 deletions. This is a combined frontend, backend, migration, test and evidence candidate; it is not equivalent to the previous frontend-only release. PR #7 remains at `d03a5f8`; the corrective tip has not been published.
+The published corrective source tip is `4283c636638e0c23ab5d90980cd0b3f8ee37a17a` on `codex/workflow-permission-integrity`; draft PR #7 and hosted run `49844336384` cover that exact head. The newer local hardening tip `d8cd062efe218f0cd029073f4027ccec187a6cf1` on `codex/audit-review-corrections` is based on that published head and deployed frontend commit `c74b529144cbb3cb0675a16dbd684cbffa4759bd`. It is 40 commits ahead of the deployed frontend baseline and changes 41 files with 1,999 additions and 109 deletions. This is a combined frontend, backend, migration, test and evidence candidate; it is not equivalent to the previous frontend-only release. The local hardening has not been published.
 
 Complete commit inventory, in order:
 
@@ -46,7 +46,7 @@ Complete commit inventory, in order:
 - Governed Audit fieldwork intake and review: `677351ce`, `a25f836a`, `4c30b627`, `0ebda6ba`.
 - Audit remediation integrity: `0a2a7fae`, `3efd6950`.
 - Governed Audit Evidence Request review: `790936a7`, `65ab3879`.
-- Consolidated review evidence and P1 corrections: `d03a5f85`, `43cece71`.
+- Consolidated review evidence, P1 corrections, publication evidence and local hardening: `d03a5f85`, `43cece71`, `4283c636`, `5c85974a`, `d8cd062e`.
 
 Migration ownership and order are explicit:
 
@@ -59,7 +59,7 @@ Migration ownership and order are explicit:
 
 All six migrations are additive and transaction wrapped. They preserve existing rows without inventing creator, submitter, reviewer, result, Evidence-set or approval provenance. Migrations 97 and 99 use `NOT VALID` checks for legacy compatibility; lifecycle routes block legacy records that lack required provenance rather than silently adopting them. Source tests cover exact-workspace parent/Evidence validation, row locking, self-review denial, atomic ledger/history writes, injected ledger-failure rollback, immutable submission snapshots and migration dependency order. Safe recovery remains fail closed: migrations 94-99 have not been executed, no catalog or legacy-row reconciliation has been performed for this candidate, and no destructive rollback is proposed. A later release requires fresh read-only compatibility checks, a verified backup and separately authorised migration execution with bounded lock/statement timeouts.
 
-Combined offline validation at exact corrective source tip `43cece71bb1148d89be2145faa60bfee840c9a85`:
+Combined offline validation at published corrective tip `4283c636638e0c23ab5d90980cd0b3f8ee37a17a`, plus focused validation at local hardening tip `d8cd062efe218f0cd029073f4027ccec187a6cf1`:
 
 - Backend production TypeScript build: passed.
 - Frontend production build: passed, 259 modules transformed.
@@ -67,8 +67,9 @@ Combined offline validation at exact corrective source tip `43cece71bb1148d89be2
 - Deterministic migration validation: passed, 99 ordered entries and checksums.
 - Complete eligible server-free backend suite: 1,173 passed, zero failed and six intentional database/environment-dependent skips. The wildcard local command also selected the explicitly excluded PostgreSQL integration file; its no-database failure is not server-free evidence.
 - Scoped whitespace and added-line credential checks: passed for the latest Audit slice; the cumulative diff remains clean under `git diff --check`.
+- Local hardening validation: backend TypeScript passed, all 77 server-free Audit tests passed, revised migration 99 checksum validated in the 99-entry manifest, and whitespace checks passed. The frontend was unchanged by this hardening.
 
-PostgreSQL compatibility, migration execution, trigger/constraint/locking behavior, authenticated browser rendering, live multi-user independent decisions, Activity Ledger persistence and legacy-row reconciliation remain unverified. PR #7 remains published only through `d03a5f8`; the corrective branch has not been pushed and these commits do not authorize publication, migration, deployment, production writes or configuration changes.
+PostgreSQL compatibility, migration execution, trigger/constraint/locking behavior, authenticated browser rendering, live multi-user independent decisions, Activity Ledger persistence and legacy-row reconciliation remain unverified. PR #7 is published through `4283c636`; local hardening `d8cd062e` has not been pushed, and these records do not authorize publication, migration, deployment, production writes or configuration changes.
 
 ## Server-Free Role Matrix Evidence
 
