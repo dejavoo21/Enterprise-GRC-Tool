@@ -68,6 +68,7 @@ Combined offline validation at published corrective tip `4283c636638e0c23ab5d909
 - Complete eligible server-free backend suite: 1,173 passed, zero failed and six intentional database/environment-dependent skips. The wildcard local command also selected the explicitly excluded PostgreSQL integration file; its no-database failure is not server-free evidence.
 - Scoped whitespace and added-line credential checks: passed for the latest Audit slice; the cumulative diff remains clean under `git diff --check`.
 - Local hardening validation: backend TypeScript passed, all 77 server-free Audit tests passed, revised migration 99 checksum validated in the 99-entry manifest, and whitespace checks passed. The frontend was unchanged by this hardening.
+- Complete eligible backend regression at the final local lineage: 241 files, 1,180 tests, 1,174 passed, zero failed and six intentional skips. The same hosted-CI exclusion was applied; bounded Windows batches were used only to avoid the command-line length limit.
 
 PostgreSQL compatibility, migration execution, trigger/constraint/locking behavior, authenticated browser rendering, live multi-user independent decisions, Activity Ledger persistence and legacy-row reconciliation remain unverified. PR #7 is published through `4283c636`; local hardening `02ca5ef7` has not been pushed, and these records do not authorize publication, migration, deployment, production writes or configuration changes.
 
