@@ -4,10 +4,10 @@ BEGIN;
 
 ALTER TABLE audit_test_review_events
   ADD COLUMN IF NOT EXISTS conclusion_snapshot TEXT,
-  ADD COLUMN IF NOT EXISTS evidence_ids_snapshot TEXT[];
+  ADD COLUMN IF NOT EXISTS evidence_ids_snapshot UUID[];
 
 ALTER TABLE audit_evidence_request_review_events
-  ADD COLUMN IF NOT EXISTS evidence_ids_snapshot TEXT[];
+  ADD COLUMN IF NOT EXISTS evidence_ids_snapshot UUID[];
 
 DO $$ BEGIN
   ALTER TABLE audit_test_review_events

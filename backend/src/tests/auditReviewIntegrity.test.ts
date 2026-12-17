@@ -86,7 +86,7 @@ test('ledger insertion failure rolls back the governed workpaper transition', as
 
 test('submission history preserves reconstructable fieldwork and Evidence snapshots', () => {
   assert.match(migration, /conclusion_snapshot TEXT/);
-  assert.match(migration, /evidence_ids_snapshot TEXT\[\]/);
+  assert.match(migration, /evidence_ids_snapshot UUID\[\]/);
   assert.match(migration, /evidence_ids_snapshot IS NOT NULL AND\s+cardinality\(evidence_ids_snapshot\) > 0/);
   assert.match(migration, /Existing events remain unchanged/);
   assert.match(repository, /input\.conclusion,evidenceIds/);

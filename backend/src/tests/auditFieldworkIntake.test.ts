@@ -14,6 +14,7 @@ test('migration preserves legacy rows and adds same-workspace canonical links',(
   assert.match(migration,/ADD COLUMN IF NOT EXISTS control_id TEXT/);
   assert.match(migration,/testing_result IN \('not_tested','pass','fail','exception','observation'\)/);
   assert.match(migration,/REFERENCES controls\(id, workspace_id\) ON DELETE RESTRICT/);
+  assert.match(migration,/evidence_id UUID NOT NULL/);
   assert.match(migration,/REFERENCES evidence\(workspace_id, id\) ON DELETE RESTRICT/);
   assert.doesNotMatch(migration,/UPDATE audit_tests/);
 });
@@ -22,7 +23,7 @@ test('repository atomically derives canonical facts and records only not-tested 
   const operation=repository.slice(repository.indexOf('export async function createAuditTest'),repository.indexOf('export async function listFindings'));
   assert.match(operation,/FROM audit_engagements WHERE workspace_id=\$1 AND id=\$2 FOR KEY SHARE/);
   assert.match(operation,/FROM controls WHERE workspace_id=\$1 AND id=\$2 AND archived_at IS NULL FOR KEY SHARE/);
-  assert.match(operation,/FROM evidence WHERE workspace_id=\$1 AND id=ANY\(\$2::text\[\]\) FOR KEY SHARE/);
+  assert.match(operation,/FROM evidence WHERE workspace_id=\$1 AND id=ANY\(\$2::uuid\[\]\) FOR KEY SHARE/);
   assert.match(operation,/'not_tested'/);
   assert.match(operation,/NULL,'draft',NULL/);
   assert.match(operation,/audit_test_evidence_links/);

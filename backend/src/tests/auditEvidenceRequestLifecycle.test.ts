@@ -12,6 +12,7 @@ const modal=read('../frontend/src/components/AuditEntryModal.tsx');
 
 test('migration adds same-workspace canonical Evidence links and immutable review history',()=>{
   assert.match(migration,/FOREIGN KEY\(workspace_id,request_id\) REFERENCES audit_evidence_requests\(workspace_id,id\) ON DELETE RESTRICT/);
+  assert.match(migration,/evidence_id UUID NOT NULL/);
   assert.match(migration,/FOREIGN KEY\(workspace_id,evidence_id\) REFERENCES evidence\(workspace_id,id\) ON DELETE RESTRICT/);
   assert.match(migration,/action TEXT NOT NULL CHECK\(action IN \('created','submitted','approved','rejected'\)\)/);
   assert.match(migration,/BEFORE UPDATE OR DELETE ON audit_evidence_request_review_events/);
@@ -22,11 +23,11 @@ test('repository validates parents under lock and records review events transact
   const create=repository.slice(repository.indexOf('export async function createEvidenceRequest'),repository.indexOf('export async function submitEvidenceRequest'));
   const submit=repository.slice(repository.indexOf('export async function submitEvidenceRequest'),repository.indexOf('export async function decideEvidenceRequest'));
   const decision=repository.slice(repository.indexOf('export async function decideEvidenceRequest'),repository.indexOf('export async function listEvidenceRequestReviewHistory'));
-  assert.match(create,/FROM evidence WHERE workspace_id=\$1 AND id=ANY\(\$2::text\[\]\) FOR KEY SHARE/);
+  assert.match(create,/FROM evidence WHERE workspace_id=\$1 AND id=ANY\(\$2::uuid\[\]\) FOR KEY SHARE/);
   assert.match(create,/FROM audit_engagements\s+WHERE workspace_id = \$2 AND id = \$3/);
   assert.match(create,/audit_evidence_request_review_events/);
   assert.match(submit,/audit_evidence_requests WHERE workspace_id=\$1 AND id=\$2 FOR UPDATE/);
-  assert.match(submit,/FROM evidence WHERE workspace_id=\$1 AND id=ANY\(\$2::text\[\]\) FOR KEY SHARE/);
+  assert.match(submit,/FROM evidence WHERE workspace_id=\$1 AND id=ANY\(\$2::uuid\[\]\) FOR KEY SHARE/);
   assert.match(submit,/assertEvidenceRequestSubmission/);
   assert.match(decision,/assertEvidenceRequestDecision/);
   for(const value of [create,submit,decision]){assert.match(value,/BEGIN/);assert.match(value,/COMMIT/);assert.match(value,/ROLLBACK/);}
