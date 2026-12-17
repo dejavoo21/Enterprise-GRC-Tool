@@ -109,6 +109,7 @@ export function resolveActivityTarget(entry: Pick<ActivityLedgerEntry, 'targetId
   if (entry.targetType === 'audit_plan_item') return target('audit-readiness', 'Open Audit Plan Item', id ? `recordType=audit_plan_item&record=${id}` : undefined);
   if (entry.targetType === 'audit_engagement') return target('audit-readiness', 'Open Audit Engagement', id ? `recordType=audit_engagement&record=${id}` : undefined);
   if (entry.targetType === 'audit_workpaper') return target('audit-readiness', 'Open Audit Workpaper', id ? `recordType=audit_workpaper&record=${id}` : undefined);
+  if (entry.targetType === 'audit_test') return target('audit-readiness', 'Open Audit Test', id ? `recordType=audit_test&record=${id}` : undefined);
   if (entry.targetType === 'audit_finding') return target('audit-readiness', 'Open Audit Finding', id ? `recordType=audit_finding&record=${id}` : undefined);
   if (entry.targetType === 'audit_recommendation') return target('audit-readiness', 'Open Audit Recommendation', id ? `recordType=audit_recommendation&record=${id}` : undefined);
   if (entry.targetType === 'governance_document') return target('governance-documents', 'Open Governance Document', id ? `source=${id}` : undefined);

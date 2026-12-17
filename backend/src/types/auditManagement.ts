@@ -23,7 +23,8 @@ export type AuditStatus =
 export type AuditPriority = 'low' | 'medium' | 'high' | 'critical';
 export type AuditFindingStatus = 'open' | 'in_progress' | 'ready_for_validation' | 'closed' | 'overdue';
 export type AuditRiskLevel = 'low' | 'medium' | 'high' | 'critical';
-export type AuditTestResult = 'pass' | 'fail' | 'exception' | 'observation';
+export type AuditTestResult = 'not_tested' | 'pass' | 'fail' | 'exception' | 'observation';
+export type AuditTestMethod = 'document_review' | 'interview' | 'observation' | 'walkthrough' | 'inspection' | 'reperformance' | 'sampling';
 export type AuditUniverseEntityType =
   | 'business_unit'
   | 'application'
@@ -104,9 +105,28 @@ export interface AuditWorkpaperRecord {
   observations: string[];
   attachments: string[];
   reviewerSignoff: string | null;
+  createdByUserId: string | null;
+  reviewStatus: 'draft' | 'in_review' | 'approved' | 'rejected';
+  submittedByUserId: string | null;
+  submittedAt: string | null;
+  reviewedByUserId: string | null;
+  reviewedAt: string | null;
+  reviewRationale: string | null;
   versionTag: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AuditWorkpaperReviewEvent {
+  id: string;
+  workspaceId: string;
+  workpaperId: string;
+  action: 'created' | 'submitted' | 'approved' | 'rejected';
+  fromStatus: AuditWorkpaperRecord['reviewStatus'] | null;
+  toStatus: AuditWorkpaperRecord['reviewStatus'];
+  actorUserId: string;
+  rationale: string;
+  createdAt: string;
 }
 
 export interface AuditTestRecord {
@@ -114,14 +134,33 @@ export interface AuditTestRecord {
   workspaceId: string;
   engagementId: string;
   controlTested: string;
+  controlId: string | null;
+  controlTitle: string | null;
   controlOwner: string;
+  testObjective: string | null;
+  testProcedure: string | null;
+  testMethod: AuditTestMethod | null;
+  samplingApproach: string | null;
+  sampleReference: string | null;
+  auditorUserId: string | null;
+  executedByUserId: string | null;
+  completedAt: string | null;
+  conclusion: string | null;
   testingResult: AuditTestResult;
   evidence: string[];
-  reviewer: string;
+  reviewer: string | null;
+  reviewStatus: 'draft' | 'in_review' | 'approved' | 'rejected';
+  reviewRationale: string | null;
   reviewDate: string | null;
   notes: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AuditTestReviewEvent {
+  id:string; workspaceId:string; auditTestId:string; action:'created'|'submitted'|'approved'|'rejected';
+  fromStatus:AuditTestRecord['reviewStatus']|null; toStatus:AuditTestRecord['reviewStatus']; actorUserId:string;
+  testingResult:Exclude<AuditTestResult,'not_tested'>|null; conclusionSnapshot:string|null; evidenceIdsSnapshot:string[]; rationale:string; createdAt:string;
 }
 
 export interface AuditFindingRecord {
@@ -206,9 +245,16 @@ export interface AuditEvidenceRequestRecord {
   status: 'requested' | 'submitted' | 'approved' | 'expired';
   evidenceReuseCount: number;
   linkedEvidence: string[];
+  submittedByUserId: string | null;
+  submittedAt: string | null;
+  reviewedByUserId: string | null;
+  reviewedAt: string | null;
+  reviewRationale: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface AuditEvidenceRequestReviewEvent {id:string;workspaceId:string;requestId:string;action:'created'|'submitted'|'approved'|'rejected';fromStatus:AuditEvidenceRequestRecord['status']|null;toStatus:AuditEvidenceRequestRecord['status'];actorUserId:string;evidenceIdsSnapshot:string[];rationale:string;createdAt:string;}
 
 export interface AuditCalendarEvent {
   id: string;
@@ -222,7 +268,7 @@ export interface AuditCalendarEvent {
 
 export interface AuditFrameworkReadiness {
   framework: string;
-  readinessPercent: number;
+  readinessPercent: number | null;
   openFindings: number;
   evidenceReadiness: number;
 }
@@ -234,6 +280,9 @@ export interface AuditAnalyticsSummary {
   topRiskAreas: string[];
   controlFailureTrends: Array<{ label: string; value: number }>;
   auditEffectiveness: number | null;
+  approvedTests: number;
+  awaitingReviewTests: number;
+  legacyTests: number;
   auditorProductivity: number | null;
 }
 
@@ -267,6 +316,9 @@ export interface AuditCommandCenterSummary {
   auditReadiness: number;
   controlCoverage: number;
   evidenceReadiness: number;
+  approvedTests: number;
+  awaitingReviewTests: number;
+  legacyTests: number;
 }
 
 export interface AuditManagementState {

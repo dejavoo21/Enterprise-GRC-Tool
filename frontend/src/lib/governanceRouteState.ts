@@ -14,8 +14,15 @@ export function claimGovernanceDeepLink(openedDeepLink: MutableRef<string>, key:
   return true;
 }
 
-export function clearGovernanceDeepLinkWhenAbsent(openedDeepLink: MutableRef<string>, requestedRecordId: string) {
-  if (!requestedRecordId) openedDeepLink.current = '';
+export function clearGovernanceDeepLinkWhenAbsent(
+  selectionSequence: MutableRef<number>,
+  openedDeepLink: MutableRef<string>,
+  requestedRecordId: string,
+) {
+  if (requestedRecordId) return false;
+  selectionSequence.current += 1;
+  openedDeepLink.current = '';
+  return true;
 }
 
 export function isCurrentGovernanceSelection(

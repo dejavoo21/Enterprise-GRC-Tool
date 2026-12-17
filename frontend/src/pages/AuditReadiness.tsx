@@ -6,6 +6,7 @@ import {
   Card,
   DataTableShell,
   EmptyStatePanel,
+  Modal,
   PageHeader,
   PageSectionCard,
   PageToolbar,
@@ -20,9 +21,20 @@ import {
   createAuditFinding,
   createAuditPlanItem,
   createAuditRecommendation,
+  createAuditTest,
+  decideAuditTest,
+  createAuditWorkpaper,
+  decideAuditWorkpaper,
   decideAuditActionVerification,
+  decideAuditEvidenceRequest,
+  fetchAuditEvidenceRequestHistory,
   fetchAuditManagementState,
+  fetchAuditTestHistory,
+  fetchAuditWorkpaperHistory,
+  submitAuditWorkpaper,
+  submitAuditTest,
   submitAuditActionForVerification,
+  submitAuditEvidenceRequest,
 } from '../lib/api';
 import type { AuditEntryKind } from '../components/AuditEntryModal';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -32,12 +44,16 @@ import { theme } from '../theme';
 import type {
   AnnualAuditPlanItem,
   AuditEngagementRecord,
+  AuditEvidenceRequestReviewEvent,
   AuditFindingRecord,
   AuditManagementState,
   AuditPriority,
   AuditRecommendationRecord,
   AuditStatus,
+  AuditTestRecord,
+  AuditTestReviewEvent,
   AuditWorkpaperRecord,
+  AuditWorkpaperReviewEvent,
 } from '../types/auditManagement';
 import type { ApiResponse, EvidenceItem } from '../types/evidence';
 import { FrameworkAssessmentScopePanel } from '../components/FrameworkAssessmentScopePanel';
@@ -76,8 +92,8 @@ const priorityBadge: Record<AuditPriority, 'default' | 'warning' | 'danger' | 's
   critical: 'danger',
 };
 
-type DirectAuditRecordType = 'audit_plan_item' | 'audit_engagement' | 'audit_workpaper' | 'audit_finding' | 'audit_recommendation';
-const directAuditRecordTypes: DirectAuditRecordType[] = ['audit_plan_item','audit_engagement','audit_workpaper','audit_finding','audit_recommendation'];
+type DirectAuditRecordType = 'audit_plan_item' | 'audit_engagement' | 'audit_workpaper' | 'audit_test' | 'audit_finding' | 'audit_recommendation';
+const directAuditRecordTypes: DirectAuditRecordType[] = ['audit_plan_item','audit_engagement','audit_workpaper','audit_test','audit_finding','audit_recommendation'];
 
 interface DirectAuditRecord {
   id: string;
@@ -90,18 +106,19 @@ function formatDate(value?: string | null) {
   return value ? new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Not scheduled';
 }
 
-function MiniBarList({ items }: { items: Array<{ label: string; value: number }> }) {
-  const maxValue = Math.max(...items.map((item) => item.value), 1);
+function MiniBarList({ items, percentage = false }: { items: Array<{ label: string; value: number | null }>; percentage?: boolean }) {
+  const numericValues = items.flatMap((item) => item.value == null ? [] : [item.value]);
+  const maxValue = percentage ? 100 : Math.max(...numericValues, 1);
   return (
     <div style={{ display: 'grid', gap: theme.spacing[2] }}>
       {items.map((item) => (
         <div key={item.label} style={{ display: 'grid', gap: theme.spacing[1] }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], fontSize: theme.typography.sizes.sm }}>
             <span style={{ color: theme.colors.text.main }}>{item.label}</span>
-            <span style={{ color: theme.colors.text.secondary }}>{item.value}</span>
+            <span style={{ color: theme.colors.text.secondary }}>{item.value == null ? 'Not available' : `${item.value}${percentage ? '%' : ''}`}</span>
           </div>
           <div style={{ width: '100%', height: 8, borderRadius: theme.borderRadius.full, backgroundColor: theme.colors.surfaceHover, overflow: 'hidden' }}>
-            <div style={{ width: `${(item.value / maxValue) * 100}%`, height: '100%', backgroundColor: theme.colors.primary }} />
+            <div style={{ width: `${item.value == null ? 0 : (item.value / maxValue) * 100}%`, height: '100%', backgroundColor: theme.colors.primary }} />
           </div>
         </div>
       ))}
@@ -146,7 +163,7 @@ export function AuditReadiness() {
   const directRecordId = searchParams.get('record');
   const blockerMode = Boolean(typeFilter);
   const { workspaceId } = useWorkspace();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const canCreateAudit = hasPermission('Audits', 'create');
   const canEditAudit = hasPermission('Audits', 'edit');
   const canApproveAudit = hasPermission('Audits', 'approve');
@@ -164,6 +181,27 @@ export function AuditReadiness() {
   const [verificationEvidence,setVerificationEvidence]=useState<string[]>([]);
   const [verificationComments,setVerificationComments]=useState('');
   const [entryKind,setEntryKind]=useState<AuditEntryKind|null>(null);
+  const [workpaperReviewAction,setWorkpaperReviewAction]=useState<'submit'|'approved'|'rejected'|null>(null);
+  const [workpaperReviewRationale,setWorkpaperReviewRationale]=useState('');
+  const [workpaperReviewAcknowledged,setWorkpaperReviewAcknowledged]=useState(false);
+  const [workpaperReviewHistory,setWorkpaperReviewHistory]=useState<AuditWorkpaperReviewEvent[]>([]);
+  const [workpaperHistoryLoading,setWorkpaperHistoryLoading]=useState(false);
+  const workpaperReviewSequence=useRef(0);
+  const [testReviewAction,setTestReviewAction]=useState<'submit'|'approved'|'rejected'|null>(null);
+  const [testResult,setTestResult]=useState<'pass'|'fail'|'exception'|'observation'>('pass');
+  const [testConclusion,setTestConclusion]=useState('');
+  const [testReviewRationale,setTestReviewRationale]=useState('');
+  const [testReviewAcknowledged,setTestReviewAcknowledged]=useState(false);
+  const [testReviewHistory,setTestReviewHistory]=useState<AuditTestReviewEvent[]>([]);
+  const [testHistoryLoading,setTestHistoryLoading]=useState(false);
+  const testReviewSequence=useRef(0);
+  const [evidenceRequestAction,setEvidenceRequestAction]=useState<'submit'|'approved'|'rejected'|null>(null);
+  const [evidenceRequestSelection,setEvidenceRequestSelection]=useState<string[]>([]);
+  const [evidenceRequestRationale,setEvidenceRequestRationale]=useState('');
+  const [evidenceRequestAcknowledged,setEvidenceRequestAcknowledged]=useState(false);
+  const [evidenceRequestHistory,setEvidenceRequestHistory]=useState<AuditEvidenceRequestReviewEvent[]>([]);
+  const [evidenceRequestHistoryLoading,setEvidenceRequestHistoryLoading]=useState(false);
+  const evidenceRequestSequence=useRef(0);
   const actionTriggerRef=useRef<HTMLElement|null>(null);
   const actionDetailRef=useRef<HTMLDivElement|null>(null);
   const pageRef=useRef<HTMLDivElement|null>(null);
@@ -173,14 +211,23 @@ export function AuditReadiness() {
   const entrySequence=useRef(0);
   const selectedAction=state?.correctiveActions.find(item=>item.id===selectedActionId);
   const selectedEvidenceRequest=state?.evidenceRequests.find(item=>item.id===requestFilter) || null;
+  const selectedWorkpaper=directRecordType==='audit_workpaper'?state?.workpapers.find(item=>item.id===directRecordId)||null:null;
+  const selectedTest=directRecordType==='audit_test'?state?.tests.find(item=>item.id===directRecordId)||null:null;
   const evidenceIds=verificationEvidence;
   const runVerificationAction=async(permission:'edit'|'approve',action:()=>Promise<unknown>)=>{const allowed=permission==='edit'?canEditAudit:canApproveAudit;if(!allowed){setError(`You do not have permission to ${permission==='edit'?'submit audit corrective actions':'approve audit corrective-action closure'}.`);return;}if(verificationLock.current)return;verificationLock.current=true;const sequence=++verificationSequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;try{setBusyAction('verification');setError(null);await action();if(sequence===verificationSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();}catch(err){if(sequence===verificationSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Verification action failed');}finally{if(sequence===verificationSequence.current){verificationLock.current=false;if(requestedWorkspaceId===currentWorkspaceIdRef.current)setBusyAction(null);}}};
   const selectAction=(id:string,target:HTMLElement)=>{if(verificationLock.current)return;actionTriggerRef.current=target;setVerificationEvidence([]);setVerificationComments('');setSelectedActionId(id);setSearchParams(updateQueryFilters(searchParams,{action:id,recordType:null,record:null,request:null}));};
   const closeAction=()=>{if(busyAction||verificationLock.current)return;setSelectedActionId(null);setVerificationEvidence([]);setVerificationComments('');setSearchParams(updateQueryFilters(searchParams,{action:null}));requestAnimationFrame(()=>actionTriggerRef.current?.focus());};
   const selectDirectRecord=(type:DirectAuditRecordType,id:string)=>setSearchParams(updateQueryFilters(searchParams,{recordType:type,record:id,action:null,request:null}));
   const closeDirectRecord=()=>setSearchParams(updateQueryFilters(searchParams,{recordType:null,record:null}));
+  const closeWorkpaperReview=()=>{if(busyAction==='workpaper-review')return;setWorkpaperReviewAction(null);setWorkpaperReviewRationale('');setWorkpaperReviewAcknowledged(false);};
+  const runWorkpaperReview=async()=>{if(!selectedWorkpaper||!workpaperReviewAction||busyAction==='workpaper-review')return;const allowed=workpaperReviewAction==='submit'?canEditAudit:canApproveAudit;if(!allowed){setError(`Requires Audits.${workpaperReviewAction==='submit'?'edit':'approve'} permission.`);return;}const sequence=++workpaperReviewSequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;try{setBusyAction('workpaper-review');setError(null);if(workpaperReviewAction==='submit')await submitAuditWorkpaper(selectedWorkpaper.id,workpaperReviewRationale);else await decideAuditWorkpaper(selectedWorkpaper.id,workpaperReviewAction,workpaperReviewRationale);if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current){await loadState();setWorkpaperReviewHistory(await fetchAuditWorkpaperHistory(selectedWorkpaper.id));setWorkpaperReviewAction(null);setWorkpaperReviewRationale('');setWorkpaperReviewAcknowledged(false);}}catch(err){if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Workpaper review action failed.');}finally{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setBusyAction(null);}};
+  const closeTestReview=()=>{if(busyAction==='test-review')return;setTestReviewAction(null);setTestConclusion('');setTestReviewRationale('');setTestReviewAcknowledged(false);};
+  const runTestReview=async()=>{if(!selectedTest||!testReviewAction||busyAction==='test-review')return;const allowed=testReviewAction==='submit'?canEditAudit:canApproveAudit;if(!allowed){setError(`Requires Audits.${testReviewAction==='submit'?'edit':'approve'} permission.`);return;}const sequence=++testReviewSequence.current,requestedWorkspaceId=currentWorkspaceIdRef.current;try{setBusyAction('test-review');setError(null);if(testReviewAction==='submit')await submitAuditTest(selectedTest.id,{testingResult:testResult,conclusion:testConclusion,rationale:testReviewRationale});else await decideAuditTest(selectedTest.id,testReviewAction,testReviewRationale);if(sequence===testReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current){await loadState();setTestReviewHistory(await fetchAuditTestHistory(selectedTest.id));setTestReviewAction(null);setTestConclusion('');setTestReviewRationale('');setTestReviewAcknowledged(false);}}catch(err){if(sequence===testReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Fieldwork review action failed.');}finally{if(sequence===testReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setBusyAction(null);}};
+  const closeEvidenceRequestReview=()=>{if(busyAction==='evidence-request-review')return;setEvidenceRequestAction(null);setEvidenceRequestSelection([]);setEvidenceRequestRationale('');setEvidenceRequestAcknowledged(false);};
+  const openEvidenceRequestReview=(action:'submit'|'approved'|'rejected')=>{setEvidenceRequestSelection(selectedEvidenceRequest?.linkedEvidence||[]);setEvidenceRequestRationale('');setEvidenceRequestAcknowledged(false);setEvidenceRequestAction(action);};
+  const runEvidenceRequestReview=async()=>{if(!selectedEvidenceRequest||!evidenceRequestAction||busyAction==='evidence-request-review')return;const allowed=evidenceRequestAction==='submit'?canEditAudit:canApproveAudit;if(!allowed){setError(`Requires Audits.${evidenceRequestAction==='submit'?'edit':'approve'} permission.`);return;}const sequence=++evidenceRequestSequence.current,requestedWorkspaceId=currentWorkspaceIdRef.current;try{setBusyAction('evidence-request-review');setError(null);if(evidenceRequestAction==='submit')await submitAuditEvidenceRequest(selectedEvidenceRequest.id,evidenceRequestSelection,evidenceRequestRationale);else await decideAuditEvidenceRequest(selectedEvidenceRequest.id,evidenceRequestAction,evidenceRequestRationale);if(sequence===evidenceRequestSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current){await loadState();setEvidenceRequestHistory(await fetchAuditEvidenceRequestHistory(selectedEvidenceRequest.id));setEvidenceRequestAction(null);setEvidenceRequestSelection([]);setEvidenceRequestRationale('');setEvidenceRequestAcknowledged(false);}}catch(err){if(sequence===evidenceRequestSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Evidence request review action failed.');}finally{if(sequence===evidenceRequestSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setBusyAction(null);}};
 
-  const saveEntry=async(payload:Record<string,unknown>)=>{if(!canCreateAudit)throw new Error('You do not have permission to create audit records.');const sequence=++entrySequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;const reviewedEntryKind=entryKind;if(reviewedEntryKind==='plan')await createAuditPlanItem(payload);if(reviewedEntryKind==='engagement')await createAuditEngagement(payload);if(reviewedEntryKind==='finding')await createAuditFinding(payload);if(reviewedEntryKind==='recommendation')await createAuditRecommendation(payload);if(reviewedEntryKind==='action')await createAuditCorrectiveAction(payload);if(reviewedEntryKind==='evidence')await createAuditEvidenceRequest(payload);if(sequence===entrySequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();};
+  const saveEntry=async(payload:Record<string,unknown>)=>{const reviewedEntryKind=entryKind;const requiresEdit=reviewedEntryKind==='workpaper'||reviewedEntryKind==='test';const allowed=requiresEdit?canEditAudit:canCreateAudit;if(!allowed)throw new Error(`You do not have permission to ${requiresEdit?'record audit fieldwork':'create audit records'}.`);const sequence=++entrySequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;if(reviewedEntryKind==='plan')await createAuditPlanItem(payload);if(reviewedEntryKind==='engagement')await createAuditEngagement(payload);if(reviewedEntryKind==='workpaper')await createAuditWorkpaper(payload);if(reviewedEntryKind==='test')await createAuditTest(payload);if(reviewedEntryKind==='finding')await createAuditFinding(payload);if(reviewedEntryKind==='recommendation')await createAuditRecommendation(payload);if(reviewedEntryKind==='action')await createAuditCorrectiveAction(payload);if(reviewedEntryKind==='evidence')await createAuditEvidenceRequest(payload);if(sequence===entrySequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)await loadState();};
 
   const loadState = useCallback(async () => {
     const sequence=++stateRequestSequence.current;
@@ -204,14 +251,17 @@ export function AuditReadiness() {
 
   useEffect(() => {
     const sequenceRef=stateRequestSequence;
-    verificationSequence.current+=1;verificationLock.current=false;entrySequence.current+=1;
+    verificationSequence.current+=1;verificationLock.current=false;entrySequence.current+=1;workpaperReviewSequence.current+=1;testReviewSequence.current+=1;evidenceRequestSequence.current+=1;
     setState(null);setStateWorkspaceId('');setSearch('');setSelectedActionId(null);
-    setVerificationEvidence([]);setVerificationComments('');setEntryKind(null);setBusyAction(null);
+    setVerificationEvidence([]);setVerificationComments('');setEntryKind(null);setBusyAction(null);setWorkpaperReviewAction(null);setWorkpaperReviewHistory([]);setTestReviewAction(null);setTestReviewHistory([]);setEvidenceRequestAction(null);setEvidenceRequestHistory([]);
     void loadState();
     return()=>{sequenceRef.current++;};
   }, [activeWorkspaceId, loadState]);
   useEffect(()=>{if(!verificationLock.current){setSelectedActionId(actionFilter);setVerificationEvidence([]);setVerificationComments('');}},[actionFilter]);
   useEffect(()=>{if(selectedAction)actionDetailRef.current?.focus();},[selectedAction]);
+  useEffect(()=>{const id=selectedWorkpaper?.id;if(!id){setWorkpaperReviewHistory([]);return;}const sequence=++workpaperReviewSequence.current;const requestedWorkspaceId=currentWorkspaceIdRef.current;setWorkpaperHistoryLoading(true);void fetchAuditWorkpaperHistory(id).then(history=>{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setWorkpaperReviewHistory(history);}).catch(err=>{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Workpaper review history could not be loaded.');}).finally(()=>{if(sequence===workpaperReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setWorkpaperHistoryLoading(false);});return()=>{workpaperReviewSequence.current+=1;};},[selectedWorkpaper?.id,activeWorkspaceId]);
+  useEffect(()=>{const id=selectedTest?.id;if(!id){setTestReviewHistory([]);return;}const sequence=++testReviewSequence.current,requestedWorkspaceId=currentWorkspaceIdRef.current;setTestHistoryLoading(true);void fetchAuditTestHistory(id).then(history=>{if(sequence===testReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setTestReviewHistory(history);}).catch(err=>{if(sequence===testReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Fieldwork review history could not be loaded.');}).finally(()=>{if(sequence===testReviewSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setTestHistoryLoading(false);});return()=>{testReviewSequence.current+=1;};},[selectedTest?.id,activeWorkspaceId]);
+  useEffect(()=>{const id=selectedEvidenceRequest?.id;if(!id){setEvidenceRequestHistory([]);return;}const sequence=++evidenceRequestSequence.current,requestedWorkspaceId=currentWorkspaceIdRef.current;setEvidenceRequestHistoryLoading(true);void fetchAuditEvidenceRequestHistory(id).then(history=>{if(sequence===evidenceRequestSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setEvidenceRequestHistory(history);}).catch(err=>{if(sequence===evidenceRequestSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setError(err instanceof Error?err.message:'Evidence request history could not be loaded.');}).finally(()=>{if(sequence===evidenceRequestSequence.current&&requestedWorkspaceId===currentWorkspaceIdRef.current)setEvidenceRequestHistoryLoading(false);});return()=>{evidenceRequestSequence.current+=1;};},[selectedEvidenceRequest?.id,activeWorkspaceId]);
 
   const metrics = useMemo(() => {
     if (!state) return [];
@@ -222,7 +272,7 @@ export function AuditReadiness() {
       { label: 'Completed Audits', value: state.summary.completedAudits, detail: 'Closed audit engagements', tone: 'success' as const },
       { label: 'Open Findings', value: state.summary.openFindings, detail: 'Findings still requiring action', tone: 'danger' as const },
       { label: 'Overdue Findings', value: state.summary.overdueFindings, detail: 'Past target date or overdue status', tone: 'danger' as const },
-      { label: 'Audit Readiness', value: `${state.summary.auditReadiness}%`, detail: 'Control testing pass posture', tone: 'warning' as const },
+      { label: 'Audit Readiness', value: state.summary.approvedTests ? `${state.summary.auditReadiness}%` : 'Not assessed', detail: `${state.summary.approvedTests} approved · ${state.summary.awaitingReviewTests} awaiting review · ${state.summary.legacyTests} legacy/unadopted`, tone: 'warning' as const },
       { label: 'Evidence Readiness', value: `${state.summary.evidenceReadiness}%`, detail: 'Submitted or approved evidence', tone: 'success' as const },
     ];
   }, [state]);
@@ -263,7 +313,11 @@ export function AuditReadiness() {
     }
     if (directRecordType === 'audit_workpaper') {
       const item = state.workpapers.find(record => record.id === directRecordId);
-      return item ? { id:item.id,type:directRecordType,title:item.title,details:[{label:'Engagement',value:item.engagementId},{label:'Version',value:item.versionTag},{label:'Reviewer sign-off',value:item.reviewerSignoff||'Not recorded'},{label:'Testing procedures',value:item.testingProcedures.join(', ')||'Not recorded'},{label:'Evidence references',value:item.evidenceCollection.length},{label:'Observations',value:item.observations.length}] } : null;
+      return item ? { id:item.id,type:directRecordType,title:item.title,details:[{label:'Engagement',value:item.engagementId},{label:'Version',value:item.versionTag},{label:'Review status',value:item.reviewStatus.replaceAll('_',' ')},{label:'Submitted',value:item.submittedAt?formatDate(item.submittedAt):'Not submitted'},{label:'Reviewed',value:item.reviewedAt?formatDate(item.reviewedAt):'Not reviewed'},{label:'Reviewer',value:item.reviewedByUserId||'Not recorded'},{label:'Testing procedures',value:item.testingProcedures.join(', ')||'Not recorded'},{label:'Evidence references',value:item.evidenceCollection.length},{label:'Observations',value:item.observations.length}] } : null;
+    }
+    if (directRecordType === 'audit_test') {
+      const item = state.tests.find(record => record.id === directRecordId);
+      return item ? { id:item.id,type:directRecordType,title:item.controlTitle||item.controlTested,details:[{label:'Engagement',value:item.engagementId},{label:'Control',value:item.controlId||item.controlTested},{label:'Owner',value:item.controlOwner},{label:'Result',value:item.testingResult.replaceAll('_',' ')},{label:'Review status',value:item.reviewStatus.replaceAll('_',' ')},{label:'Method',value:item.testMethod?.replaceAll('_',' ')||'Legacy record'},{label:'Objective',value:item.testObjective||'Not recorded'},{label:'Procedure',value:item.testProcedure||'Not recorded'},{label:'Evidence references',value:item.evidence.length}] } : null;
     }
     if (directRecordType === 'audit_finding') {
       const item = state.findings.find(record => record.id === directRecordId);
@@ -360,6 +414,8 @@ export function AuditReadiness() {
         actions={
           <>
             <Button variant="secondary" onClick={()=>setEntryKind('engagement')} disabled={!canCreateAudit||!state.annualPlan.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Engagement</Button>
+            <Button variant="secondary" onClick={()=>setEntryKind('workpaper')} disabled={!canEditAudit||!state.engagements.length} title={!canEditAudit?'Requires Audits.edit permission':undefined}>Add Workpaper</Button>
+            <Button variant="secondary" onClick={()=>setEntryKind('test')} disabled={!canEditAudit||!state.engagements.length} title={!canEditAudit?'Requires Audits.edit permission':undefined}>Record Fieldwork Test</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('finding')} disabled={!canCreateAudit||!state.engagements.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Raise Finding</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('recommendation')} disabled={!canCreateAudit||!state.findings.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Recommendation</Button>
             <Button variant="secondary" onClick={()=>setEntryKind('action')} disabled={!canCreateAudit||!state.findings.length} title={!canCreateAudit?'Requires Audits.create permission':undefined}>Add Corrective Action</Button>
@@ -398,7 +454,7 @@ export function AuditReadiness() {
           />
         </PageSectionCard>
         <PageSectionCard title="Framework Readiness" subtitle="Readiness, open findings, and evidence posture by framework.">
-          <MiniBarList items={state.frameworkReadiness.map((item) => ({ label: item.framework, value: item.readinessPercent }))} />
+          <MiniBarList percentage items={state.frameworkReadiness.map((item) => ({ label: item.framework, value: item.readinessPercent }))} />
         </PageSectionCard>
       </div>
 
@@ -474,12 +530,13 @@ export function AuditReadiness() {
         </PageSectionCard>
       </div>
 
-      {directRecord ? <div ref={directDetailRef} tabIndex={-1}><PageSectionCard title={directRecord.title} subtitle={`Selected ${directRecord.type.replaceAll('_',' ')} · ${directRecord.id}`} action={<Button variant="outline" onClick={closeDirectRecord}>Close</Button>}><dl style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,180px),1fr))',gap:theme.spacing[3],margin:0}}>{directRecord.details.map(detail=><div key={detail.label}><dt style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.muted}}>{detail.label}</dt><dd style={{margin:0,overflowWrap:'anywhere'}}>{detail.value}</dd></div>)}</dl>{directRecord.type==='audit_workpaper'?<p style={{margin:`${theme.spacing[3]} 0 0`,fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Evidence references and attachment metadata do not prove that a binary workpaper file is stored.</p>:null}</PageSectionCard></div>:null}
+      {directRecord ? <div ref={directDetailRef} tabIndex={-1}><PageSectionCard title={directRecord.title} subtitle={`Selected ${directRecord.type.replaceAll('_',' ')} · ${directRecord.id}`} action={<Button variant="outline" onClick={closeDirectRecord}>Close</Button>}><dl style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,180px),1fr))',gap:theme.spacing[3],margin:0}}>{directRecord.details.map(detail=><div key={detail.label}><dt style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.muted}}>{detail.label}</dt><dd style={{margin:0,overflowWrap:'anywhere'}}>{detail.value}</dd></div>)}</dl>{selectedWorkpaper?<div style={{display:'grid',gap:theme.spacing[3],marginTop:theme.spacing[4]}}><div style={{display:'flex',gap:theme.spacing[2],flexWrap:'wrap'}}>{(selectedWorkpaper.reviewStatus==='draft'||selectedWorkpaper.reviewStatus==='rejected')?<Button disabled={!canEditAudit} title={!canEditAudit?'Requires Audits.edit permission':undefined} onClick={()=>setWorkpaperReviewAction('submit')}>Submit for review</Button>:null}{selectedWorkpaper.reviewStatus==='in_review'?<><Button disabled={!canApproveAudit||selectedWorkpaper.submittedByUserId===user?.id} title={selectedWorkpaper.submittedByUserId===user?.id?'Independent review requires a different user':!canApproveAudit?'Requires Audits.approve permission':undefined} onClick={()=>setWorkpaperReviewAction('approved')}>Approve</Button><Button variant="danger" disabled={!canApproveAudit||selectedWorkpaper.submittedByUserId===user?.id} title={selectedWorkpaper.submittedByUserId===user?.id?'Independent review requires a different user':!canApproveAudit?'Requires Audits.approve permission':undefined} onClick={()=>setWorkpaperReviewAction('rejected')}>Reject</Button></>:null}</div><p style={{margin:0,fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Evidence references and attachment metadata do not prove that a binary workpaper file is stored. Approval requires a different authorised reviewer.</p><div><strong>Review history</strong>{workpaperHistoryLoading?<p role="status">Loading review history...</p>:workpaperReviewHistory.length?<ol style={{display:'grid',gap:theme.spacing[2],paddingLeft:theme.spacing[5]}}>{workpaperReviewHistory.map(event=><li key={event.id}><strong>{event.action.replaceAll('_',' ')}</strong> · {formatDate(event.createdAt)}<br/><small>{event.rationale} · Actor {event.actorUserId}</small></li>)}</ol>:<p>No review events are recorded.</p>}</div></div>:null}{selectedTest?<div style={{display:'grid',gap:theme.spacing[3],marginTop:theme.spacing[4]}}>{!selectedTest.controlId||!selectedTest.auditorUserId?<p role="note" style={{margin:0,color:theme.colors.text.secondary}}>Legacy fieldwork requires governed adoption before execution.</p>:<><div style={{display:'flex',gap:theme.spacing[2],flexWrap:'wrap'}}>{(selectedTest.reviewStatus==='draft'||selectedTest.reviewStatus==='rejected')?<Button disabled={!canEditAudit} title={!canEditAudit?'Requires Audits.edit permission':undefined} onClick={()=>setTestReviewAction('submit')}>Submit test result</Button>:null}{selectedTest.reviewStatus==='in_review'?<><Button disabled={!canApproveAudit||selectedTest.executedByUserId===user?.id} title={selectedTest.executedByUserId===user?.id?'Independent review requires a different user':!canApproveAudit?'Requires Audits.approve permission':undefined} onClick={()=>setTestReviewAction('approved')}>Approve</Button><Button variant="danger" disabled={!canApproveAudit||selectedTest.executedByUserId===user?.id} title={selectedTest.executedByUserId===user?.id?'Independent review requires a different user':!canApproveAudit?'Requires Audits.approve permission':undefined} onClick={()=>setTestReviewAction('rejected')}>Reject</Button></>:null}</div><p style={{margin:0,fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Linked Evidence metadata supports review traceability but does not prove that a binary attachment was stored or accepted. Approval requires a different authorised reviewer.</p><div><strong>Fieldwork history</strong>{testHistoryLoading?<p role="status">Loading fieldwork history...</p>:testReviewHistory.length?<ol style={{display:'grid',gap:theme.spacing[2],paddingLeft:theme.spacing[5]}}>{testReviewHistory.map(event=><li key={event.id}><strong>{event.action.replaceAll('_',' ')}</strong> · {formatDate(event.createdAt)}<br/><small>{event.rationale} · Actor {event.actorUserId}</small></li>)}</ol>:<p>No fieldwork review events are recorded.</p>}</div></>}</div>:null}</PageSectionCard></div>:null}
 
       <PageSectionCard title="Audit Execution Records" subtitle="Persisted engagements, workpapers, and recommendations. Select a record to review its exact audit context.">
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:theme.spacing[3]}}>
           <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Engagements</strong>{includeDirect(state.engagements,'audit_engagement',5).map((item:AuditEngagementRecord)=><Card key={item.id} data-audit-record-type="audit_engagement" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_engagement',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_engagement',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_engagement',item.id)?theme.colors.primary:undefined}}><strong>{item.auditName}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.leadAuditor} · {item.status.replaceAll('_',' ')}</div></Card>)}{!state.engagements.length?<span>No engagements recorded.</span>:null}</div>
-          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Workpapers</strong>{includeDirect(state.workpapers,'audit_workpaper',5).map((item:AuditWorkpaperRecord)=><Card key={item.id} data-audit-record-type="audit_workpaper" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_workpaper',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_workpaper',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_workpaper',item.id)?theme.colors.primary:undefined}}><strong>{item.title}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Version {item.versionTag} · {item.reviewerSignoff?'reviewed':'review pending'}</div></Card>)}{!state.workpapers.length?<span>No workpapers recorded.</span>:null}</div>
+          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Workpapers</strong>{includeDirect(state.workpapers,'audit_workpaper',5).map((item:AuditWorkpaperRecord)=><Card key={item.id} data-audit-record-type="audit_workpaper" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_workpaper',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_workpaper',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_workpaper',item.id)?theme.colors.primary:undefined}}><strong>{item.title}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Version {item.versionTag} · {item.reviewStatus.replaceAll('_',' ')}</div></Card>)}{!state.workpapers.length?<span>No workpapers recorded.</span>:null}</div>
+          <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Fieldwork tests</strong>{includeDirect(state.tests,'audit_test',5).map((item:AuditTestRecord)=><Card key={item.id} data-audit-record-type="audit_test" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_test',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_test',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_test',item.id)?theme.colors.primary:undefined}}><strong>{item.controlTitle||item.controlTested}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.testingResult.replaceAll('_',' ')} · {item.reviewStatus.replaceAll('_',' ')}</div></Card>)}{!state.tests.length?<span>No fieldwork tests recorded.</span>:null}</div>
           <div style={{display:'grid',gap:theme.spacing[2],alignContent:'start'}}><strong>Recommendations</strong>{includeDirect(state.recommendations,'audit_recommendation',5).map((item:AuditRecommendationRecord)=><Card key={item.id} data-audit-record-type="audit_recommendation" data-audit-record-id={item.id} tabIndex={0} role="button" onClick={()=>selectDirectRecord('audit_recommendation',item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDirectRecord('audit_recommendation',item.id);}}} style={{padding:theme.spacing[3],cursor:'pointer',borderColor:isDirectRecord('audit_recommendation',item.id)?theme.colors.primary:undefined}}><strong>{item.recommendation}</strong><div style={{fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>{item.owner} · {item.completionPercent}% complete</div></Card>)}{!state.recommendations.length?<span>No recommendations recorded.</span>:null}</div>
         </div>
       </PageSectionCard>
@@ -606,12 +663,17 @@ export function AuditReadiness() {
             {selectedEvidenceRequest ? <Card style={{ padding: theme.spacing[4], display: 'grid', gap: theme.spacing[3] }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: theme.spacing[3] }}><div><div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted }}>Selected evidence request</div><h3 style={{ margin: `${theme.spacing[1]} 0` }}>{selectedEvidenceRequest.requestTitle}</h3><span>{selectedEvidenceRequest.id}</span></div><Button variant="outline" onClick={() => setSearchParams(updateQueryFilters(searchParams, { request: null }))}>Close</Button></div>
               <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: theme.spacing[3], margin: 0 }}><div><dt>Owner</dt><dd>{selectedEvidenceRequest.owner}</dd></div><div><dt>Due date</dt><dd>{formatDate(selectedEvidenceRequest.dueDate)}</dd></div><div><dt>Status</dt><dd>{selectedEvidenceRequest.status}</dd></div><div><dt>Engagement</dt><dd>{selectedEvidenceRequest.engagementId}</dd></div><div><dt>Linked evidence</dt><dd>{selectedEvidenceRequest.linkedEvidence.join(', ') || 'None linked'}</dd></div><div><dt>Reuse count</dt><dd>{selectedEvidenceRequest.evidenceReuseCount}</dd></div></dl>
+              <div style={{display:'flex',gap:theme.spacing[2],flexWrap:'wrap'}}>{selectedEvidenceRequest.status==='requested'?<Button disabled={!canEditAudit} title={!canEditAudit?'Requires Audits.edit permission':undefined} onClick={()=>openEvidenceRequestReview('submit')}>Submit Evidence for review</Button>:null}{selectedEvidenceRequest.status==='submitted'?<><Button disabled={!canApproveAudit||selectedEvidenceRequest.submittedByUserId===user?.id} title={selectedEvidenceRequest.submittedByUserId===user?.id?'Independent review requires a different user':!canApproveAudit?'Requires Audits.approve permission':undefined} onClick={()=>openEvidenceRequestReview('approved')}>Approve Evidence</Button><Button variant="danger" disabled={!canApproveAudit||selectedEvidenceRequest.submittedByUserId===user?.id} title={selectedEvidenceRequest.submittedByUserId===user?.id?'Independent review requires a different user':!canApproveAudit?'Requires Audits.approve permission':undefined} onClick={()=>openEvidenceRequestReview('rejected')}>Request changes</Button></>:null}</div>
+              <p style={{margin:0,fontSize:theme.typography.sizes.xs,color:theme.colors.text.secondary}}>Linked Evidence is metadata/reference only. Approval records an independent review decision; it does not prove a binary attachment is stored or certify control effectiveness.</p>
+              <div><strong>Review history</strong>{evidenceRequestHistoryLoading?<p role="status">Loading Evidence request history...</p>:evidenceRequestHistory.length?<ol style={{display:'grid',gap:theme.spacing[2],paddingLeft:theme.spacing[5]}}>{evidenceRequestHistory.map(event=><li key={event.id}><strong>{event.action.replaceAll('_',' ')}</strong> · {formatDate(event.createdAt)}<br/><small>{event.rationale} · Actor {event.actorUserId}</small></li>)}</ol>:<p>No governed review history is recorded. Legacy requests require submission to begin governed review.</p>}</div>
             </Card> : requestFilter ? <EmptyStatePanel title="Evidence request unavailable" description="The requested record is not available in this workspace or no longer exists." /> : null}
             <Card style={{ padding: theme.spacing[4] }}>
               <div style={{ fontSize: theme.typography.sizes.xs, color: theme.colors.text.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Audit Analytics</div>
               <div style={{ marginTop: theme.spacing[3], display: 'grid', gap: theme.spacing[2], fontSize: theme.typography.sizes.sm }}>
                 <div>Repeat findings: {state.analytics.repeatFindings ?? 'Not assessed'}</div>
-                <div>Audit effectiveness: {state.analytics.auditEffectiveness == null ? 'Not assessed' : `${state.analytics.auditEffectiveness}%`}</div>
+                <div>Audit effectiveness: {state.analytics.auditEffectiveness == null ? 'Not assessed' : `${state.analytics.auditEffectiveness}%`} ({state.analytics.approvedTests} independently approved denominator)</div>
+                <div>Awaiting/rejected review: {state.analytics.awaitingReviewTests}</div>
+                <div>Legacy or unadopted tests: {state.analytics.legacyTests}</div>
                 <div>Auditor productivity: {state.analytics.auditorProductivity == null ? 'Not assessed' : `${state.analytics.auditorProductivity} hrs average`}</div>
                 <div>Top risk areas: {state.analytics.topRiskAreas.join(', ') || 'No linked findings'}</div>
               </div>
@@ -624,11 +686,14 @@ export function AuditReadiness() {
         kind={entryKind}
         open={entryKind !== null}
         state={state}
-        allowed={canCreateAudit}
-        permissionMessage="Requires Audits.create permission."
+        allowed={entryKind==='workpaper'||entryKind==='test'?canEditAudit:canCreateAudit}
+        permissionMessage={entryKind==='workpaper'||entryKind==='test'?'Requires Audits.edit permission.':'Requires Audits.create permission.'}
         onClose={() => setEntryKind(null)}
         onSubmit={saveEntry}
       />
+      <Modal isOpen={workpaperReviewAction!==null} onClose={closeWorkpaperReview} title={workpaperReviewAction==='submit'?'Submit workpaper for review':workpaperReviewAction==='approved'?'Approve workpaper':'Reject workpaper'} footer={<><Button variant="outline" disabled={busyAction==='workpaper-review'} onClick={closeWorkpaperReview}>Cancel</Button><Button variant={workpaperReviewAction==='rejected'?'danger':'primary'} disabled={busyAction==='workpaper-review'||workpaperReviewRationale.trim().length<10||!workpaperReviewAcknowledged} onClick={()=>void runWorkpaperReview()}>{busyAction==='workpaper-review'?'Saving...':'Confirm decision'}</Button></>}><div style={{display:'grid',gap:theme.spacing[3]}}><p style={{margin:0}}>This action records your identity, rationale and timestamp in immutable workpaper review history.</p><label htmlFor="workpaper-review-rationale">Rationale<textarea id="workpaper-review-rationale" value={workpaperReviewRationale} maxLength={2000} onChange={event=>setWorkpaperReviewRationale(event.target.value)} placeholder="Enter at least 10 characters" /></label><small>{workpaperReviewRationale.length}/2000 characters</small><label style={{display:'flex',gap:theme.spacing[2],alignItems:'flex-start'}}><input type="checkbox" checked={workpaperReviewAcknowledged} onChange={event=>setWorkpaperReviewAcknowledged(event.target.checked)} /><span>I confirm this decision is based on the recorded workpaper metadata and evidence references.</span></label></div></Modal>
+      <Modal isOpen={testReviewAction!==null} onClose={closeTestReview} title={testReviewAction==='submit'?'Submit fieldwork result':testReviewAction==='approved'?'Approve fieldwork result':'Reject fieldwork result'} footer={<><Button variant="outline" disabled={busyAction==='test-review'} onClick={closeTestReview}>Cancel</Button><Button variant={testReviewAction==='rejected'?'danger':'primary'} disabled={busyAction==='test-review'||testReviewRationale.trim().length<10||!testReviewAcknowledged||(testReviewAction==='submit'&&testConclusion.trim().length<10)} onClick={()=>void runTestReview()}>{busyAction==='test-review'?'Saving...':'Confirm decision'}</Button></>}><div style={{display:'grid',gap:theme.spacing[3]}}><p style={{margin:0}}>This action records your identity, rationale and timestamp in immutable fieldwork history. It does not certify attachment storage or evidence acceptance.</p>{testReviewAction==='submit'?<><label htmlFor="audit-test-result">Test result<select id="audit-test-result" value={testResult} onChange={event=>setTestResult(event.target.value as typeof testResult)}><option value="pass">Pass</option><option value="fail">Fail</option><option value="exception">Exception</option><option value="observation">Observation</option></select></label><label htmlFor="audit-test-conclusion">Conclusion<textarea id="audit-test-conclusion" value={testConclusion} maxLength={4000} onChange={event=>setTestConclusion(event.target.value)} placeholder="Record the conclusion in at least 10 characters" /></label><small>{testConclusion.length}/4000 characters</small></>:null}<label htmlFor="audit-test-review-rationale">Rationale<textarea id="audit-test-review-rationale" value={testReviewRationale} maxLength={2000} onChange={event=>setTestReviewRationale(event.target.value)} placeholder="Enter at least 10 characters" /></label><small>{testReviewRationale.length}/2000 characters</small><label style={{display:'flex',gap:theme.spacing[2],alignItems:'flex-start'}}><input type="checkbox" checked={testReviewAcknowledged} onChange={event=>setTestReviewAcknowledged(event.target.checked)} /><span>I confirm this action is based on the canonical Control, linked Evidence references and recorded test procedure.</span></label></div></Modal>
+      <Modal isOpen={evidenceRequestAction!==null} onClose={closeEvidenceRequestReview} title={evidenceRequestAction==='submit'?'Submit Evidence for review':evidenceRequestAction==='approved'?'Approve Evidence request':'Request Evidence changes'} footer={<><Button variant="outline" disabled={busyAction==='evidence-request-review'} onClick={closeEvidenceRequestReview}>Cancel</Button><Button variant={evidenceRequestAction==='rejected'?'danger':'primary'} disabled={busyAction==='evidence-request-review'||evidenceRequestRationale.trim().length<10||!evidenceRequestAcknowledged||(evidenceRequestAction==='submit'&&!evidenceRequestSelection.length)} onClick={()=>void runEvidenceRequestReview()}>{busyAction==='evidence-request-review'?'Saving...':'Confirm decision'}</Button></>}><div style={{display:'grid',gap:theme.spacing[3]}}><p style={{margin:0}}>This action records your identity, rationale and timestamp in immutable Evidence request history.</p>{evidenceRequestAction==='submit'?<AuditEvidenceSelector value={evidenceRequestSelection} onChange={setEvidenceRequestSelection} disabled={busyAction==='evidence-request-review'} />:null}<label htmlFor="audit-evidence-review-rationale">Rationale<textarea id="audit-evidence-review-rationale" value={evidenceRequestRationale} maxLength={2000} onChange={event=>setEvidenceRequestRationale(event.target.value)} placeholder="Enter at least 10 characters" /></label><small>{evidenceRequestRationale.length}/2000 characters</small><label style={{display:'flex',gap:theme.spacing[2],alignItems:'flex-start'}}><input type="checkbox" checked={evidenceRequestAcknowledged} onChange={event=>setEvidenceRequestAcknowledged(event.target.checked)} /><span>I confirm this decision is based on the recorded request and canonical Evidence metadata, not an inferred file upload or control-effectiveness result.</span></label></div></Modal>
     </div>
   );
 }

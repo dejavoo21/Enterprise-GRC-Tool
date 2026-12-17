@@ -8,6 +8,10 @@ import {
 } from '../services/auditManagementService.js';
 import { buildActivityFromRequest, recordActivity } from '../services/activityLedger/activityLedger.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
+import { AuditWorkpaperValidationError, normalizeAuditWorkpaperInput, normalizeWorkpaperReviewRationale } from '../services/auditWorkpaperRules.js';
+import { AuditTestValidationError, normalizeAuditTestDecision, normalizeAuditTestExecution, normalizeAuditTestInput } from '../services/auditTestRules.js';
+import { AuditRemediationValidationError, normalizeAuditCorrectiveActionInput, normalizeAuditFindingInput, normalizeAuditRecommendationInput } from '../services/auditRemediationRules.js';
+import { AuditEvidenceRequestValidationError, normalizeAuditEvidenceDecision, normalizeAuditEvidenceRequestInput, normalizeAuditEvidenceSubmission } from '../services/auditEvidenceRequestRules.js';
 
 const router = Router();
 
@@ -124,9 +128,15 @@ router.post('/engagements', requirePermission('Audits','create'), async (req, re
 router.post('/workpapers', requirePermission('Audits','edit'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['engagementId','title','samplingNotes','notes','versionTag'])) return;
-  if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === req.body.engagementId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createWorkpaper(workspaceId, req.body || {}));
+  let input;
+  try {
+    input = normalizeAuditWorkpaperInput(req.body);
+  } catch (error) {
+    if (error instanceof AuditWorkpaperValidationError) return res.status(400).json({ data: null, error: { code: 'VALIDATION_ERROR', message: error.message } });
+    throw error;
+  }
+  if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === input.engagementId)) return invalidParent(res);
+  const created = await createWithValidParent(res, () => auditRepo.createWorkpaper(workspaceId, req.authUser!.userId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.workpaper_added',
@@ -143,12 +153,69 @@ router.post('/workpapers', requirePermission('Audits','edit'), async (req, res) 
   return res.status(201).json({ data: created, error: null });
 });
 
+router.get('/workpapers/:id/history', requirePermission('Audits','view'), async (req, res) => {
+  const workspaceId = requireWorkspace(req, res); if (!workspaceId) return;
+  return res.json({ data: await auditRepo.listWorkpaperReviewHistory(workspaceId, req.params.id), error: null });
+});
+
+router.post('/workpapers/:id/submit', requirePermission('Audits','edit'), async (req, res) => {
+  const workspaceId = requireWorkspace(req, res); if (!workspaceId) return;
+  try {
+    const rationale = normalizeWorkpaperReviewRationale(req.body?.rationale);
+    const activity=buildActivityFromRequest(req,{action:'audit.workpaper_submitted',category:'audit',targetType:'audit_workpaper',targetId:req.params.id,outcome:'success',severity:'medium',source:'backend',notes:rationale});
+    const data = await auditRepo.submitWorkpaperForReview(workspaceId, req.params.id, req.authUser!.userId, rationale,activity);
+    return res.json({ data, error: null });
+  } catch (error) {
+    if (error instanceof AuditWorkpaperValidationError) return res.status(409).json({data:null,error:{code:'INVALID_WORKPAPER_TRANSITION',message:error.message}});
+    if (error instanceof auditRepo.AuditParentUnavailableError) return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});
+    throw error;
+  }
+});
+
+router.post('/workpapers/:id/decision', requirePermission('Audits','approve'), async (req, res) => {
+  const workspaceId = requireWorkspace(req, res); if (!workspaceId) return;
+  try {
+    if (req.body?.decision !== 'approved' && req.body?.decision !== 'rejected') return res.status(400).json({data:null,error:{code:'VALIDATION_ERROR',message:'Decision must be approved or rejected.'}});
+    const rationale = normalizeWorkpaperReviewRationale(req.body?.rationale);
+    const activity=buildActivityFromRequest(req,{action:`audit.workpaper_${req.body.decision}`,category:'audit',targetType:'audit_workpaper',targetId:req.params.id,outcome:'success',severity:req.body.decision==='approved'?'medium':'high',source:'backend',notes:rationale});
+    const data = await auditRepo.decideWorkpaperReview(workspaceId, req.params.id, req.authUser!.userId, req.body.decision, rationale,activity);
+    return res.json({ data, error: null });
+  } catch (error) {
+    if (error instanceof AuditWorkpaperValidationError) return res.status(409).json({data:null,error:{code:'INVALID_WORKPAPER_TRANSITION',message:error.message}});
+    if (error instanceof auditRepo.AuditParentUnavailableError) return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});
+    throw error;
+  }
+});
+
+router.post('/tests', requirePermission('Audits','edit'), async (req, res) => {
+  const workspaceId = requireWorkspace(req, res); if (!workspaceId) return;
+  try {
+    const input = normalizeAuditTestInput(req.body);
+    const created = await auditRepo.createAuditTest(workspaceId, req.authUser!.userId, input);
+    await recordActivity(buildActivityFromRequest(req, {
+      action: 'audit.test_drafted', category: 'audit', targetType: 'audit_test', targetId: created.id,
+      targetName: created.controlTitle || created.controlTested, newValue: created, outcome: 'success', severity: 'info', source: 'backend',
+      notes: 'Draft fieldwork test recorded; no result or review decision has been claimed.',
+    }));
+    return res.status(201).json({ data: created, error: null });
+  } catch (error) {
+    if (error instanceof AuditTestValidationError) return res.status(400).json({data:null,error:{code:'VALIDATION_ERROR',message:error.message}});
+    if (error instanceof auditRepo.AuditParentUnavailableError) return res.status(400).json({data:null,error:{code:'INVALID_LINK_TARGET',message:error.message}});
+    throw error;
+  }
+});
+
+router.get('/tests/:id/history', requirePermission('Audits','view'), async(req,res)=>{const workspaceId=requireWorkspace(req,res);if(!workspaceId)return;return res.json({data:await auditRepo.listAuditTestReviewHistory(workspaceId,req.params.id),error:null});});
+
+router.post('/tests/:id/submit',requirePermission('Audits','edit'),async(req,res)=>{const workspaceId=requireWorkspace(req,res);if(!workspaceId)return;try{const input=normalizeAuditTestExecution(req.body);const activity=buildActivityFromRequest(req,{action:'audit.test_submitted',category:'audit',targetType:'audit_test',targetId:req.params.id,outcome:'success',severity:input.testingResult==='fail'?'high':'medium',source:'backend',notes:input.rationale});const data=await auditRepo.submitAuditTestForReview(workspaceId,req.params.id,req.authUser!.userId,input,activity);return res.json({data,error:null});}catch(error){if(error instanceof AuditTestValidationError)return res.status(409).json({data:null,error:{code:'INVALID_AUDIT_TEST_TRANSITION',message:error.message}});if(error instanceof auditRepo.AuditParentUnavailableError)return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});throw error;}});
+
+router.post('/tests/:id/decision',requirePermission('Audits','approve'),async(req,res)=>{const workspaceId=requireWorkspace(req,res);if(!workspaceId)return;try{const input=normalizeAuditTestDecision(req.body);const activity=buildActivityFromRequest(req,{action:`audit.test_${input.decision}`,category:'audit',targetType:'audit_test',targetId:req.params.id,outcome:'success',severity:input.decision==='rejected'?'high':'medium',source:'backend',notes:input.rationale});const data=await auditRepo.decideAuditTestReview(workspaceId,req.params.id,req.authUser!.userId,input.decision,input.rationale,activity);return res.json({data,error:null});}catch(error){if(error instanceof AuditTestValidationError)return res.status(409).json({data:null,error:{code:'INVALID_AUDIT_TEST_TRANSITION',message:error.message}});if(error instanceof auditRepo.AuditParentUnavailableError)return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});throw error;}});
+
 router.post('/findings', requirePermission('Audits','create'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['engagementId','findingId','title','description','rootCause','riskLevel','businessImpact','owner','targetDate'])) return;
-  if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === req.body.engagementId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createFinding(workspaceId, req.body || {}));
+  let input;try{input=normalizeAuditFindingInput(req.body);}catch(error){if(error instanceof AuditRemediationValidationError)return res.status(400).json({data:null,error:{code:'INVALID_AUDIT_FINDING',message:error.message}});throw error;}
+  const created = await createWithValidParent(res, () => auditRepo.createFinding(workspaceId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.finding_raised',
@@ -168,9 +235,8 @@ router.post('/findings', requirePermission('Audits','create'), async (req, res) 
 router.post('/recommendations', requirePermission('Audits','create'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['findingRecordId','recommendation','owner','priority','dueDate'])) return;
-  if (!(await auditRepo.listFindings(workspaceId)).some((item) => item.id === req.body.findingRecordId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createRecommendation(workspaceId, req.body || {}));
+  let input;try{input=normalizeAuditRecommendationInput(req.body);}catch(error){if(error instanceof AuditRemediationValidationError)return res.status(400).json({data:null,error:{code:'INVALID_AUDIT_RECOMMENDATION',message:error.message}});throw error;}
+  const created = await createWithValidParent(res, () => auditRepo.createRecommendation(workspaceId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.recommendation_issued',
@@ -190,9 +256,8 @@ router.post('/recommendations', requirePermission('Audits','create'), async (req
 router.post('/actions', requirePermission('Audits','create'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['findingRecordId','actionTitle','owner','deadline'])) return;
-  if (!(await auditRepo.listFindings(workspaceId)).some((item) => item.id === req.body.findingRecordId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createCorrectiveAction(workspaceId, req.body || {}));
+  let input;try{input=normalizeAuditCorrectiveActionInput(req.body);}catch(error){if(error instanceof AuditRemediationValidationError)return res.status(400).json({data:null,error:{code:'INVALID_AUDIT_ACTION',message:error.message}});throw error;}
+  const created = await createWithValidParent(res, () => auditRepo.createCorrectiveAction(workspaceId, input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
     action: 'audit.action_recorded',
@@ -232,12 +297,11 @@ router.post('/actions/:id/verification', requirePermission('Audits','approve'), 
 router.post('/evidence-requests', requirePermission('Audits','create'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
   if (!workspaceId) return;
-  if (!requireFields(res, req.body || {}, ['engagementId','requestTitle','owner','dueDate'])) return;
-  if (!(await auditRepo.listEngagements(workspaceId)).some((item) => item.id === req.body.engagementId)) return invalidParent(res);
-  const created = await createWithValidParent(res, () => auditRepo.createEvidenceRequest(workspaceId, req.body || {}));
+  let input;try{input=normalizeAuditEvidenceRequestInput(req.body);}catch(error){if(error instanceof AuditEvidenceRequestValidationError)return res.status(400).json({data:null,error:{code:'INVALID_AUDIT_EVIDENCE_REQUEST',message:error.message}});throw error;}
+  const created = await createWithValidParent(res, () => auditRepo.createEvidenceRequest(workspaceId,req.authUser!.userId,input));
   if (!created) return;
   await recordActivity(buildActivityFromRequest(req, {
-    action: 'audit.evidence_uploaded',
+    action: 'audit.evidence_requested',
     category: 'audit',
     targetType: 'audit_evidence_request',
     targetId: created.id,
@@ -246,10 +310,16 @@ router.post('/evidence-requests', requirePermission('Audits','create'), async (r
     outcome: 'success',
     severity: created.status === 'expired' ? 'high' : 'medium',
     source: 'backend',
-    notes: 'Audit evidence request logged.',
+    notes: 'Audit Evidence request recorded; no binary attachment storage is asserted.',
   }));
   return res.status(201).json({ data: created, error: null });
 });
+
+router.get('/evidence-requests/:id/history',requirePermission('Audits','view'),async(req,res)=>{const workspaceId=requireWorkspace(req,res);if(!workspaceId)return;return res.json({data:await auditRepo.listEvidenceRequestReviewHistory(workspaceId,req.params.id),error:null});});
+
+router.post('/evidence-requests/:id/submit',requirePermission('Audits','edit'),async(req,res)=>{const workspaceId=requireWorkspace(req,res);if(!workspaceId)return;try{const input=normalizeAuditEvidenceSubmission(req.body);const activity=buildActivityFromRequest(req,{action:'audit.evidence_submitted',category:'audit',targetType:'audit_evidence_request',targetId:req.params.id,outcome:'success',severity:'medium',source:'backend',notes:input.rationale});const data=await auditRepo.submitEvidenceRequest(workspaceId,req.params.id,req.authUser!.userId,input.evidenceIds,input.rationale,activity);return res.json({data,error:null});}catch(error){if(error instanceof AuditEvidenceRequestValidationError)return res.status(409).json({data:null,error:{code:'INVALID_AUDIT_EVIDENCE_TRANSITION',message:error.message}});if(error instanceof auditRepo.AuditParentUnavailableError)return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});throw error;}});
+
+router.post('/evidence-requests/:id/decision',requirePermission('Audits','approve'),async(req,res)=>{const workspaceId=requireWorkspace(req,res);if(!workspaceId)return;try{const input=normalizeAuditEvidenceDecision(req.body);const activity=buildActivityFromRequest(req,{action:`audit.evidence_${input.decision}`,category:'audit',targetType:'audit_evidence_request',targetId:req.params.id,outcome:input.decision==='approved'?'success':'blocked',severity:input.decision==='approved'?'medium':'high',source:'backend',notes:input.rationale});const data=await auditRepo.decideEvidenceRequest(workspaceId,req.params.id,req.authUser!.userId,input.decision,input.rationale,activity);return res.json({data,error:null});}catch(error){if(error instanceof AuditEvidenceRequestValidationError)return res.status(409).json({data:null,error:{code:'INVALID_AUDIT_EVIDENCE_TRANSITION',message:error.message}});if(error instanceof auditRepo.AuditParentUnavailableError)return res.status(404).json({data:null,error:{code:'NOT_FOUND',message:error.message}});throw error;}});
 
 router.get('/reports/:reportType', requirePermission('Audits','export'), async (req, res) => {
   const workspaceId = requireWorkspace(req, res);
