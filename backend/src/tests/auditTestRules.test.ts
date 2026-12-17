@@ -50,6 +50,19 @@ test('normalizes bounded execution and review decisions', () => {
   assert.throws(() => normalizeAuditTestDecision({decision:'approved',rationale:'Independent review completed.',reviewer:'spoofed'}), /Unsupported decision fields/);
 });
 
+test('execution conclusions enforce the persisted 10-character boundary after trimming', () => {
+  const execute = (conclusion: string) => normalizeAuditTestExecution({
+    testingResult: 'pass',
+    conclusion,
+    rationale: 'Reperformed the documented sample.',
+  });
+  for (const conclusion of ['', 'x', '123456789', ' 123456789 ']) {
+    assert.throws(() => execute(conclusion), /Conclusion (is required|must be at least 10 characters)/);
+  }
+  assert.equal(execute('1234567890').conclusion, '1234567890');
+  assert.equal(execute(' 1234567890 ').conclusion, '1234567890');
+});
+
 test('blocks legacy adoption, invalid transitions and self-review', () => {
   assert.throws(() => assertAuditTestExecution('draft',null,'auditor-1'), /governed adoption/);
   assert.throws(() => assertAuditTestExecution('approved','ctrl-1','auditor-1'), /draft or rejected/);

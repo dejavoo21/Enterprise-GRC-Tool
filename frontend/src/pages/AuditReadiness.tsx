@@ -106,18 +106,19 @@ function formatDate(value?: string | null) {
   return value ? new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Not scheduled';
 }
 
-function MiniBarList({ items }: { items: Array<{ label: string; value: number }> }) {
-  const maxValue = Math.max(...items.map((item) => item.value), 1);
+function MiniBarList({ items, percentage = false }: { items: Array<{ label: string; value: number | null }>; percentage?: boolean }) {
+  const numericValues = items.flatMap((item) => item.value == null ? [] : [item.value]);
+  const maxValue = percentage ? 100 : Math.max(...numericValues, 1);
   return (
     <div style={{ display: 'grid', gap: theme.spacing[2] }}>
       {items.map((item) => (
         <div key={item.label} style={{ display: 'grid', gap: theme.spacing[1] }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: theme.spacing[2], fontSize: theme.typography.sizes.sm }}>
             <span style={{ color: theme.colors.text.main }}>{item.label}</span>
-            <span style={{ color: theme.colors.text.secondary }}>{item.value}</span>
+            <span style={{ color: theme.colors.text.secondary }}>{item.value == null ? 'Not available' : `${item.value}${percentage ? '%' : ''}`}</span>
           </div>
           <div style={{ width: '100%', height: 8, borderRadius: theme.borderRadius.full, backgroundColor: theme.colors.surfaceHover, overflow: 'hidden' }}>
-            <div style={{ width: `${(item.value / maxValue) * 100}%`, height: '100%', backgroundColor: theme.colors.primary }} />
+            <div style={{ width: `${item.value == null ? 0 : (item.value / maxValue) * 100}%`, height: '100%', backgroundColor: theme.colors.primary }} />
           </div>
         </div>
       ))}
@@ -453,7 +454,7 @@ export function AuditReadiness() {
           />
         </PageSectionCard>
         <PageSectionCard title="Framework Readiness" subtitle="Readiness, open findings, and evidence posture by framework.">
-          <MiniBarList items={state.frameworkReadiness.map((item) => ({ label: item.framework, value: item.readinessPercent }))} />
+          <MiniBarList percentage items={state.frameworkReadiness.map((item) => ({ label: item.framework, value: item.readinessPercent }))} />
         </PageSectionCard>
       </div>
 

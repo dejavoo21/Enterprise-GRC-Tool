@@ -56,7 +56,9 @@ export function normalizeAuditTestExecution(input: unknown) {
   if(!new Set(['pass','fail','exception','observation']).has(String(record.testingResult)))throw new AuditTestValidationError('Testing result is not supported.');
   const rationale=text(record.rationale,'Execution rationale',2000);
   if(rationale.length<10)throw new AuditTestValidationError('Execution rationale must be at least 10 characters.');
-  return {testingResult:record.testingResult as Exclude<AuditTestRecord['testingResult'],'not_tested'>,conclusion:text(record.conclusion,'Conclusion',4000),rationale};
+  const conclusion=text(record.conclusion,'Conclusion',4000);
+  if(conclusion.length<10)throw new AuditTestValidationError('Conclusion must be at least 10 characters.');
+  return {testingResult:record.testingResult as Exclude<AuditTestRecord['testingResult'],'not_tested'>,conclusion,rationale};
 }
 
 export function normalizeAuditTestDecision(input: unknown):{decision:'approved'|'rejected';rationale:string} {

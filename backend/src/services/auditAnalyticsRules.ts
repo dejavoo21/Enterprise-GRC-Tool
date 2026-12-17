@@ -17,6 +17,7 @@ export function buildFrameworkReadiness(
   engagements: AuditEngagementRecord[],
   findings: AuditFindingRecord[],
   evidenceRequests: AuditEvidenceRequestRecord[],
+  tests: AuditTestRecord[],
 ): AuditFrameworkReadiness[] {
   const frameworks = Array.from(new Set(plan.map((item) => item.framework)));
   return frameworks.map((framework) => {
@@ -24,16 +25,14 @@ export function buildFrameworkReadiness(
     const engagementIds = engagementIdsForPlanItems(engagements, new Set(relatedPlan.map((item) => item.id)));
     const relatedFindings = findings.filter((item) => engagementIds.has(item.engagementId));
     const relatedEvidence = evidenceRequests.filter((item) => engagementIds.has(item.engagementId));
-    const readinessBase = relatedPlan.length
-      ? Math.round(relatedPlan.reduce((sum, item) => sum + item.riskRating, 0) / relatedPlan.length)
-      : 60;
+    const assurance = summarizeAuditTests(tests.filter((item) => engagementIds.has(item.engagementId)));
     const evidenceReadiness = relatedEvidence.length
       ? Math.round((relatedEvidence.filter((item) => item.status === 'submitted' || item.status === 'approved').length / relatedEvidence.length) * 100)
       : 0;
 
     return {
       framework,
-      readinessPercent: Math.max(30, Math.min(95, 100 - Math.round((100 - readinessBase) * 0.7))),
+      readinessPercent: assurance.effectiveness,
       openFindings: relatedFindings.filter((item) => item.status !== 'closed').length,
       evidenceReadiness,
     };

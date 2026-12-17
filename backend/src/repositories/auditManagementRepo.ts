@@ -994,7 +994,7 @@ export async function getAuditManagementState(workspaceId: string): Promise<Audi
   ]);
 
   const summary = buildSummary(annualPlan, findings, tests, evidenceRequests);
-  const frameworkReadiness = buildFrameworkReadiness(annualPlan, engagements, findings, evidenceRequests);
+  const frameworkReadiness = buildFrameworkReadiness(annualPlan, engagements, findings, evidenceRequests, tests);
   const analytics = buildAuditAnalytics(annualPlan, engagements, findings, tests);
   const threeLines: ThreeLinesView = {
     firstLineOpenActions: correctiveActions.filter((item) => item.closureStatus !== 'Closed').length,
