@@ -453,8 +453,28 @@ export function AuditReadiness() {
             ]}
           />
         </PageSectionCard>
-        <PageSectionCard title="Framework Readiness" subtitle="Readiness, open findings, and evidence posture by framework.">
-          <MiniBarList percentage items={state.frameworkReadiness.map((item) => ({ label: item.framework, value: item.readinessPercent }))} />
+        <PageSectionCard title="Approved-test effectiveness" subtitle="Pass rate among independently approved tests, with the approved and eligible populations shown separately.">
+          <div style={{ display: 'grid', gap: theme.spacing[3] }}>
+            {state.frameworkReadiness.map((item) => (
+              <div key={item.framework} style={{ display: 'grid', gap: theme.spacing[1] }}>
+                <strong>{item.framework}</strong>
+                <div
+                  role="progressbar"
+                  aria-label={`${item.framework} approved-test effectiveness`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={item.readinessPercent ?? undefined}
+                  aria-valuetext={item.readinessPercent == null ? 'Not available because no eligible tests are approved' : `${item.readinessPercent}% passed among approved tests`}
+                  style={{ width: '100%', height: 8, borderRadius: theme.borderRadius.full, backgroundColor: theme.colors.surfaceHover, overflow: 'hidden' }}
+                >
+                  <div style={{ width: `${item.readinessPercent ?? 0}%`, height: '100%', backgroundColor: theme.colors.primary }} />
+                </div>
+                <span style={{ color: theme.colors.text.secondary, fontSize: theme.typography.sizes.sm }}>
+                  {item.readinessPercent == null ? 'Not available' : `${item.readinessPercent}% passed among approved tests`} · {item.approvedTests} of {item.eligibleTests} eligible {item.eligibleTests === 1 ? 'test' : 'tests'} approved
+                </span>
+              </div>
+            ))}
+          </div>
         </PageSectionCard>
       </div>
 

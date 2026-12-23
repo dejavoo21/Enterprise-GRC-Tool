@@ -269,6 +269,8 @@ export interface AuditCalendarEvent {
 export interface AuditFrameworkReadiness {
   framework: string;
   readinessPercent: number | null;
+  approvedTests: number;
+  eligibleTests: number;
   openFindings: number;
   evidenceReadiness: number;
 }

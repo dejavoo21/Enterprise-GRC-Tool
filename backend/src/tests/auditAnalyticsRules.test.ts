@@ -58,6 +58,40 @@ test('framework readiness is unavailable without independently approved governed
   assert.equal(result.find((item) => item.framework === 'SOC 2')?.readinessPercent, null);
 });
 
+test('framework effectiveness shows approved-test pass rate with its eligible population', () => {
+  const eligibleTests = Array.from({ length: 100 }, (_, index) => ({
+    engagementId: 'eng-iso',
+    testingResult: 'pass',
+    reviewStatus: index === 0 ? 'approved' : 'in_review',
+    controlId: `control-${index + 1}`,
+    auditorUserId: 'auditor-1',
+    executedByUserId: `executor-${index + 1}`,
+    reviewer: index === 0 ? 'reviewer-1' : null,
+    reviewDate: index === 0 ? '2026-12-17' : null,
+    reviewRationale: index === 0 ? 'Independent approval recorded.' : null,
+    conclusion: index === 0 ? 'Control operated as designed.' : null,
+    evidence: [`evidence-${index + 1}`],
+  })) as AuditTestRecord[];
+
+  const iso = buildFrameworkReadiness(plan, engagements, findings, evidenceRequests, eligibleTests)
+    .find((item) => item.framework === 'ISO 27001');
+
+  assert.equal(iso?.readinessPercent, 100);
+  assert.equal(iso?.approvedTests, 1);
+  assert.equal(iso?.eligibleTests, 100);
+});
+
+test('framework effectiveness keeps the eligible population visible when no tests are approved', () => {
+  const iso = buildFrameworkReadiness(plan, engagements, findings, evidenceRequests, [
+    { engagementId: 'eng-iso', testingResult: 'pass', reviewStatus: 'in_review', controlId: 'control-1', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: null, evidence: ['evidence-1'] },
+    { engagementId: 'eng-iso', testingResult: 'fail', reviewStatus: 'rejected', controlId: 'control-2', auditorUserId: 'auditor-1', executedByUserId: 'executor-2', reviewer: 'reviewer-2', evidence: ['evidence-2'] },
+  ] as AuditTestRecord[]).find((item) => item.framework === 'ISO 27001');
+
+  assert.equal(iso?.readinessPercent, null);
+  assert.equal(iso?.approvedTests, 0);
+  assert.equal(iso?.eligibleTests, 2);
+});
+
 test('audit analytics do not allocate unlinked findings or fabricate trends', () => {
   const tests = [
     { testingResult: 'pass', reviewStatus: 'approved', controlId: 'control-1', auditorUserId: 'auditor-1', executedByUserId: 'executor-1', reviewer: 'reviewer-1', reviewDate: '2026-12-16', reviewRationale: 'Independent approval recorded.', conclusion: 'Control operated as designed.', evidence: ['evidence-1'] },

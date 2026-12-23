@@ -33,6 +33,8 @@ export function buildFrameworkReadiness(
     return {
       framework,
       readinessPercent: assurance.effectiveness,
+      approvedTests: assurance.approved,
+      eligibleTests: assurance.governed,
       openFindings: relatedFindings.filter((item) => item.status !== 'closed').length,
       evidenceReadiness,
     };
