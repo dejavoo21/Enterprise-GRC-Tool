@@ -17,6 +17,7 @@ export function buildFrameworkReadiness(
   engagements: AuditEngagementRecord[],
   findings: AuditFindingRecord[],
   evidenceRequests: AuditEvidenceRequestRecord[],
+  tests: AuditTestRecord[],
 ): AuditFrameworkReadiness[] {
   const frameworks = Array.from(new Set(plan.map((item) => item.framework)));
   return frameworks.map((framework) => {
@@ -24,16 +25,16 @@ export function buildFrameworkReadiness(
     const engagementIds = engagementIdsForPlanItems(engagements, new Set(relatedPlan.map((item) => item.id)));
     const relatedFindings = findings.filter((item) => engagementIds.has(item.engagementId));
     const relatedEvidence = evidenceRequests.filter((item) => engagementIds.has(item.engagementId));
-    const readinessBase = relatedPlan.length
-      ? Math.round(relatedPlan.reduce((sum, item) => sum + item.riskRating, 0) / relatedPlan.length)
-      : 60;
+    const assurance = summarizeAuditTests(tests.filter((item) => engagementIds.has(item.engagementId)));
     const evidenceReadiness = relatedEvidence.length
       ? Math.round((relatedEvidence.filter((item) => item.status === 'submitted' || item.status === 'approved').length / relatedEvidence.length) * 100)
       : 0;
 
     return {
       framework,
-      readinessPercent: Math.max(30, Math.min(95, 100 - Math.round((100 - readinessBase) * 0.7))),
+      readinessPercent: assurance.effectiveness,
+      approvedTests: assurance.approved,
+      eligibleTests: assurance.governed,
       openFindings: relatedFindings.filter((item) => item.status !== 'closed').length,
       evidenceReadiness,
     };
@@ -46,6 +47,7 @@ export function buildAuditAnalytics(
   findings: AuditFindingRecord[],
   tests: AuditTestRecord[],
 ): AuditAnalyticsSummary {
+  const assurance = summarizeAuditTests(tests);
   const countFindings = (items: AnnualAuditPlanItem[]) => {
     const engagementIds = engagementIdsForPlanItems(engagements, new Set(items.map((item) => item.id)));
     return findings.filter((item) => engagementIds.has(item.engagementId)).length;
@@ -68,7 +70,42 @@ export function buildAuditAnalytics(
       .slice(0, 5)
       .map((item) => item.department),
     controlFailureTrends: [],
-    auditEffectiveness: tests.length ? Math.round((tests.filter((item) => item.testingResult === 'pass').length / tests.length) * 100) : null,
+    auditEffectiveness: assurance.effectiveness,
+    approvedTests: assurance.approved,
+    awaitingReviewTests: assurance.awaitingReview,
+    legacyTests: assurance.legacy,
     auditorProductivity: plan.length ? Math.round(plan.reduce((sum, item) => sum + item.hours, 0) / plan.length) : null,
+  };
+}
+
+export function summarizeAuditTests(tests: AuditTestRecord[]) {
+  const hasGovernedIntake = (item: AuditTestRecord) => Boolean(
+    item.controlId
+    && item.auditorUserId
+    && item.evidence.length > 0,
+  );
+  const hasIndependentApproval = (item: AuditTestRecord) => Boolean(
+    item.reviewStatus === 'approved'
+    && item.testingResult !== 'not_tested'
+    && item.conclusion?.trim()
+    && item.executedByUserId
+    && item.reviewer
+    && item.executedByUserId !== item.reviewer
+    && item.reviewDate
+    && item.reviewRationale?.trim(),
+  );
+  const isLegacy = (item: AuditTestRecord) => !hasGovernedIntake(item)
+    || (item.reviewStatus === 'approved' && !hasIndependentApproval(item));
+  const legacyTests = tests.filter(isLegacy);
+  const governedTests = tests.filter((item) => !isLegacy(item));
+  const approvedTests = governedTests.filter(hasIndependentApproval);
+  return {
+    approved: approvedTests.length,
+    governed: governedTests.length,
+    awaitingReview: governedTests.filter((item) => item.reviewStatus !== 'approved' || !item.executedByUserId || !item.reviewer).length,
+    legacy: legacyTests.length,
+    effectiveness: approvedTests.length
+      ? Math.round((approvedTests.filter((item) => item.testingResult === 'pass').length / approvedTests.length) * 100)
+      : null,
   };
 }

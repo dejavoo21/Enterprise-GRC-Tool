@@ -127,11 +127,25 @@ test('audit mutation controls enforce effective frontend permissions', () => {
   assert.match(page, /hasPermission\('Audits', 'create'\)/);
   assert.match(page, /hasPermission\('Audits', 'edit'\)/);
   assert.match(page, /hasPermission\('Audits', 'approve'\)/);
-  assert.match(page, /if\(!canCreateAudit\)throw new Error/);
+  assert.match(page, /const requiresEdit=reviewedEntryKind==='workpaper'\|\|reviewedEntryKind==='test';const allowed=requiresEdit\?canEditAudit:canCreateAudit/);
   assert.match(page, /runVerificationAction\('edit'/);
   assert.match(page, /runVerificationAction\('approve'/);
   assert.match(modal, /if\(!allowed\)\{setError/);
   assert.match(modal, /disabled=\{!allowed\|\|!canSave\|\|saving\}/);
+});
+
+test('audit workpaper intake uses the existing governed edit boundary', () => {
+  const page = read('../frontend/src/pages/AuditReadiness.tsx');
+  const modal = read('../frontend/src/components/AuditEntryModal.tsx');
+  assert.match(page, /createAuditWorkpaper/);
+  assert.match(page, /setEntryKind\('workpaper'\)/);
+  assert.match(page, /entryKind==='workpaper'\|\|entryKind==='test'\?canEditAudit:canCreateAudit/);
+  assert.match(page, /reviewedEntryKind==='workpaper'\)await createAuditWorkpaper\(payload\)/);
+  assert.match(modal, /workpaper:\['engagementId','title','samplingNotes','notes','versionTag'\]/);
+  assert.match(modal, /This records workpaper metadata and references only\. It does not upload or store a binary attachment\./);
+  assert.doesNotMatch(modal, /attachments|reviewerSignoff/);
+  const routes = read('src/routes/audit-readiness.ts');
+  assert.match(routes, /normalizeAuditWorkpaperInput\(req\.body\)/);
 });
 
 test('audit entry retains rejected writes with an announced error', () => {
@@ -163,7 +177,9 @@ test('audit entry routes validate required fields, workspace parents, and report
   assert.match(routes, /invalidParent/);
   assert.match(routes, /listAnnualPlan\(workspaceId\)/);
   assert.match(routes, /listEngagements\(workspaceId\)/);
-  assert.match(routes, /listFindings\(workspaceId\)/);
+  assert.match(routes, /normalizeAuditFindingInput\(req\.body\)/);
+  assert.match(routes, /normalizeAuditRecommendationInput\(req\.body\)/);
+  assert.match(routes, /normalizeAuditCorrectiveActionInput\(req\.body\)/);
   assert.match(routes, /executive-summary.*findings.*corrective-actions.*framework-readiness/s);
   assert.match(routes, /INVALID_REPORT_TYPE/);
 });

@@ -5,12 +5,15 @@ import type {
   AuditCommandCenterSummary,
   AuditEngagementRecord,
   AuditEvidenceRequestRecord,
+  AuditEvidenceRequestReviewEvent,
   AuditFindingRecord,
   AuditManagementState,
   AuditRecommendationRecord,
   AuditTestRecord,
+  AuditTestReviewEvent,
   AuditUniverseEntity,
   AuditWorkpaperRecord,
+  AuditWorkpaperReviewEvent,
   AuditorWorkbenchSummary,
   CorrectiveActionRecord,
   FollowUpAuditRecord,
@@ -18,8 +21,14 @@ import type {
   AuditReportingSummary,
 } from '../types/auditManagement.js';
 import { assertActionCompletion, assertActionSubmissionStatus, assertIndependentVerifier, assertVerificationDecision, closureStates, type VerificationOutcome } from '../services/auditClosureRules.js';
-import { buildAuditAnalytics, buildFrameworkReadiness } from '../services/auditAnalyticsRules.js';
+import { buildAuditAnalytics, buildFrameworkReadiness, summarizeAuditTests } from '../services/auditAnalyticsRules.js';
+import { recordActivityInTransaction, type RecordActivityInput } from '../services/activityLedger/activityLedger.js';
+import { assertWorkpaperDecision, assertWorkpaperSubmission } from '../services/auditWorkpaperRules.js';
+import { assertAuditTestDecision, assertAuditTestExecution, AuditTestValidationError, type AuditTestIntake } from '../services/auditTestRules.js';
+import type { AuditCorrectiveActionIntake, AuditFindingIntake, AuditRecommendationIntake } from '../services/auditRemediationRules.js';
+import { assertEvidenceRequestDecision, assertEvidenceRequestSubmission, AuditEvidenceRequestValidationError, type AuditEvidenceRequestIntake } from '../services/auditEvidenceRequestRules.js';
 import type { ReadinessArea, ReadinessItem } from '../types/models.js';
+import { matchesAuditEvidenceSubmission, matchesAuditTestSubmission, sameAuditEvidenceReferences } from '../services/auditSubmissionIntegrityRules.js';
 
 export class AuditParentUnavailableError extends Error {
   constructor(parentType: string) {
@@ -89,19 +98,53 @@ type WorkpaperRow = RowBase & {
   observations: string[] | null;
   attachments: string[] | null;
   reviewer_signoff: string | null;
+  created_by_user_id: string | null;
+  review_status: AuditWorkpaperRecord['reviewStatus'];
+  submitted_by_user_id: string | null;
+  submitted_at: string | null;
+  reviewed_by_user_id: string | null;
+  reviewed_at: string | null;
+  review_rationale: string | null;
   version_tag: string;
+};
+
+type WorkpaperReviewEventRow = {
+  id: string;
+  workspace_id: string;
+  workpaper_id: string;
+  action: AuditWorkpaperReviewEvent['action'];
+  from_status: AuditWorkpaperReviewEvent['fromStatus'];
+  to_status: AuditWorkpaperReviewEvent['toStatus'];
+  actor_user_id: string;
+  rationale: string;
+  created_at: string;
 };
 
 type TestRow = RowBase & {
   engagement_id: string;
   control_tested: string;
+  control_id: string | null;
+  control_title: string | null;
   control_owner: string;
+  test_objective: string | null;
+  test_procedure: string | null;
+  test_method: AuditTestRecord['testMethod'];
+  sampling_approach: string | null;
+  sample_reference: string | null;
+  auditor_user_id: string | null;
+  executed_by_user_id: string | null;
+  completed_at: string | null;
+  conclusion: string | null;
   testing_result: AuditTestRecord['testingResult'];
   evidence: string[] | null;
-  reviewer: string;
+  reviewer: string | null;
+  review_status: AuditTestRecord['reviewStatus'];
+  review_rationale: string | null;
   review_date: string | null;
   notes: string;
 };
+
+type TestReviewEventRow={id:string;workspace_id:string;audit_test_id:string;action:AuditTestReviewEvent['action'];from_status:AuditTestReviewEvent['fromStatus'];to_status:AuditTestReviewEvent['toStatus'];actor_user_id:string;testing_result:AuditTestReviewEvent['testingResult'];conclusion_snapshot:string|null;evidence_ids_snapshot:string[]|null;rationale:string;created_at:string};
 
 type FindingRow = RowBase & {
   engagement_id: string;
@@ -158,7 +201,14 @@ type EvidenceRequestRow = RowBase & {
   status: AuditEvidenceRequestRecord['status'];
   evidence_reuse_count: number;
   linked_evidence: string[] | null;
+  submitted_by_user_id:string|null;
+  submitted_at:string|null;
+  reviewed_by_user_id:string|null;
+  reviewed_at:string|null;
+  review_rationale:string|null;
 };
+
+type EvidenceRequestReviewEventRow={id:string;workspace_id:string;request_id:string;action:AuditEvidenceRequestReviewEvent['action'];from_status:AuditEvidenceRequestReviewEvent['fromStatus'];to_status:AuditEvidenceRequestReviewEvent['toStatus'];actor_user_id:string;evidence_ids_snapshot:string[]|null;rationale:string;created_at:string};
 
 type CalendarRow = {
   id: string;
@@ -249,10 +299,21 @@ function mapWorkpaperRow(row: WorkpaperRow): AuditWorkpaperRecord {
     observations: toArray(row.observations),
     attachments: toArray(row.attachments),
     reviewerSignoff: row.reviewer_signoff,
+    createdByUserId: row.created_by_user_id,
+    reviewStatus: row.review_status,
+    submittedByUserId: row.submitted_by_user_id,
+    submittedAt: row.submitted_at,
+    reviewedByUserId: row.reviewed_by_user_id,
+    reviewedAt: row.reviewed_at,
+    reviewRationale: row.review_rationale,
     versionTag: row.version_tag,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function mapWorkpaperReviewEventRow(row: WorkpaperReviewEventRow): AuditWorkpaperReviewEvent {
+  return { id:row.id, workspaceId:row.workspace_id, workpaperId:row.workpaper_id, action:row.action, fromStatus:row.from_status, toStatus:row.to_status, actorUserId:row.actor_user_id, rationale:row.rationale, createdAt:row.created_at };
 }
 
 function mapTestRow(row: TestRow): AuditTestRecord {
@@ -261,16 +322,31 @@ function mapTestRow(row: TestRow): AuditTestRecord {
     workspaceId: row.workspace_id,
     engagementId: row.engagement_id,
     controlTested: row.control_tested,
+    controlId: row.control_id,
+    controlTitle: row.control_title,
     controlOwner: row.control_owner,
+    testObjective: row.test_objective,
+    testProcedure: row.test_procedure,
+    testMethod: row.test_method,
+    samplingApproach: row.sampling_approach,
+    sampleReference: row.sample_reference,
+    auditorUserId: row.auditor_user_id,
+    executedByUserId: row.executed_by_user_id,
+    completedAt: row.completed_at,
+    conclusion: row.conclusion,
     testingResult: row.testing_result,
     evidence: toArray(row.evidence),
     reviewer: row.reviewer,
+    reviewStatus: row.review_status,
+    reviewRationale: row.review_rationale,
     reviewDate: row.review_date,
     notes: row.notes,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
+
+function mapTestReviewEvent(row:TestReviewEventRow):AuditTestReviewEvent{return{id:row.id,workspaceId:row.workspace_id,auditTestId:row.audit_test_id,action:row.action,fromStatus:row.from_status,toStatus:row.to_status,actorUserId:row.actor_user_id,testingResult:row.testing_result,conclusionSnapshot:row.conclusion_snapshot,evidenceIdsSnapshot:row.evidence_ids_snapshot||[],rationale:row.rationale,createdAt:row.created_at};}
 
 function mapFindingRow(row: FindingRow): AuditFindingRecord {
   return {
@@ -354,10 +430,17 @@ function mapEvidenceRequestRow(row: EvidenceRequestRow): AuditEvidenceRequestRec
     status: row.status,
     evidenceReuseCount: row.evidence_reuse_count,
     linkedEvidence: toArray(row.linked_evidence),
+    submittedByUserId:row.submitted_by_user_id,
+    submittedAt:row.submitted_at,
+    reviewedByUserId:row.reviewed_by_user_id,
+    reviewedAt:row.reviewed_at,
+    reviewRationale:row.review_rationale,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
+
+function mapEvidenceRequestReviewEvent(row:EvidenceRequestReviewEventRow):AuditEvidenceRequestReviewEvent{return{id:row.id,workspaceId:row.workspace_id,requestId:row.request_id,action:row.action,fromStatus:row.from_status,toStatus:row.to_status,actorUserId:row.actor_user_id,evidenceIdsSnapshot:row.evidence_ids_snapshot||[],rationale:row.rationale,createdAt:row.created_at};}
 
 function mapCalendarRow(row: CalendarRow): AuditCalendarEvent {
   return {
@@ -555,6 +638,41 @@ export async function listTests(workspaceId: string) {
   return result.rows.map(mapTestRow);
 }
 
+export async function createAuditTest(workspaceId: string, actorUserId: string, input: AuditTestIntake) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const engagement = (await client.query<{ id:string }>('SELECT id FROM audit_engagements WHERE workspace_id=$1 AND id=$2 FOR KEY SHARE',[workspaceId,input.engagementId])).rows[0];
+    if (!engagement) throw new AuditParentUnavailableError('Audit engagement');
+    const control = (await client.query<{ id:string; title:string; owner:string }>('SELECT id,title,owner FROM controls WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL FOR KEY SHARE',[workspaceId,input.controlId])).rows[0];
+    if (!control) throw new AuditParentUnavailableError('Control');
+    if (input.evidence.length) {
+      const evidence = await client.query<{ id:string }>('SELECT id FROM evidence WHERE workspace_id=$1 AND id=ANY($2::uuid[]) FOR KEY SHARE',[workspaceId,input.evidence]);
+      if (evidence.rowCount !== input.evidence.length) throw new AuditParentUnavailableError('Evidence');
+    }
+    const id = generateId('atest');
+    const result = await client.query<TestRow>(`INSERT INTO audit_tests
+      (id,workspace_id,engagement_id,control_tested,control_id,control_title,control_owner,test_objective,test_procedure,test_method,sampling_approach,sample_reference,auditor_user_id,testing_result,evidence,reviewer,review_status,review_date,notes)
+      VALUES($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,'not_tested',$13,NULL,'draft',NULL,$14) RETURNING *`,
+      [id,workspaceId,input.engagementId,control.id,control.title,control.owner,input.testObjective,input.testProcedure,input.testMethod,input.samplingApproach,input.sampleReference||null,actorUserId,input.evidence,input.notes]);
+    for (const evidenceId of input.evidence) await client.query('INSERT INTO audit_test_evidence_links(workspace_id,audit_test_id,evidence_id,linked_by_user_id) VALUES($1,$2,$3,$4)',[workspaceId,id,evidenceId,actorUserId]);
+    await client.query(`INSERT INTO audit_test_review_events(id,workspace_id,audit_test_id,action,from_status,to_status,actor_user_id,testing_result,rationale) VALUES($1,$2,$3,'created',NULL,'draft',$4,NULL,$5)`,[generateId('atre'),workspaceId,id,actorUserId,'Draft fieldwork scope and evidence references recorded.']);
+    await client.query('COMMIT');
+    return mapTestRow(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function submitAuditTestForReview(workspaceId:string,id:string,actorUserId:string,input:{testingResult:Exclude<AuditTestRecord['testingResult'],'not_tested'>;conclusion:string;rationale:string},activity:RecordActivityInput){
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<TestRow>('SELECT * FROM audit_tests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,id])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit test');assertAuditTestExecution(current.review_status,current.control_id,current.auditor_user_id);const evidenceLinks=(await client.query<{evidence_id:string}>('SELECT evidence_id FROM audit_test_evidence_links WHERE workspace_id=$1 AND audit_test_id=$2 FOR SHARE',[workspaceId,id])).rows;if(!evidenceLinks.length)throw new AuditTestValidationError('At least one canonical Evidence reference is required before submitting fieldwork.');const evidenceIds=evidenceLinks.map((item)=>item.evidence_id);if(!sameAuditEvidenceReferences(current.evidence,evidenceIds))throw new AuditTestValidationError('Fieldwork Evidence references do not match canonical links. Reconciliation is required.');const updated=(await client.query<TestRow>(`UPDATE audit_tests SET testing_result=$3,conclusion=$4,executed_by_user_id=$5,completed_at=NOW(),review_status='in_review',reviewer=NULL,review_date=NULL,review_rationale=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,input.testingResult,input.conclusion,actorUserId])).rows[0];await client.query(`INSERT INTO audit_test_review_events(id,workspace_id,audit_test_id,action,from_status,to_status,actor_user_id,testing_result,rationale,conclusion_snapshot,evidence_ids_snapshot) VALUES($1,$2,$3,'submitted',$4,'in_review',$5,$6,$7,$8,$9)`,[generateId('atre'),workspaceId,id,current.review_status,actorUserId,input.testingResult,input.rationale,input.conclusion,evidenceIds]);await recordActivityInTransaction(client,{...activity,targetName:updated.control_title||updated.control_tested,newValue:mapTestRow(updated)});await client.query('COMMIT');return mapTestRow(updated);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function decideAuditTestReview(workspaceId:string,id:string,actorUserId:string,decision:'approved'|'rejected',rationale:string,activity:RecordActivityInput){
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<TestRow>('SELECT * FROM audit_tests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,id])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit test');assertAuditTestDecision(current.review_status,current.executed_by_user_id,actorUserId);const evidenceIds=(await client.query<{evidence_id:string}>('SELECT evidence_id FROM audit_test_evidence_links WHERE workspace_id=$1 AND audit_test_id=$2 FOR SHARE',[workspaceId,id])).rows.map((item)=>item.evidence_id);const submissions=(await client.query<TestReviewEventRow>(`SELECT e.* FROM audit_test_review_events e JOIN audit_tests t ON t.workspace_id=e.workspace_id AND t.id=e.audit_test_id WHERE e.workspace_id=$1 AND e.audit_test_id=$2 AND e.action='submitted' AND e.to_status='in_review' AND e.from_status IN ('draft','rejected') AND e.created_at=t.completed_at LIMIT 2`,[workspaceId,id])).rows;if(!matchesAuditTestSubmission(current,evidenceIds,submissions))throw new AuditTestValidationError('Fieldwork submission history or canonical Evidence references do not match. Reconciliation is required.');const updated=(await client.query<TestRow>(`UPDATE audit_tests SET review_status=$3,reviewer=$4,review_date=NOW(),review_rationale=$5,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,decision,actorUserId,rationale])).rows[0];await client.query(`INSERT INTO audit_test_review_events(id,workspace_id,audit_test_id,action,from_status,to_status,actor_user_id,testing_result,rationale,conclusion_snapshot,evidence_ids_snapshot) VALUES($1,$2,$3,$4,'in_review',$4,$5,$6,$7,$8,$9)`,[generateId('atre'),workspaceId,id,decision,actorUserId,current.testing_result,rationale,current.conclusion,evidenceIds]);await recordActivityInTransaction(client,{...activity,targetName:updated.control_title||updated.control_tested,newValue:mapTestRow(updated)});await client.query('COMMIT');return mapTestRow(updated);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function listAuditTestReviewHistory(workspaceId:string,id:string){return(await query<TestReviewEventRow>('SELECT * FROM audit_test_review_events WHERE workspace_id=$1 AND audit_test_id=$2 ORDER BY created_at DESC',[workspaceId,id])).rows.map(mapTestReviewEvent);}
+
 export async function listFindings(workspaceId: string) {
   const result = await query<FindingRow>('SELECT * FROM audit_findings WHERE workspace_id = $1 ORDER BY target_date, updated_at DESC', [workspaceId]);
   return result.rows.map(mapFindingRow);
@@ -715,21 +833,45 @@ export async function createEngagement(workspaceId: string, input: Partial<Audit
   return mapEngagementRow(result.rows[0]);
 }
 
-export async function createWorkpaper(workspaceId: string, input: Partial<AuditWorkpaperRecord>) {
-  const result = await query<WorkpaperRow>(
+export async function createWorkpaper(workspaceId: string, actorUserId: string, input: Partial<AuditWorkpaperRecord>) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const id = generateId('awp');
+    const result = await client.query<WorkpaperRow>(
     `INSERT INTO audit_workpapers
-     (id, workspace_id, engagement_id, title, testing_procedures, sampling_notes, evidence_collection, notes, observations, attachments, reviewer_signoff, version_tag)
-     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
+     (id, workspace_id, engagement_id, title, testing_procedures, sampling_notes, evidence_collection, notes, observations, attachments, reviewer_signoff, version_tag, created_by_user_id, review_status)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'draft'
      FROM audit_engagements
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('awp'), workspaceId, input.engagementId || '', input.title || 'New Workpaper', input.testingProcedures || [], input.samplingNotes || '', input.evidenceCollection || [], input.notes || '', input.observations || [], input.attachments || [], input.reviewerSignoff || null, input.versionTag || 'v1.0'],
-  );
-  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
-  return mapWorkpaperRow(result.rows[0]);
+    [id, workspaceId, input.engagementId || '', input.title || 'New Workpaper', input.testingProcedures || [], input.samplingNotes || '', input.evidenceCollection || [], input.notes || '', input.observations || [], [], null, input.versionTag || 'v1.0', actorUserId],
+    );
+    if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
+    await client.query(`INSERT INTO audit_workpaper_review_events(id,workspace_id,workpaper_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,'created',NULL,'draft',$4,$5)`,[generateId('awpe'),workspaceId,id,actorUserId,'Initial workpaper metadata recorded.']);
+    await client.query('COMMIT');
+    return mapWorkpaperRow(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
 
-export async function createFinding(workspaceId: string, input: Partial<AuditFindingRecord>) {
+export async function submitWorkpaperForReview(workspaceId:string,workpaperId:string,actorUserId:string,rationale:string,activity:RecordActivityInput){
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<WorkpaperRow>('SELECT * FROM audit_workpapers WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,workpaperId])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit workpaper');assertWorkpaperSubmission(current.review_status,current.created_by_user_id);
+    const updated=(await client.query<WorkpaperRow>(`UPDATE audit_workpapers SET review_status='in_review',submitted_by_user_id=$3,submitted_at=NOW(),reviewed_by_user_id=NULL,reviewed_at=NULL,review_rationale=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,workpaperId,actorUserId])).rows[0];
+    await client.query(`INSERT INTO audit_workpaper_review_events(id,workspace_id,workpaper_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,'submitted',$4,'in_review',$5,$6)`,[generateId('awpe'),workspaceId,workpaperId,current.review_status,actorUserId,rationale]);await recordActivityInTransaction(client,{...activity,targetName:updated.title,newValue:mapWorkpaperRow(updated)});await client.query('COMMIT');return mapWorkpaperRow(updated);
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function decideWorkpaperReview(workspaceId:string,workpaperId:string,actorUserId:string,decision:'approved'|'rejected',rationale:string,activity:RecordActivityInput){
+  const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<WorkpaperRow>('SELECT * FROM audit_workpapers WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,workpaperId])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit workpaper');assertWorkpaperDecision(current.review_status,current.submitted_by_user_id,actorUserId);
+    const updated=(await client.query<WorkpaperRow>(`UPDATE audit_workpapers SET review_status=$3,reviewed_by_user_id=$4,reviewed_at=NOW(),review_rationale=$5,reviewer_signoff=CASE WHEN $3='approved' THEN $4 ELSE NULL END,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,workpaperId,decision,actorUserId,rationale])).rows[0];
+    await client.query(`INSERT INTO audit_workpaper_review_events(id,workspace_id,workpaper_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,$4,'in_review',$4,$5,$6)`,[generateId('awpe'),workspaceId,workpaperId,decision,actorUserId,rationale]);await recordActivityInTransaction(client,{...activity,targetName:updated.title,newValue:mapWorkpaperRow(updated)});await client.query('COMMIT');return mapWorkpaperRow(updated);
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function listWorkpaperReviewHistory(workspaceId:string,workpaperId:string){const result=await query<WorkpaperReviewEventRow>('SELECT * FROM audit_workpaper_review_events WHERE workspace_id=$1 AND workpaper_id=$2 ORDER BY created_at DESC',[workspaceId,workpaperId]);return result.rows.map(mapWorkpaperReviewEventRow);}
+
+export async function createFinding(workspaceId: string, input: AuditFindingIntake) {
   const result = await query<FindingRow>(
     `INSERT INTO audit_findings
      (id, workspace_id, engagement_id, finding_id, title, description, root_cause, risk_level, business_impact, owner, target_date, status, validation_status, closure_date)
@@ -737,13 +879,13 @@ export async function createFinding(workspaceId: string, input: Partial<AuditFin
      FROM audit_engagements
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('afnd'), workspaceId, input.engagementId || '', input.findingId || `FND-${Date.now()}`, input.title || 'New finding', input.description || '', input.rootCause || 'Process', input.riskLevel || 'medium', input.businessImpact || '', input.owner || 'Business Owner', input.targetDate || new Date(Date.now() + 14 * 86400000).toISOString(), input.status || 'open', input.validationStatus || 'Pending validation', input.closureDate || null],
+    [generateId('afnd'), workspaceId, input.engagementId, input.findingId, input.title, input.description, input.rootCause, input.riskLevel, input.businessImpact, input.owner, input.targetDate, 'open', 'Pending validation', null],
   );
   if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
   return mapFindingRow(result.rows[0]);
 }
 
-export async function createRecommendation(workspaceId: string, input: Partial<AuditRecommendationRecord>) {
+export async function createRecommendation(workspaceId: string, input: AuditRecommendationIntake) {
   const result = await query<RecommendationRow>(
     `INSERT INTO audit_recommendations
      (id, workspace_id, finding_record_id, recommendation, owner, priority, due_date, status, completion_percent, evidence_of_closure)
@@ -751,13 +893,13 @@ export async function createRecommendation(workspaceId: string, input: Partial<A
      FROM audit_findings
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('arec'), workspaceId, input.findingRecordId || '', input.recommendation || '', input.owner || 'Business Owner', input.priority || 'medium', input.dueDate || new Date(Date.now() + 21 * 86400000).toISOString(), input.status || 'open', input.completionPercent ?? 0, input.evidenceOfClosure || []],
+    [generateId('arec'), workspaceId, input.findingRecordId, input.recommendation, input.owner, input.priority, input.dueDate, 'open', 0, []],
   );
   if (!result.rows[0]) throw new AuditParentUnavailableError('Audit finding');
   return mapRecommendationRow(result.rows[0]);
 }
 
-export async function createCorrectiveAction(workspaceId: string, input: Partial<CorrectiveActionRecord>) {
+export async function createCorrectiveAction(workspaceId: string, input: AuditCorrectiveActionIntake) {
   const result = await query<ActionRow>(
     `INSERT INTO audit_corrective_actions
      (id, workspace_id, finding_record_id, action_title, owner, deadline, dependencies, progress_percent, verification, closure_status)
@@ -765,7 +907,7 @@ export async function createCorrectiveAction(workspaceId: string, input: Partial
      FROM audit_findings
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('aact'), workspaceId, input.findingRecordId || '', input.actionTitle || '', input.owner || 'Business Owner', input.deadline || new Date(Date.now() + 14 * 86400000).toISOString(), input.dependencies || [], input.progressPercent ?? 0, input.verification || 'Pending verification', input.closureStatus || 'Open'],
+    [generateId('aact'), workspaceId, input.findingRecordId, input.actionTitle, input.owner, input.deadline, input.dependencies, 0, 'Pending verification', 'Open'],
   );
   if (!result.rows[0]) throw new AuditParentUnavailableError('Audit finding');
   return mapActionRow(result.rows[0]);
@@ -788,29 +930,37 @@ export async function decideCorrectiveActionVerification(workspaceId:string,acti
     await client.query(`UPDATE audit_findings SET status=$3,validation_status=$4,closure_date=CASE WHEN $3='closed' THEN NOW() ELSE NULL END,updated_at=NOW() WHERE workspace_id=$1 AND id=$2`,[workspaceId,action.finding_record_id,states.finding,states.validation]);await client.query('COMMIT');return mapActionRow(updated);
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
 
-export async function createEvidenceRequest(workspaceId: string, input: Partial<AuditEvidenceRequestRecord>) {
-  const result = await query<EvidenceRequestRow>(
+export async function createEvidenceRequest(workspaceId:string,actorUserId:string,input:AuditEvidenceRequestIntake){
+  const client=await pool.connect();try{await client.query('BEGIN');const evidence=input.linkedEvidence.length?(await client.query<{id:string}>('SELECT id FROM evidence WHERE workspace_id=$1 AND id=ANY($2::uuid[]) FOR KEY SHARE',[workspaceId,input.linkedEvidence])).rows:[];if(evidence.length!==input.linkedEvidence.length)throw new AuditParentUnavailableError('Audit Evidence');
+  const result = await client.query<EvidenceRequestRow>(
     `INSERT INTO audit_evidence_requests
      (id, workspace_id, engagement_id, request_title, owner, due_date, status, evidence_reuse_count, linked_evidence)
      SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9
      FROM audit_engagements
      WHERE workspace_id = $2 AND id = $3
      RETURNING *`,
-    [generateId('aerq'), workspaceId, input.engagementId || '', input.requestTitle || '', input.owner || 'Control Owner', input.dueDate || new Date(Date.now() + 7 * 86400000).toISOString(), input.status || 'requested', input.evidenceReuseCount ?? 0, input.linkedEvidence || []],
+    [generateId('aerq'),workspaceId,input.engagementId,input.requestTitle,input.owner,input.dueDate,'requested',0,input.linkedEvidence],
   );
-  if (!result.rows[0]) throw new AuditParentUnavailableError('Audit engagement');
-  return mapEvidenceRequestRow(result.rows[0]);
+  if(!result.rows[0])throw new AuditParentUnavailableError('Audit engagement');const created=result.rows[0];for(const evidenceId of input.linkedEvidence)await client.query('INSERT INTO audit_evidence_request_links(workspace_id,request_id,evidence_id,linked_by_user_id) VALUES($1,$2,$3,$4)',[workspaceId,created.id,evidenceId,actorUserId]);await client.query(`INSERT INTO audit_evidence_request_review_events(id,workspace_id,request_id,action,from_status,to_status,actor_user_id,rationale) VALUES($1,$2,$3,'created',NULL,'requested',$4,$5)`,[generateId('aere'),workspaceId,created.id,actorUserId,'Audit Evidence request recorded.']);await client.query('COMMIT');return mapEvidenceRequestRow(created);
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }
 
-function buildSummary(plan: AnnualAuditPlanItem[], findings: AuditFindingRecord[], tests: AuditTestRecord[], evidenceRequests: AuditEvidenceRequestRecord[]): AuditCommandCenterSummary {
+export async function submitEvidenceRequest(workspaceId:string,id:string,actorUserId:string,evidenceIds:string[],rationale:string,activity:RecordActivityInput){const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<EvidenceRequestRow>('SELECT * FROM audit_evidence_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,id])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit Evidence request');assertEvidenceRequestSubmission(current.status);const governed=(await client.query<{exists:boolean}>(`SELECT EXISTS(SELECT 1 FROM audit_evidence_request_review_events WHERE workspace_id=$1 AND request_id=$2 AND action='created') AS exists`,[workspaceId,id])).rows[0]?.exists;if(!governed)throw new AuditParentUnavailableError('Governed Audit Evidence request adoption');const records=(await client.query<{id:string}>('SELECT id FROM evidence WHERE workspace_id=$1 AND id=ANY($2::uuid[]) FOR KEY SHARE',[workspaceId,evidenceIds])).rows;if(records.length!==evidenceIds.length)throw new AuditParentUnavailableError('Audit Evidence');await client.query('DELETE FROM audit_evidence_request_links WHERE workspace_id=$1 AND request_id=$2',[workspaceId,id]);for(const evidenceId of evidenceIds)await client.query('INSERT INTO audit_evidence_request_links(workspace_id,request_id,evidence_id,linked_by_user_id) VALUES($1,$2,$3,$4)',[workspaceId,id,evidenceId,actorUserId]);const updated=(await client.query<EvidenceRequestRow>(`UPDATE audit_evidence_requests SET status='submitted',linked_evidence=$3,evidence_reuse_count=$4,submitted_by_user_id=$5,submitted_at=NOW(),reviewed_by_user_id=NULL,reviewed_at=NULL,review_rationale=NULL,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *`,[workspaceId,id,evidenceIds,evidenceIds.length,actorUserId])).rows[0];await client.query(`INSERT INTO audit_evidence_request_review_events(id,workspace_id,request_id,action,from_status,to_status,actor_user_id,rationale,evidence_ids_snapshot) VALUES($1,$2,$3,'submitted','requested','submitted',$4,$5,$6)`,[generateId('aere'),workspaceId,id,actorUserId,rationale,evidenceIds]);await recordActivityInTransaction(client,{...activity,targetName:updated.request_title,newValue:mapEvidenceRequestRow(updated)});await client.query('COMMIT');return mapEvidenceRequestRow(updated);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function decideEvidenceRequest(workspaceId:string,id:string,actorUserId:string,decision:'approved'|'rejected',rationale:string,activity:RecordActivityInput){const client=await pool.connect();try{await client.query('BEGIN');const current=(await client.query<EvidenceRequestRow>('SELECT * FROM audit_evidence_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspaceId,id])).rows[0];if(!current)throw new AuditParentUnavailableError('Audit Evidence request');assertEvidenceRequestDecision(current.status,current.submitted_by_user_id,actorUserId);const evidenceIds=(await client.query<{evidence_id:string}>('SELECT evidence_id FROM audit_evidence_request_links WHERE workspace_id=$1 AND request_id=$2 FOR SHARE',[workspaceId,id])).rows.map((item)=>item.evidence_id);const submissions=(await client.query<EvidenceRequestReviewEventRow>(`SELECT e.* FROM audit_evidence_request_review_events e JOIN audit_evidence_requests r ON r.workspace_id=e.workspace_id AND r.id=e.request_id WHERE e.workspace_id=$1 AND e.request_id=$2 AND e.action='submitted' AND e.from_status='requested' AND e.to_status='submitted' AND e.created_at=r.submitted_at LIMIT 2`,[workspaceId,id])).rows;if(!matchesAuditEvidenceSubmission(current,evidenceIds,submissions))throw new AuditEvidenceRequestValidationError('Evidence submission history or canonical Evidence references do not match. Reconciliation is required.');const status=decision==='approved'?'approved':'requested';const updated=(await client.query<EvidenceRequestRow>('UPDATE audit_evidence_requests SET status=$3,reviewed_by_user_id=$4,reviewed_at=NOW(),review_rationale=$5,updated_at=NOW() WHERE workspace_id=$1 AND id=$2 RETURNING *',[workspaceId,id,status,actorUserId,rationale])).rows[0];await client.query(`INSERT INTO audit_evidence_request_review_events(id,workspace_id,request_id,action,from_status,to_status,actor_user_id,rationale,evidence_ids_snapshot) VALUES($1,$2,$3,$4,'submitted',$5,$6,$7,$8)`,[generateId('aere'),workspaceId,id,decision,status,actorUserId,rationale,evidenceIds]);await recordActivityInTransaction(client,{...activity,targetName:updated.request_title,newValue:mapEvidenceRequestRow(updated)});await client.query('COMMIT');return mapEvidenceRequestRow(updated);}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
+
+export async function listEvidenceRequestReviewHistory(workspaceId:string,id:string){return(await query<EvidenceRequestReviewEventRow>('SELECT * FROM audit_evidence_request_review_events WHERE workspace_id=$1 AND request_id=$2 ORDER BY created_at DESC',[workspaceId,id])).rows.map(mapEvidenceRequestReviewEvent);}
+
+export function buildSummary(plan: AnnualAuditPlanItem[], findings: AuditFindingRecord[], tests: AuditTestRecord[], evidenceRequests: AuditEvidenceRequestRecord[]): AuditCommandCenterSummary {
   const now = Date.now();
   const auditsInProgress = plan.filter((item) => ['scoping', 'fieldwork', 'reporting', 'follow_up'].includes(item.status)).length;
   const completedAudits = plan.filter((item) => item.status === 'completed').length;
   const upcomingAudits = plan.filter((item) => new Date(item.startDate).getTime() > now).length;
   const openFindings = findings.filter((item) => item.status !== 'closed').length;
   const overdueFindings = findings.filter((item) => item.status === 'overdue' || new Date(item.targetDate).getTime() < now && item.status !== 'closed').length;
-  const auditReadiness = tests.length ? Math.round((tests.filter((item) => item.testingResult === 'pass').length / tests.length) * 100) : 0;
-  const controlCoverage = tests.length ? Math.round((tests.filter((item) => item.testingResult !== 'observation').length / tests.length) * 100) : 0;
+  const assurance = summarizeAuditTests(tests);
+  const auditReadiness = assurance.effectiveness ?? 0;
+  const controlCoverage = assurance.governed ? Math.round((assurance.approved / assurance.governed) * 100) : 0;
   const evidenceReadiness = evidenceRequests.length ? Math.round((evidenceRequests.filter((item) => item.status === 'submitted' || item.status === 'approved').length / evidenceRequests.length) * 100) : 0;
 
   return {
@@ -823,6 +973,9 @@ function buildSummary(plan: AnnualAuditPlanItem[], findings: AuditFindingRecord[
     auditReadiness,
     controlCoverage,
     evidenceReadiness,
+    approvedTests: assurance.approved,
+    awaitingReviewTests: assurance.awaitingReview,
+    legacyTests: assurance.legacy,
   };
 }
 
@@ -842,7 +995,7 @@ export async function getAuditManagementState(workspaceId: string): Promise<Audi
   ]);
 
   const summary = buildSummary(annualPlan, findings, tests, evidenceRequests);
-  const frameworkReadiness = buildFrameworkReadiness(annualPlan, engagements, findings, evidenceRequests);
+  const frameworkReadiness = buildFrameworkReadiness(annualPlan, engagements, findings, evidenceRequests, tests);
   const analytics = buildAuditAnalytics(annualPlan, engagements, findings, tests);
   const threeLines: ThreeLinesView = {
     firstLineOpenActions: correctiveActions.filter((item) => item.closureStatus !== 'Closed').length,
