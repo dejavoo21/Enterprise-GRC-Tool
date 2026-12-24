@@ -71,3 +71,9 @@ test('blocks legacy adoption, invalid transitions and self-review', () => {
   assert.throws(() => assertAuditTestDecision('in_review','executor-1','executor-1'), /different authorised reviewer/);
   assert.doesNotThrow(() => assertAuditTestDecision('in_review','executor-1','reviewer-1'));
 });
+
+test('fieldwork canonicalizes UUID case and rejects case-equivalent duplicates', () => {
+  const id='aabbccdd-1111-4111-8111-aabbccddeeff';
+  assert.deepEqual(normalizeAuditTestInput({...valid,evidence:[id.toUpperCase()]}).evidence,[id]);
+  assert.throws(()=>normalizeAuditTestInput({...valid,evidence:[id,id.toUpperCase()]}),/must be unique/);
+});

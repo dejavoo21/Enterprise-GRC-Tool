@@ -40,3 +40,12 @@ test('enforces lifecycle state and independent review',()=>{
   assert.throws(()=>assertEvidenceRequestDecision('submitted','user-1','user-1'),/different authorised reviewer/);
   assert.throws(()=>assertEvidenceRequestDecision('approved','submitter-1','reviewer-1'),/not awaiting review/);
 });
+
+test('Evidence intake and submission canonicalize UUID case and reject case-equivalent duplicates',()=>{
+  const id='aabbccdd-1111-4111-8111-aabbccddeeff';
+  const rationale='A sufficiently long rationale.';
+  assert.deepEqual(normalizeAuditEvidenceRequestInput({...intake,linkedEvidence:[id.toUpperCase()]}).linkedEvidence,[id]);
+  assert.deepEqual(normalizeAuditEvidenceSubmission({evidenceIds:[id.toUpperCase()],rationale}).evidenceIds,[id]);
+  assert.throws(()=>normalizeAuditEvidenceRequestInput({...intake,linkedEvidence:[id,id.toUpperCase()]}),/must be unique/);
+  assert.throws(()=>normalizeAuditEvidenceSubmission({evidenceIds:[id,id.toUpperCase()],rationale}),/must be unique/);
+});

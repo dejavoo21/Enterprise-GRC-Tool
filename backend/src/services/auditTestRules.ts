@@ -32,7 +32,7 @@ export function normalizeAuditTestInput(input: unknown): AuditTestIntake {
   const testMethod = text(record.testMethod, 'Test method', 40);
   if (!methods.has(testMethod)) throw new AuditTestValidationError('Test method is not supported.');
   if (!Array.isArray(record.evidence) || record.evidence.length < 1 || record.evidence.length > 100 || record.evidence.some(id => typeof id !== 'string' || !id.trim())) throw new AuditTestValidationError('Evidence must contain between 1 and 100 valid references.');
-  const evidence = [...new Set(record.evidence.map(id => String(id).trim()))];
+  const evidence = [...new Set(record.evidence.map(id => String(id).trim().toLowerCase()))];
   if (evidence.length !== record.evidence.length) throw new AuditTestValidationError('Evidence references must be unique.');
   if (evidence.some(id => !uuidPattern.test(id))) throw new AuditTestValidationError('Evidence references must be canonical UUIDs.');
   return {
