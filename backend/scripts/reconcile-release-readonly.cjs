@@ -3,6 +3,7 @@
 // A deliberately separate reader. Never import db.ts or migrate-risk.ts.
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
+const auditPreflight = require('./audit-recovery-preflight.cjs');
 
 const ATTESTATION_ID = '20261122-migration-reconciliation-attestations';
 const SQL = Object.freeze({
@@ -90,6 +91,10 @@ async function inspect(client, manifest, rules, config) {
     const catalog = [];
     for (const query of CATALOG) catalog.push(await read(query));
     const current = rules.fingerprintCatalogEvidence(catalog);
+    if (auditPreflight.applies(manifest, config.expectedApplied)) {
+      result.auditRecoveryPreflight = auditPreflight.assess(catalog, await read(auditPreflight.TARGET_INDEX_SQL));
+      if (result.auditRecoveryPreflight.status !== 'TARGETED_CATALOG_CHECKS_PASSED') blockers.add('AUDIT_RECOVERY_PREFLIGHT');
+    } else { result.auditRecoveryPreflight = { status: 'NOT_APPLICABLE_TO_SELECTED_PREFIX' }; }
     const last = modern.at(-1);
     let metadata = last?.execution_metadata || {};
     if (typeof metadata === 'string') metadata = JSON.parse(metadata);
